@@ -1,4 +1,4 @@
-import { type ChangeEvent, type FormEvent, useCallback, useEffect, useMemo, useState } from 'react'
+import { type ChangeEvent, type FormEvent, useEffect, useMemo, useState } from 'react'
 
 const API_BASE_URL = 'http://localhost:8000'
 const DEMO_OWNER_ID = 'demo-owner'
@@ -78,13 +78,36 @@ async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T
     },
   })
 
-  const data = await response.json().catch(() => ({}))
-
-  if (!response.ok) {
-    const detail = typeof data?.detail === 'string' ? data.detail : 'Request failed.'
-    throw new Error(detail)
+  let data: unknown
+  try {
+    data = await response.json()
+  } catch {
+    data = null
   }
 
+  if (!response.ok) {
+    const detail = typeof data === 'object' && data !== null && 'detail' in data
+      ? data.detail
+      : null
+    if (typeof detail === 'string') {
+      throw new Error(detail)
+    }
+    if (Array.isArray(detail)) {
+      const messages = detail.flatMap((issue) => (
+        typeof issue === 'object' && issue !== null && 'msg' in issue && typeof issue.msg === 'string'
+          ? [issue.msg]
+          : []
+      ))
+      if (messages.length > 0) {
+        throw new Error(messages.join(' '))
+      }
+    }
+    throw new Error(`Request failed (${response.status}).`)
+  }
+
+  if (data === null) {
+    throw new Error('The server returned an empty or invalid response.')
+  }
   return data as T
 }
 
@@ -94,29 +117,40 @@ export default function OwnerPropertySetup() {
   const [roomForm, setRoomForm] = useState<RoomFormState>(initialRoomForm)
   const [propertyMessage, setPropertyMessage] = useState('')
   const [roomMessage, setRoomMessage] = useState('')
-  const [loading, setLoading] = useState(false)
-
-  const loadProperties = useCallback(async () => {
-    setLoading(true)
-    try {
-      const response = await apiRequest<{ items: PropertyRecord[] }>('/api/v1/properties')
-      setProperties(response.items)
-      setRoomForm((current) => {
-        if (current.property_id || response.items.length === 0) {
-          return current
-        }
-        return { ...current, property_id: response.items[0].id }
-      })
-    } catch (error) {
-      setPropertyMessage(error instanceof Error ? error.message : 'Failed to load property list.')
-    } finally {
-      setLoading(false)
-    }
-  }, [])
+  const [propertyLoadError, setPropertyLoadError] = useState('')
+  const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    void loadProperties()
-  }, [loadProperties])
+    let isCurrent = true
+    void apiRequest<{ items: PropertyRecord[] }>('/api/v1/properties')
+      .then((response) => {
+        if (!isCurrent) {
+          return
+        }
+        setProperties(response.items)
+        setPropertyLoadError('')
+        setRoomForm((current) => {
+          if (current.property_id || response.items.length === 0) {
+            return current
+          }
+          return { ...current, property_id: response.items[0].id }
+        })
+      })
+      .catch((error: unknown) => {
+        if (isCurrent) {
+          setPropertyLoadError(error instanceof Error ? error.message : 'Failed to load property list.')
+        }
+      })
+      .finally(() => {
+        if (isCurrent) {
+          setLoading(false)
+        }
+      })
+
+    return () => {
+      isCurrent = false
+    }
+  }, [])
 
   const selectedProperty = useMemo(
     () => properties.find((property) => property.id === roomForm.property_id) ?? null,
@@ -253,7 +287,11 @@ export default function OwnerPropertySetup() {
 
       <div style={{ marginTop: '1.25rem' }}>
         <h3 style={{ margin: '0 0 0.75rem' }}>Current property list</h3>
-        {properties.length === 0 ? (
+        {loading ? (
+          <p role="status" style={{ color: '#64748b' }}>Loading properties…</p>
+        ) : propertyLoadError ? (
+          <p role="alert" style={{ color: '#b42318' }}>Unable to load properties: {propertyLoadError}</p>
+        ) : properties.length === 0 ? (
           <p style={{ color: '#64748b' }}>No properties created yet.</p>
         ) : (
           <div style={{ display: 'grid', gap: '0.75rem' }}>
