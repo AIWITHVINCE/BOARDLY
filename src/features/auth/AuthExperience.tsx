@@ -2,13 +2,15 @@ import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, FormEvent } from 'react'
 import boardlyLogo from '../../assets/boardly-logo.png'
 import '../../styles/AuthExperience.css'
+import { establishSession, restoreSession } from './api'
 
 type Props = {
   onEnterRenter: (nickname: string, notice: string) => void
   onPreviewOwner: () => void
+  onOwnerAuthenticated: (email: string) => void
 }
 
-type Screen = 'landing' | 'login' | 'register' | 'forgot' | 'pending' | 'owner-access'
+type Screen = 'landing' | 'login' | 'register' | 'owner-register' | 'forgot' | 'pending' | 'owner-access'
 type SignupRole = 'renter' | 'owner'
 type OwnerStep = 1 | 2 | 3 | 4
 type OwnerAccount = {
@@ -107,11 +109,7 @@ function isValidEmail(email: string) {
 }
 
 function isValidPassword(password: string) {
-  return password.length >= 8
-    && /[A-Z]/.test(password)
-    && /[a-z]/.test(password)
-    && /\d/.test(password)
-    && /[^A-Za-z0-9]/.test(password)
+  return password.length >= 12 && password.length <= 128
 }
 
 function isValidPhilippinePhone(phone: string) {
@@ -125,7 +123,7 @@ function formatFileSize(size: number) {
     : `${Math.max(1, Math.round(size / 1024))} KB`
 }
 
-function AuthExperience({ onEnterRenter, onPreviewOwner }: Props) {
+function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated }: Props) {
   const [screen, setScreen] = useState<Screen>('landing')
   const [signupRole, setSignupRole] = useState<SignupRole>('renter')
   const [ownerStep, setOwnerStep] = useState<OwnerStep>(1)
@@ -165,6 +163,16 @@ function AuthExperience({ onEnterRenter, onPreviewOwner }: Props) {
     return () => window.removeEventListener('keydown', closeOnEscape)
   }, [selectedPlan])
 
+  useEffect(() => {
+    let mounted = true
+    void restoreSession()
+      .then(({ email }) => {
+        if (mounted) onOwnerAuthenticated(email)
+      })
+      .catch(() => undefined)
+    return () => { mounted = false }
+  }, [onOwnerAuthenticated])
+
   const resetMessages = () => {
     setFieldErrors({})
     setFormMessage('')
@@ -191,8 +199,8 @@ function AuthExperience({ onEnterRenter, onPreviewOwner }: Props) {
   }
 
   const startOwnerRegistration = () => {
-    startRegistration()
-    setSignupRole('owner')
+    resetMessages()
+    setScreen('owner-register')
   }
 
   const openLogin = () => {
@@ -205,7 +213,7 @@ function AuthExperience({ onEnterRenter, onPreviewOwner }: Props) {
     const password = String(values.get('password') ?? '')
     const confirmation = String(values.get('confirmPassword') ?? '')
     if (!isValidPassword(password)) {
-      errors.password = 'Use at least 8 characters, including uppercase and lowercase letters, a number, and a special character.'
+      errors.password = 'Use a password between 12 and 128 characters.'
     }
     if (!confirmation || confirmation !== password) {
       errors.confirmPassword = 'Confirm password must match the password.'
@@ -328,7 +336,7 @@ function AuthExperience({ onEnterRenter, onPreviewOwner }: Props) {
     setScreen('pending')
   }
 
-  const submitLogin = (event: FormEvent<HTMLFormElement>) => {
+  const submitLogin = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const values = new FormData(event.currentTarget)
     const email = String(values.get('email') ?? '').trim()
@@ -338,7 +346,34 @@ function AuthExperience({ onEnterRenter, onPreviewOwner }: Props) {
     if (!password) errors.password = 'Enter a password to continue.'
     setFieldErrors(errors)
     if (Object.keys(errors).length) return
-    setFormMessage('This demo does not authenticate accounts. Choose a preview experience below; your password is not saved.')
+    setFormMessage('')
+    try {
+      const result = await establishSession('/api/v1/auth/login', email, password)
+      onOwnerAuthenticated(result.email)
+    } catch (error) {
+      setFormMessage(error instanceof Error ? error.message : 'Unable to sign in.')
+    }
+  }
+
+  const submitOwnerRegistration = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const values = new FormData(event.currentTarget)
+    const email = String(values.get('email') ?? '').trim()
+    const password = String(values.get('password') ?? '')
+    const confirmation = String(values.get('confirmPassword') ?? '')
+    const errors: Record<string, string> = {}
+    if (!isValidEmail(email)) errors.email = 'Enter a valid email address.'
+    if (!isValidPassword(password)) errors.password = 'Use a password between 12 and 128 characters.'
+    if (password !== confirmation) errors.confirmPassword = 'Confirm password must match the password.'
+    setFieldErrors(errors)
+    if (Object.keys(errors).length) return
+    setFormMessage('')
+    try {
+      const result = await establishSession('/api/v1/auth/register', email, password)
+      onOwnerAuthenticated(result.email)
+    } catch (error) {
+      setFormMessage(error instanceof Error ? error.message : 'Unable to create an account.')
+    }
   }
 
   const selectLoginExperience = (role: SignupRole) => {
@@ -360,7 +395,7 @@ function AuthExperience({ onEnterRenter, onPreviewOwner }: Props) {
         <button className="auth-show-password" type="button" onClick={() => setShowPassword((shown) => !shown)} aria-label={showPassword ? 'Hide password' : 'Show password'}>{showPassword ? 'Hide' : 'Show'}</button>
       </span>
       {renderError('password')}
-      {screen !== 'login' && <small>8+ characters with upper and lower case letters, a number, and a special character.</small>}
+      {screen !== 'login' && <small>Use 12 to 128 characters. No special character pattern is required.</small>}
     </label>
     {confirmPassword && <label className="auth-label">Confirm password
       <input name="confirmPassword" type="password" autoComplete="new-password" required />
@@ -513,15 +548,31 @@ function AuthExperience({ onEnterRenter, onPreviewOwner }: Props) {
     </main>
   </div>
 
+  if (screen === 'owner-register') return <div className="auth-shell">
+    <header className="auth-topbar"><button className="auth-back-home" type="button" onClick={() => { resetMessages(); setScreen('landing') }}>Back to home</button><img src={boardlyLogo} alt="Boardly" /></header>
+    <main className="auth-card auth-small-card">
+      <span className="auth-kicker">OWNER ACCOUNT</span><h1>Create your owner account</h1>
+      <p>Registration creates an account only. Add property details after signing in. Email verification is not required for this MVP.</p>
+      <form className="auth-form" onSubmit={submitOwnerRegistration} noValidate>
+        <label className="auth-label">Email<input name="email" type="email" autoComplete="email" required />{renderError('email')}</label>
+        {passwordFields()}
+        {formMessage && <div className="auth-inline-notice" role="alert">{formMessage}</div>}
+        <button className="public-register-button auth-full-button" type="submit">Create account</button>
+      </form>
+      <p className="auth-switch">Already registered? <button type="button" onClick={openLogin}>Log in</button></p>
+      <p className="auth-demo-disclaimer">Password recovery is not available yet. Do not use an account you cannot afford to lose access to.</p>
+    </main>
+  </div>
+
   if (screen === 'forgot') return <div className="auth-shell">
     <header className="auth-topbar"><button className="auth-back-home" type="button" onClick={openLogin}>← Back to log in</button><img src={boardlyLogo} alt="Boardly" /></header>
-    <main className="auth-card auth-small-card"><span className="auth-kicker">ACCOUNT HELP</span><h1>Password reset</h1><p>Password reset is not connected in this frontend-only preview. No email will be sent.</p><button className="public-register-button auth-full-button" type="button" onClick={openLogin}>Return to log in</button><p className="auth-demo-disclaimer">A real password reset must be handled by a secure backend.</p></main>
+    <main className="auth-card auth-small-card"><span className="auth-kicker">ACCOUNT HELP</span><h1>Password recovery</h1><p>Self-service recovery is not available yet because Boardly has no approved email delivery mechanism. Contact the Boardly administrator for assistance.</p><button className="public-register-button auth-full-button" type="button" onClick={openLogin}>Return to log in</button><p className="auth-demo-disclaimer">Password recovery is required before public release.</p></main>
   </div>
 
   if (screen === 'login') return <div className="auth-shell">
     <header className="auth-topbar"><button className="auth-back-home" type="button" onClick={() => { resetMessages(); setScreen('landing') }}>← Back to home</button><img src={boardlyLogo} alt="Boardly" /></header>
     <main className="auth-card">
-      <span className="auth-kicker">WELCOME TO BOARDLY</span><h1>Log in to your account</h1><p>Use the preview controls below to explore the interface. Login is not connected to real accounts.</p>
+      <span className="auth-kicker">WELCOME TO BOARDLY</span><h1>Log in to your account</h1><p>Sign in to your authenticated owner workspace.</p>
       <form className="auth-form" onSubmit={submitLogin} noValidate>
         <label className="auth-label">Email<input name="email" type="email" autoComplete="email" required />{renderError('email')}</label>
         {passwordFields(false)}
@@ -531,10 +582,8 @@ function AuthExperience({ onEnterRenter, onPreviewOwner }: Props) {
         {formMessage && <div className="auth-inline-notice" role="status">{formMessage}</div>}
         <button className="public-register-button auth-full-button" type="submit">Log in</button>
       </form>
-      <div className="auth-divider"><span>PREVIEW AN EXPERIENCE</span></div>
-      <div className="login-preview-actions"><button type="button" onClick={() => selectLoginExperience('owner')}>Continue as Owner</button><button type="button" onClick={() => selectLoginExperience('renter')}>Continue as User / Renter</button></div>
-      <p className="auth-demo-disclaimer">Choosing a preview role is not authentication or proof of identity. No password is saved.</p>
-      <p className="auth-switch">New to Boardly? <button type="button" onClick={startRegistration}>Create an account</button></p>
+      <p className="auth-switch">Looking around first? <button type="button" onClick={() => selectLoginExperience('renter')}>Open renter mock preview</button></p>
+      <p className="auth-switch">New to Boardly? <button type="button" onClick={startOwnerRegistration}>Create an owner account</button></p>
     </main>
   </div>
 
@@ -544,7 +593,7 @@ function AuthExperience({ onEnterRenter, onPreviewOwner }: Props) {
       <span className="auth-kicker">JOIN BOARDLY</span><h1>Create your account</h1>
       <div className="role-selector" aria-label="Choose account experience">
         <button type="button" className={signupRole === 'renter' ? 'selected' : ''} onClick={() => { setSignupRole('renter'); resetMessages() }}>User / Renter <small>Find a room</small></button>
-        <button type="button" className={signupRole === 'owner' ? 'selected' : ''} onClick={() => { setSignupRole('owner'); setOwnerStep(1); resetMessages() }}>Boarding-house Owner <small>Manage a property</small></button>
+        <button type="button" className={signupRole === 'owner' ? 'selected' : ''} onClick={startOwnerRegistration}>Boarding-house Owner <small>Manage a property</small></button>
       </div>
 
       {signupRole === 'renter' ? <section className="registration-form-section">

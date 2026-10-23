@@ -26,16 +26,16 @@
 
 - [x] Define the properties table.
 - [x] Define the rooms table and its relationship to properties.
-- [x] Specify initial property/room fields and constraints (expanded financial/tenant schema remains proposed).
+- [x] Specify the approved owner-first schema, including tenant and financial records.
 - [x] Define ownership and authorization rules.
 - [x] Design the property and room API endpoints.
 - [x] Define request and response formats.
 - [x] Define validation and error handling.
 - [x] Prepare the testing plan.
 - [x] Review and approve the initial property/room database/API contract (historical scope only).
-- [/] Design the PostgreSQL schema and auth model for the owner property and room flow.
+- [x] Design the PostgreSQL schema and auth model for the owner-first MVP.
   - Earlier approval covered only the initial property/room design.
-  - Revised owner-first scope adds tenant assignments, rent charges/receipts, income, expenses, dashboard summaries, and approved account/session decisions; consolidated design is pending owner review.
+  - The consolidated owner-first scope adds tenant assignments, rent charges/receipts, income, expenses, dashboard summaries, and approved account/session decisions. The owner approved this design on 2026-10-24.
 
 ## Phase 4: Implementation Approval
 
@@ -44,20 +44,23 @@
 - [x] Approve the initial property/room database/API contract (historical scope only).
 - [x] Confirm owner-first MVP as the current working product direction.
 - [x] Confirm account decisions: email/password, self-service registration, no MVP email verification, server-side cookie sessions, seven-day idle timeout, 30-day maximum session lifetime, and CSRF protection.
-- [!] Review/approve the revised complete schema, API contract, financial basis, and security/privacy implementation details before implementation.
-- [ ] Explicitly authorize implementation after review of the revised design.
+- [x] Review/approve the revised schema, API contract, financial basis, and authorize the database foundation phase (2026-10-24).
+- [x] Approve authentication implementation defaults and authorize session-based remediation (2026-10-24).
+  - Approved implementation choices include Argon2id, 12–128 character passwords, seven-day idle/30-day absolute server-side sessions, SHA-256 token digests, host-only cookies, synchronizer CSRF, shared PostgreSQL login throttling, exact configured CORS, and sanitized operational logs.
+  - PostgreSQL row-level security remains excluded from this phase and requires a separate production-readiness decision. Password recovery and production origins/proxy settings remain release blockers.
 
 ## Phase 5: First Feature Implementation
 
-- [ ] Prepare the approved PostgreSQL configuration.
-- [ ] Implement the approved database schema and migrations.
-- [x] Implement the FastAPI endpoints for property and room creation.
-- [x] Implement server-side validation and ownership checks for the demo owner scope.
+- [x] Add PostgreSQL database connectivity configuration that reads `DATABASE_URL` from the process environment only; no `.env` file is loaded.
+- [x] Implement SQLAlchemy models and the initial Alembic migration for the approved schema.
+- [x] Implement PostgreSQL-backed property and room endpoints.
+- [x] Implement server-side validation and authenticated session-derived owner scope.
 - [x] Connect the frontend to the API.
 - [x] Test successful property creation.
 - [x] Test room creation and property relationships.
 - [x] Test invalid inputs and unauthorized access semantics for the prototype API.
-- [ ] Verify data persists in PostgreSQL.
+- [x] Verify owner property/room API data persists in PostgreSQL on a disposable local test database.
+  - The schema and authenticated property/room APIs were verified against a disposable local PostgreSQL test database; production database configuration is not implemented.
 - [x] Run frontend build and backend validation checks.
 - [x] Remove latitude and longitude from the property schema and form flow for the approved MVP scope.
 - [x] Restore the local Python backend environment from the project requirements.
@@ -81,27 +84,27 @@
 - [x] Classify the relevant owner and renter features without removing existing user-facing functionality.
 - [x] Show FastAPI validation details and distinguish property-list loading, failure, and empty states.
 - [x] Run `npm run build` and `npm run lint` after the cleanup.
-- [ ] Verify the property/room API flow live as part of this task.
-  - Not run during this validation pass; the frontend build and lint do not establish API runtime behavior.
-- [/] Revise the owner-first MVP implementation design, including persistence, authentication, owner/property verification, tenant/rent/financial records, API contracts, frontend data flow, and acceptance tests.
-- [!] Implement or connect owner screens to persistent API records.
-  - Owner-first direction is approved; implementation awaits review/approval of this consolidated design and remaining security/privacy implementation details.
+- [x] Verify authenticated property/room API behavior in integration tests on the disposable local PostgreSQL database.
+  - Owner A/B read/write isolation and spoofed `X-Owner-Id` behavior are covered by the authentication suite.
+- [x] Revise and approve the owner-first MVP implementation design, including persistence, authentication, owner/property verification, tenant/rent/financial records, API contracts, frontend data flow, and acceptance tests.
+- [x] Implement and connect the authenticated property/room setup flow to persistent API records.
+  - Tenant/financial workflows and a unified dashboard source of truth remain pending.
 - [ ] Keep public renter discovery, maps, messaging, automated payments, subscriptions, and advanced AI deferred; preserve useful existing UI unless removal is separately approved.
 
 | Feature | Classification | Verified status and notes |
 |---|---|---|
-| Owner property and room setup | FIX | The form calls the FastAPI demo endpoints. This pass improved validation-error visibility and load/empty/error states. The backend remains in-memory and uses a demo owner header. |
+| Owner property and room setup | IMPLEMENTED / TESTED | Authenticated property/room APIs use PostgreSQL, session-derived owner scope, and CSRF on writes. The API-backed setup appears only in the authenticated workspace; sample dashboards remain mock-only. |
 | Owner dashboard, rooms, tenants, rent, expenses, and financial summaries | KEEP | Useful prototype workflows, but currently driven by seeded frontend state and not connected to the property/room API. |
 | Renter map, listing search, filters, and room requests | KEEP | Useful prototype discovery flow; listings and interactions use sample data and local frontend state, not current API records. |
 | Messages, notifications, and profile/settings screens | KEEP | Existing user-facing prototype screens; this pass found no basis to remove them. Their state is not confirmed as persistent/backend-connected. |
-| Authentication and owner authorization | MUST HAVE | Email/password, self-service registration, server-side cookie sessions, CSRF protection, and server-enforced owner scope are approved decisions but not implemented. |
+| Authentication and owner authorization | IMPLEMENTED / TESTED | Owner registration/login, cookie sessions, CSRF, shared login throttling, and server-derived owner scope pass local PostgreSQL tests. Password recovery and production configuration remain release blockers. |
 | Owner identity and property authorization verification | DEFERRED VERIFICATION WORKFLOW | Longer-term design requirement. Owners may manage private properties before verification. Document collection, uploads, reviewer permissions, storage, retention, and badges remain deferred pending decisions and safeguards. |
 | AI assistant, live payments, automated payment verification, and advanced reporting | DEFER | Current assistant and payment interactions are demos; connected providers and production financial workflows are not implemented. |
 | Feature removals | REMOVE: none proposed | No clearly unnecessary or safely removable user-facing feature was established by this review. No feature was deleted. |
 
-**Data-flow finding:** `OwnerPropertySetup` owns its fetched property state and calls the demo API. The main dashboard and renter discovery experience use separate seeded/local state. Creating an API property or room therefore does not make it appear in those other screens. Owner-screen consolidation is in the approved direction but not implemented; it awaits approval of the revised design. Renter discovery remains deferred.
+**Data-flow finding:** The authenticated `OwnerPropertySetup` calls persistent owner-scoped property/room APIs. The sample owner dashboard and renter discovery experience remain seeded/local mock state; mock preview routes do not mount or call the protected setup API. Tenant and financial records remain unimplemented; renter discovery remains deferred.
 
-### Revised Owner-First MVP Design — Proposed, Awaiting Review
+### Approved Owner-First MVP Design — 2026-10-24
 
 #### Confirmed direction and approved authentication decisions
 
@@ -111,7 +114,7 @@
 - Keep latitude/longitude excluded. Defer public renter discovery, maps, messaging, automated payment processing, subscriptions, and advanced AI until the core owner workflow is reliable. Preserve existing useful frontend screens.
 - Financial basis: cash-recording basis. Count rent receipts on their received date, non-rent income on its received date, and expenses on their paid date. Display rent charges due separately from cash received. Net cash result = rent receipts + other income received − expenses paid. Never count receipts again as generic income.
 
-#### Proposed relational schema (no schema or migrations implemented)
+#### Approved relational schema (initial schema and migration implemented)
 
 Preserve the agreed core table names:
 
@@ -230,7 +233,7 @@ Proposed payload/response conventions: reject client-supplied owner IDs; derive 
 
 **Survey evidence:** no raw results, respondent counts, or specific findings were found in the repository documentation or available conversation-history searches. Treat previously discussed findings as preliminary until the underlying material is supplied; do not generalize them to the Philippine market.
 
-**Status:** design only, awaiting owner review and explicit implementation approval. The owner's decisions on derived occupancy, owner-created monthly charges with required explicit due dates, partial receipts with overpayment rejection, owner-scoped tenant identity/contact data, owner access to own audit history, append-only financial correction/reversal, approved authentication, verification deferral, and excluded coordinates/deferred features are incorporated. No schema, endpoint, auth setting, verification workflow, or application behavior has been implemented by this design entry.
+**Status:** The owner approved the consolidated design and authorized implementation on 2026-10-24. The initial PostgreSQL schema and two additive authentication migrations, authenticated property/room APIs, owner registration/login, cookie sessions, CSRF, and shared login throttling were verified against a disposable local PostgreSQL test database. Tenant/financial APIs and production configuration are not implemented. Retention/deletion and notice decisions must be resolved before collecting real tenant information.
 
 ## Security and Environment Protection
 

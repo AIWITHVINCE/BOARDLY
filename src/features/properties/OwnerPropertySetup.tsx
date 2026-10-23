@@ -1,11 +1,8 @@
 import { type ChangeEvent, type FormEvent, useEffect, useMemo, useState } from 'react'
-
-const API_BASE_URL = 'http://localhost:8000'
-const DEMO_OWNER_ID = 'demo-owner'
+import { authRequest } from '../auth/api'
 
 type PropertyRecord = {
   id: string
-  owner_id: string
   name: string
   address_line1: string
   barangay: string
@@ -69,46 +66,7 @@ const initialRoomForm: RoomFormState = {
 }
 
 async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Owner-Id': DEMO_OWNER_ID,
-      ...(options.headers ?? {}),
-    },
-  })
-
-  let data: unknown
-  try {
-    data = await response.json()
-  } catch {
-    data = null
-  }
-
-  if (!response.ok) {
-    const detail = typeof data === 'object' && data !== null && 'detail' in data
-      ? data.detail
-      : null
-    if (typeof detail === 'string') {
-      throw new Error(detail)
-    }
-    if (Array.isArray(detail)) {
-      const messages = detail.flatMap((issue) => (
-        typeof issue === 'object' && issue !== null && 'msg' in issue && typeof issue.msg === 'string'
-          ? [issue.msg]
-          : []
-      ))
-      if (messages.length > 0) {
-        throw new Error(messages.join(' '))
-      }
-    }
-    throw new Error(`Request failed (${response.status}).`)
-  }
-
-  if (data === null) {
-    throw new Error('The server returned an empty or invalid response.')
-  }
-  return data as T
+  return authRequest<T>(path, options)
 }
 
 export default function OwnerPropertySetup() {
@@ -230,7 +188,7 @@ export default function OwnerPropertySetup() {
       <div className="panel-header">
         <div>
           <h2>Owner property setup</h2>
-          <p style={{ margin: '0.25rem 0 0', color: '#64748b' }}>Create property records and add rooms for the demo owner.</p>
+          <p style={{ margin: '0.25rem 0 0', color: '#64748b' }}>Create and manage your persistent property and room records.</p>
         </div>
       </div>
 
@@ -276,7 +234,6 @@ export default function OwnerPropertySetup() {
           </div>
           <select name="status" value={roomForm.status} onChange={handleRoomFieldChange}>
             <option value="available">Available</option>
-            <option value="occupied">Occupied</option>
             <option value="reserved">Reserved</option>
             <option value="maintenance">Maintenance</option>
           </select>

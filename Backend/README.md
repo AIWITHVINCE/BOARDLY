@@ -18,17 +18,20 @@ The backend is planned to handle:
 - **API services:** Allow the frontend to communicate with the backend.
 - **AI integration:** Connect to a local Ollama model for approved AI-assisted features.
 
-## 3. Planned Technology Stack
+## 3. Backend Technology Stack
 
 | Component | Planned technology | Status |
 |---|---|---|
-| Backend language | Python | Planned |
-| Database | PostgreSQL | Not installed or configured |
+| Backend language | Python | Selected |
+| Backend framework | FastAPI | Implemented |
+| Database | PostgreSQL | Selected; schema/migration tested locally |
+| ORM | SQLAlchemy | Implemented |
+| Migrations | Alembic | Implemented |
 | Local AI | Ollama | Not connected |
 | Frontend | React, TypeScript, Vite | Existing |
 | Email verification | To be determined | Deferred |
 
-The backend framework, database driver, authentication method, and deployment platform have not yet been selected or implemented.
+The approved PostgreSQL schema, additive authentication migrations, owner registration/login, server-side sessions, CSRF protection, shared login throttling, and owner-scoped property/room persistence are implemented and tested on a disposable local PostgreSQL database. Tenant/financial APIs, production database configuration, deployment configuration, and password recovery remain unimplemented.
 
 ## 4. Architecture
 
@@ -56,20 +59,52 @@ Private database credentials and other secrets must remain on the backend side.
 
 ## 6. Development Status
 
-**Current status: Planning**
+**Current status: PostgreSQL-backed owner registration, cookie sessions, protected property/room APIs, and shared login throttling implemented; further owner workflows remain pending.**
 
 - [x] Frontend project exists.
-- [ ] Backend implementation.
-- [ ] Python environment setup.
-- [ ] PostgreSQL installation and configuration.
-- [ ] Database schema and migrations.
-- [ ] Backend API implementation.
-- [ ] Authentication and authorization.
-- [ ] Frontend-backend integration.
+- [x] FastAPI application with PostgreSQL-backed property/room endpoints.
+- [x] Python backend environment setup.
+- [ ] Production PostgreSQL configuration.
+- [x] SQLAlchemy database models and initial Alembic migration (verified on a disposable local PostgreSQL test database).
+- [x] Local PostgreSQL persistence for authenticated property/room workflows.
+- [ ] Production database configuration.
+- [ ] Persistent business API workflows.
+- [x] Email/password owner registration and login with Argon2id hashes.
+- [x] Database-backed cookie sessions, session-derived owner identity, CSRF checks, and shared login throttling.
+- [x] Frontend authentication and authenticated property/room setup integration.
+- [ ] Tenant, rent, income, expense, and audit APIs.
 - [ ] Ollama integration.
-- [ ] Automated testing and security checks.
+- [x] PostgreSQL schema tests.
+- [x] Authentication/authorization tests for the implemented workflows.
+- [ ] Production configuration, recovery, broader security review, and deployment checks.
 
-## 7. Development Principles
+## 7. Local runtime configuration
+
+The backend does not read .env files. Set BOARDLY_ENV=development explicitly for localhost HTTP, which enables the Vite default origins http://localhost:5173 and http://127.0.0.1:5173 and the separate non-secure development cookie name. If BOARDLY_ENV is omitted, the backend uses production-safe cookie settings and no CORS origins. Production origins and trusted proxy behavior are intentionally unset until deployment is approved.
+
+Login throttling requires BOARDLY_RATE_LIMIT_HMAC_KEY to contain at least 32 bytes. It is used only to derive keyed digests for normalized email and source-address limiter keys; configure it through the process environment or an approved secret manager, never source control or the frontend. The source limiter uses the direct client address and does not trust forwarded headers. A reverse-proxy deployment needs an explicit trusted-proxy design before source limits can identify individual clients.
+
+Expired or revoked session records can be removed with python -m app.maintenance cleanup-security-records. Expired login limiter rows are also removed during login checks and by the same maintenance command. Schedule the cleanup command operationally after deployment; scheduling and hosting details remain undecided.
+
+Password recovery is intentionally unavailable until an email-delivery mechanism is approved. Authenticated password changes are implemented and revoke all active sessions.
+
+## 8. Database commands
+
+Run commands from `Backend/`. Database configuration is read from the process `DATABASE_URL` environment variable; the application does not load `.env` files. Do not put connection strings or credentials in source control or frontend configuration.
+
+```powershell
+$env:DATABASE_URL = "<local PostgreSQL connection URL>"
+.\.venv\Scripts\alembic.exe upgrade head
+```
+
+Schema tests require `BOARDLY_TEST_DATABASE_URL` to point to a dedicated PostgreSQL database on localhost whose name contains `test`. The tests apply the migration and verify core schema constraints; they do not create production data.
+
+```powershell
+$env:BOARDLY_TEST_DATABASE_URL = "<dedicated localhost test database URL>"
+.\.venv\Scripts\python.exe -m pytest -q tests\test_database_schema.py
+```
+
+## 9. Development Principles
 
 Boardly will be developed incrementally. Each feature should be designed, implemented, tested, and documented before moving to the next major feature.
 

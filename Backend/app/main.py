@@ -1,232 +1,291 @@
-
 from __future__ import annotations
 
-from datetime import datetime, timezone
+import logging
+import re
+import time
+from decimal import Decimal
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field, field_validator
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from sqlalchemy.orm import Session
 
+from app.core.logging_config import configure_logging
+from app.core.security import AuthenticatedOwner, get_authenticated_owner
+from app.core.settings import get_settings
+from app.db.models import Property, Room
+from app.db.session import get_db
+from app.routers.auth import router as auth_router
+
+
+configure_logging()
+logger = logging.getLogger("boardly.http")
 ALLOWED_PROPERTY_STATUSES = {"draft", "active", "inactive", "archived"}
-ALLOWED_ROOM_STATUSES = {"available", "occupied", "reserved", "maintenance"}
+ALLOWED_ROOM_STATUSES = {"available", "reserved", "maintenance"}
 ALLOWED_ROOM_TYPES = {"single", "shared", "private-bath", "studio"}
-DEMO_OWNER_ID = "demo-owner"
-
-PROPERTIES: dict[str, dict[str, Any]] = {}
 
 
 class PropertyCreateRequest(BaseModel):
-    name: str = Field(..., min_length=1)
-    address_line1: str = Field(..., min_length=1)
-    barangay: str = Field(..., min_length=1)
-    city: str = Field(..., min_length=1)
-    province: str = Field(..., min_length=1)
-    postal_code: str = Field(..., min_length=1)
-    description: str = ''
-    status: str = 'draft'
+    model_config = ConfigDict(extra="forbid")
 
-    @field_validator('name', 'address_line1', 'barangay', 'city', 'province', 'postal_code')
+    name: str = Field(..., min_length=1, max_length=200)
+    address_line1: str = Field(..., min_length=1, max_length=500)
+    barangay: str = Field(..., min_length=1, max_length=200)
+    city: str = Field(..., min_length=1, max_length=200)
+    province: str = Field(..., min_length=1, max_length=200)
+    postal_code: str = Field(..., min_length=1, max_length=32)
+    description: str = Field(default="", max_length=5000)
+    status: str = "draft"
+
+    @field_validator("name", "address_line1", "barangay", "city", "province", "postal_code")
     @classmethod
     def trim_required_string(cls, value: str) -> str:
         cleaned = value.strip()
         if not cleaned:
-            raise ValueError('This field cannot be empty.')
+            raise ValueError("This field cannot be empty.")
         return cleaned
 
-    @field_validator('description')
+    @field_validator("description")
     @classmethod
     def trim_optional_string(cls, value: str) -> str:
         return value.strip()
 
-    @field_validator('status')
+    @field_validator("status")
     @classmethod
     def validate_status(cls, value: str) -> str:
         normalized = value.strip().lower()
         if normalized not in ALLOWED_PROPERTY_STATUSES:
-            raise ValueError('Unsupported property status.')
+            raise ValueError("Unsupported property status.")
         return normalized
 
 
-
 class RoomCreateRequest(BaseModel):
-    name: str = Field(..., min_length=1)
-    room_type: str = Field(..., min_length=1)
-    rent_amount: float = Field(..., gt=0)
-    status: str = 'available'
+    model_config = ConfigDict(extra="forbid")
 
-    @field_validator('name', 'room_type', 'status')
+    name: str = Field(..., min_length=1, max_length=200)
+    room_type: str = Field(..., min_length=1)
+    rent_amount: Decimal = Field(..., gt=0, max_digits=12, decimal_places=2)
+    status: str = "available"
+
+    @field_validator("name", "room_type", "status")
     @classmethod
-    def trim_and_validate_string(cls, value: str) -> str:
+    def trim_string(cls, value: str) -> str:
         cleaned = value.strip()
         if not cleaned:
-            raise ValueError('This field cannot be empty.')
+            raise ValueError("This field cannot be empty.")
         return cleaned
 
-    @field_validator('room_type')
+    @field_validator("room_type")
     @classmethod
     def validate_room_type(cls, value: str) -> str:
         normalized = value.strip().lower()
         if normalized not in ALLOWED_ROOM_TYPES:
-            raise ValueError('Unsupported room type.')
+            raise ValueError("Unsupported room type.")
         return normalized
 
-    @field_validator('status')
+    @field_validator("status")
     @classmethod
     def validate_status(cls, value: str) -> str:
         normalized = value.strip().lower()
         if normalized not in ALLOWED_ROOM_STATUSES:
-            raise ValueError('Unsupported room status.')
+            raise ValueError("Unsupported room status.")
         return normalized
 
 
-app = FastAPI(
-    title='Boardly API',
-    description='Backend API for the Boardly platform',
-    version='0.1.0',
-)
+def serialize_room(room: Room) -> dict[str, Any]:
+    return {
+        "id": str(room.id),
+        "property_id": str(room.property_id),
+        "name": room.name,
+        "room_type": room.room_type,
+        "rent_amount": float(room.monthly_rent),
+        "status": room.availability_status,
+        "created_at": room.created_at.isoformat(),
+        "updated_at": room.updated_at.isoformat(),
+    }
 
+
+def serialize_property(db: Session, property_record: Property) -> dict[str, Any]:
+    rooms = db.scalars(
+        select(Room)
+        .where(Room.property_id == property_record.id, Room.owner_id == property_record.owner_id)
+        .order_by(Room.created_at)
+    ).all()
+    return {
+        "id": str(property_record.id),
+        "name": property_record.name,
+        "address_line1": property_record.address_line1,
+        "barangay": property_record.barangay,
+        "city": property_record.city,
+        "province": property_record.province,
+        "postal_code": property_record.postal_code,
+        "description": property_record.description,
+        "status": property_record.status,
+        "rooms": [serialize_room(room) for room in rooms],
+        "created_at": property_record.created_at.isoformat(),
+        "updated_at": property_record.updated_at.isoformat(),
+    }
+
+
+settings = get_settings()
+app = FastAPI(title="Boardly API", description="Backend API for the Boardly platform", version="0.2.0")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=['http://localhost:5173', 'http://127.0.0.1:5173'],
+    allow_origins=list(settings.allowed_origins),
     allow_credentials=True,
-    allow_methods=['*'],
-    allow_headers=['*'],
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type", "X-CSRF-Token"],
 )
+app.include_router(auth_router)
 
 
-def iso_now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+@app.exception_handler(SQLAlchemyError)
+async def database_error_handler(request, error: SQLAlchemyError):
+    request.state.event_category = "database_error"
+    request.state.error_type = type(error).__name__
+    request.state.outcome = "failure"
+    return JSONResponse(status_code=500, content={"detail": "The request could not be completed."})
 
 
-def get_owner_id(owner_id: str | None) -> str:
-    cleaned = (owner_id or '').strip()
-    return cleaned or DEMO_OWNER_ID
+@app.middleware("http")
+async def operational_request_log(request, call_next):
+    request_id = request.headers.get("x-request-id")
+    if not request_id or len(request_id) > 64 or not re.fullmatch(r"[A-Za-z0-9._-]+", request_id):
+        request_id = str(uuid4())
+    started = time.perf_counter()
+    status_code = 500
+    try:
+        response = await call_next(request)
+        status_code = response.status_code
+        response.headers["X-Request-ID"] = request_id
+        return response
+    finally:
+        route = request.scope.get("route")
+        logger.info(
+            "http_request",
+            extra={
+                "request_id": request_id,
+                "route_template": getattr(route, "path", "unmatched"),
+                "status": status_code,
+                "duration_ms": round((time.perf_counter() - started) * 1000, 2),
+                "event_category": getattr(request.state, "event_category", "http_request"),
+                "outcome": getattr(
+                    request.state,
+                    "outcome",
+                    "success" if status_code < 400 else "failure",
+                ),
+            },
+        )
 
 
-def serialize_property(property_data: dict[str, Any]) -> dict[str, Any]:
-    return {
-        'id': property_data['id'],
-        'owner_id': property_data['owner_id'],
-        'name': property_data['name'],
-        'address_line1': property_data['address_line1'],
-        'barangay': property_data['barangay'],
-        'city': property_data['city'],
-        'province': property_data['province'],
-        'postal_code': property_data['postal_code'],
-        'description': property_data.get('description', ''),
-        'status': property_data['status'],
-        'rooms': property_data.get('rooms', []),
-        'created_at': property_data['created_at'],
-        'updated_at': property_data['updated_at'],
-    }
-
-
-@app.get('/')
+@app.get("/")
 def home() -> dict[str, str]:
-    return {
-        'message': 'Welcome to the Boardly API',
-        'status': 'running',
-    }
+    return {"message": "Welcome to the Boardly API", "status": "running"}
 
 
-@app.get('/health')
+@app.get("/health")
 def health_check() -> dict[str, str]:
-    return {
-        'status': 'healthy',
-        'service': 'boardly-api',
-    }
+    return {"status": "healthy", "service": "boardly-api"}
 
 
-@app.get('/api/v1/properties')
-def list_properties(owner_id: str | None = Header(default=None, alias='X-Owner-Id')) -> dict[str, list[dict[str, Any]]]:
-    current_owner = get_owner_id(owner_id)
-    items = [
-        serialize_property(property_data)
-        for property_data in PROPERTIES.values()
-        if property_data['owner_id'] == current_owner
-    ]
-    return {'items': items}
+@app.get("/api/v1/properties")
+def list_properties(
+    authenticated: AuthenticatedOwner = Depends(get_authenticated_owner),
+    db: Session = Depends(get_db),
+) -> dict[str, list[dict[str, Any]]]:
+    properties = db.scalars(
+        select(Property)
+        .where(Property.owner_id == authenticated.owner.id)
+        .order_by(Property.created_at.desc())
+    ).all()
+    return {"items": [serialize_property(db, property_record) for property_record in properties]}
 
 
-@app.get('/api/v1/properties/{property_id}')
-def get_property(property_id: str, owner_id: str | None = Header(default=None, alias='X-Owner-Id')) -> dict[str, Any]:
-    current_owner = get_owner_id(owner_id)
-    property_data = PROPERTIES.get(property_id)
-    if property_data is None:
-        raise HTTPException(status_code=404, detail='Property not found.')
-    if property_data['owner_id'] != current_owner:
-        raise HTTPException(status_code=403, detail='You are not allowed to access this property.')
-    return serialize_property(property_data)
+@app.get("/api/v1/properties/{property_id}")
+def get_property(
+    property_id: UUID,
+    authenticated: AuthenticatedOwner = Depends(get_authenticated_owner),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    property_record = db.scalar(
+        select(Property).where(
+            Property.id == property_id,
+            Property.owner_id == authenticated.owner.id,
+        )
+    )
+    if property_record is None:
+        raise HTTPException(status_code=404, detail="Property not found.")
+    return serialize_property(db, property_record)
 
 
-@app.post('/api/v1/properties', status_code=201)
+@app.post("/api/v1/properties", status_code=201)
 def create_property(
     payload: PropertyCreateRequest,
-    owner_id: str | None = Header(default=None, alias='X-Owner-Id'),
+    authenticated: AuthenticatedOwner = Depends(get_authenticated_owner),
+    db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    current_owner = get_owner_id(owner_id)
-    created_at = iso_now()
-    property_id = str(uuid4())
-    property_data = {
-        'id': property_id,
-        'owner_id': current_owner,
-        'name': payload.name,
-        'address_line1': payload.address_line1,
-        'barangay': payload.barangay,
-        'city': payload.city,
-        'province': payload.province,
-        'postal_code': payload.postal_code,
-        'description': payload.description,
-        'status': payload.status,
-        'rooms': [],
-        'created_at': created_at,
-        'updated_at': created_at,
-    }
-    PROPERTIES[property_id] = property_data
-    return serialize_property(property_data)
+    property_record = Property(owner_id=authenticated.owner.id, **payload.model_dump())
+    db.add(property_record)
+    db.commit()
+    db.refresh(property_record)
+    return serialize_property(db, property_record)
 
 
-@app.get('/api/v1/properties/{property_id}/rooms')
-def list_rooms(property_id: str, owner_id: str | None = Header(default=None, alias='X-Owner-Id')) -> dict[str, list[dict[str, Any]]]:
-    current_owner = get_owner_id(owner_id)
-    property_data = PROPERTIES.get(property_id)
-    if property_data is None:
-        raise HTTPException(status_code=404, detail='Property not found.')
-    if property_data['owner_id'] != current_owner:
-        raise HTTPException(status_code=403, detail='You are not allowed to access this property.')
-    return {'items': property_data.get('rooms', [])}
+@app.get("/api/v1/properties/{property_id}/rooms")
+def list_rooms(
+    property_id: UUID,
+    authenticated: AuthenticatedOwner = Depends(get_authenticated_owner),
+    db: Session = Depends(get_db),
+) -> dict[str, list[dict[str, Any]]]:
+    property_exists = db.scalar(
+        select(Property.id).where(
+            Property.id == property_id,
+            Property.owner_id == authenticated.owner.id,
+        )
+    )
+    if property_exists is None:
+        raise HTTPException(status_code=404, detail="Property not found.")
+    rooms = db.scalars(
+        select(Room)
+        .where(Room.property_id == property_id, Room.owner_id == authenticated.owner.id)
+        .order_by(Room.created_at)
+    ).all()
+    return {"items": [serialize_room(room) for room in rooms]}
 
 
-@app.post('/api/v1/properties/{property_id}/rooms', status_code=201)
+@app.post("/api/v1/properties/{property_id}/rooms", status_code=201)
 def create_room(
-    property_id: str,
+    property_id: UUID,
     payload: RoomCreateRequest,
-    owner_id: str | None = Header(default=None, alias='X-Owner-Id'),
+    authenticated: AuthenticatedOwner = Depends(get_authenticated_owner),
+    db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    current_owner = get_owner_id(owner_id)
-    property_data = PROPERTIES.get(property_id)
-    if property_data is None:
-        raise HTTPException(status_code=404, detail='Property not found.')
-    if property_data['owner_id'] != current_owner:
-        raise HTTPException(status_code=403, detail='You are not allowed to add rooms to this property.')
-
-    room_name = payload.name.strip()
-    if any(room['name'].lower() == room_name.lower() for room in property_data.get('rooms', [])):
-        raise HTTPException(status_code=409, detail='A room with this name already exists for the property.')
-
-    created_at = iso_now()
-    room_data = {
-        'id': str(uuid4()),
-        'property_id': property_id,
-        'name': room_name,
-        'room_type': payload.room_type,
-        'rent_amount': float(payload.rent_amount),
-        'status': payload.status,
-        'created_at': created_at,
-        'updated_at': created_at,
-    }
-    property_data['rooms'].append(room_data)
-    property_data['updated_at'] = created_at
-    return room_data
+    property_exists = db.scalar(
+        select(Property.id).where(
+            Property.id == property_id,
+            Property.owner_id == authenticated.owner.id,
+        )
+    )
+    if property_exists is None:
+        raise HTTPException(status_code=404, detail="Property not found.")
+    room = Room(
+        owner_id=authenticated.owner.id,
+        property_id=property_id,
+        name=payload.name,
+        room_type=payload.room_type,
+        monthly_rent=payload.rent_amount,
+        availability_status=payload.status,
+    )
+    db.add(room)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Room could not be created.") from None
+    db.refresh(room)
+    return serialize_room(room)

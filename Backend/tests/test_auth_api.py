@@ -1,0 +1,452 @@
+from __future__ import annotations
+
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
+from http.cookies import SimpleCookie
+from uuid import uuid4
+
+import pytest
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+
+ORIGIN = {"Origin": "http://localhost:5173"}
+COOKIE_NAME = "boardly_session_dev"
+PASSWORD = "Correct horse battery staple 2026!"
+
+
+def register(client, email: str) -> tuple[str, str]:
+    response = client.post(
+        "/api/v1/auth/register",
+        headers=ORIGIN,
+        json={"email": email, "password": PASSWORD},
+    )
+    assert response.status_code == 201, response.text
+    assert response.headers["set-cookie"].lower().find("httponly") >= 0
+    assert response.headers["set-cookie"].lower().find("samesite=lax") >= 0
+    parsed_cookie = SimpleCookie()
+    parsed_cookie.load(response.headers["set-cookie"])
+    return response.json()["csrf_token"], parsed_cookie[COOKIE_NAME].value
+
+
+def create_property(client, name: str, csrf_token: str, **extra):
+    return client.post(
+        "/api/v1/properties",
+        headers={**ORIGIN, "X-CSRF-Token": csrf_token},
+        json={
+            "name": name,
+            "address_line1": "1 Test Street",
+            "barangay": "Test",
+            "city": "Test City",
+            "province": "Test Province",
+            "postal_code": "8000",
+            **extra,
+        },
+    )
+
+
+def test_registration_creates_owner_hashes_password_and_issues_session(client, database_session):
+    email = f"{uuid4()}@example.test"
+    csrf_token, raw_cookie = register(client, email)
+
+    from app.db.models import Owner, User
+
+    user = database_session.scalar(select(User).where(User.email == email))
+    assert user is not None
+    assert user.password_hash != PASSWORD
+    assert user.password_hash.startswith("$argon2id$")
+    assert database_session.scalar(select(Owner).where(Owner.user_id == user.id)) is not None
+    assert raw_cookie
+    assert len(csrf_token) >= 40
+
+
+def test_registration_rejects_short_password_and_extra_owner_fields(client):
+    short = client.post(
+        "/api/v1/auth/register",
+        headers=ORIGIN,
+        json={"email": f"{uuid4()}@example.test", "password": "short"},
+    )
+    assert short.status_code == 422
+
+    extra = client.post(
+        "/api/v1/auth/register",
+        headers=ORIGIN,
+        json={
+            "email": f"{uuid4()}@example.test",
+            "password": PASSWORD,
+            "owner_id": "attacker-selected-owner",
+        },
+    )
+    assert extra.status_code == 422
+
+
+def test_login_success_and_invalid_credentials_are_generic(client, database_session):
+    email = f"{uuid4()}@example.test"
+    register(client, email)
+
+    invalid = client.post(
+        "/api/v1/auth/login",
+        headers=ORIGIN,
+        json={"email": email, "password": "Definitely wrong password!"},
+    )
+    assert invalid.status_code == 401
+    assert invalid.json()["detail"] == "Email or password is incorrect."
+
+    # The first failed attempt has a progressive one-second delay.
+    import time
+
+    time.sleep(1.05)
+    valid = client.post(
+        "/api/v1/auth/login",
+        headers=ORIGIN,
+        json={"email": email, "password": PASSWORD},
+    )
+    assert valid.status_code == 200
+    assert valid.json()["email"] == email
+    assert valid.json()["csrf_token"]
+
+    from app.core.rate_limit import account_key, source_key
+    from app.db.models import LoginAttempt
+
+    account_failures = database_session.scalar(
+        select(LoginAttempt).where(
+            LoginAttempt.key_type == "account",
+            LoginAttempt.key_digest == account_key(email),
+        )
+    )
+    source_failures = database_session.scalar(
+        select(LoginAttempt).where(
+            LoginAttempt.key_type == "source",
+            LoginAttempt.key_digest == source_key("testclient"),
+        )
+    )
+    assert account_failures is None
+    assert source_failures is not None
+
+
+def test_expired_and_revoked_sessions_are_rejected(client, database_session):
+    from app.core.security import token_digest, utc_now
+    from app.db.models import BoardlySession, Owner, User
+
+    now = utc_now()
+    user = User(email=f"{uuid4()}@example.test", password_hash="test-hash")
+    database_session.add(user)
+    database_session.flush()
+    database_session.add(Owner(user_id=user.id))
+    expired_raw = f"expired-{uuid4()}"
+    database_session.add(
+        BoardlySession(
+            user_id=user.id,
+            token_hash=token_digest(expired_raw),
+            csrf_token_hash="0" * 64,
+            created_at=now - timedelta(days=8),
+            last_activity_at=now - timedelta(days=8),
+            idle_expires_at=now - timedelta(days=1),
+            absolute_expires_at=now + timedelta(days=20),
+        )
+    )
+    revoked_raw = f"revoked-{uuid4()}"
+    database_session.add(
+        BoardlySession(
+            user_id=user.id,
+            token_hash=token_digest(revoked_raw),
+            csrf_token_hash="0" * 64,
+            created_at=now - timedelta(minutes=1),
+            last_activity_at=now - timedelta(minutes=1),
+            idle_expires_at=now + timedelta(days=7) - timedelta(minutes=1),
+            absolute_expires_at=now + timedelta(days=29),
+            revoked_at=now,
+        )
+    )
+    absolute_expired_raw = f"absolute-expired-{uuid4()}"
+    database_session.add(
+        BoardlySession(
+            user_id=user.id,
+            token_hash=token_digest(absolute_expired_raw),
+            csrf_token_hash="0" * 64,
+            created_at=now - timedelta(days=31),
+            last_activity_at=now - timedelta(days=2),
+            idle_expires_at=now - timedelta(days=1),
+            absolute_expires_at=now - timedelta(days=1),
+        )
+    )
+    database_session.commit()
+
+    for token in (expired_raw, revoked_raw, absolute_expired_raw):
+        client.cookies.clear()
+        client.cookies.set(COOKIE_NAME, token)
+        response = client.get("/api/v1/properties")
+        assert response.status_code == 401
+
+
+def test_csrf_rejects_missing_or_invalid_token_and_accepts_valid_token(client):
+    email = f"{uuid4()}@example.test"
+    csrf_token, _ = register(client, email)
+
+    missing = create_property(client, "Missing CSRF", "")
+    assert missing.status_code == 403
+    invalid = create_property(client, "Invalid CSRF", "incorrect")
+    assert invalid.status_code == 403
+    accepted = create_property(client, "CSRF protected", csrf_token)
+    assert accepted.status_code == 201
+
+
+def test_spoofed_owner_header_does_not_authenticate_or_change_owner(client):
+    unauthenticated = client.get("/api/v1/properties", headers={"X-Owner-Id": "demo-owner"})
+    assert unauthenticated.status_code == 401
+
+    csrf_token, _ = register(client, f"{uuid4()}@example.test")
+    response = create_property(
+        client,
+        "Session owner property",
+        csrf_token,
+        owner_id="another-owner-id",
+    )
+    assert response.status_code == 422
+    created = create_property(client, "Session owner property", csrf_token)
+    assert created.status_code == 201
+    assert "owner_id" not in created.json()
+
+
+def test_cross_owner_reads_lists_and_room_writes_are_isolated(client):
+    csrf_a, cookie_a = register(client, f"{uuid4()}@example.test")
+    prop_a = create_property(client, "Owner A property", csrf_a)
+    assert prop_a.status_code == 201
+
+    client.cookies.clear()
+    csrf_b, cookie_b = register(client, f"{uuid4()}@example.test")
+    prop_b = create_property(client, "Owner B property", csrf_b)
+    assert prop_b.status_code == 201
+
+    client.cookies.clear()
+    client.cookies.set(COOKIE_NAME, cookie_a)
+    owner_a_list = client.get("/api/v1/properties", headers={"X-Owner-Id": "owner-b"})
+    assert [item["name"] for item in owner_a_list.json()["items"]] == ["Owner A property"]
+    assert client.get(f"/api/v1/properties/{prop_b.json()['id']}").status_code == 404
+    cross_owner_room = client.post(
+        f"/api/v1/properties/{prop_b.json()['id']}/rooms",
+        headers={**ORIGIN, "X-CSRF-Token": csrf_a, "X-Owner-Id": "owner-b"},
+        json={
+            "name": "Attempted room",
+            "room_type": "single",
+            "rent_amount": "5000.00",
+            "status": "available",
+        },
+    )
+    assert cross_owner_room.status_code == 404
+
+    client.cookies.clear()
+    client.cookies.set(COOKIE_NAME, cookie_b)
+    owner_b_list = client.get("/api/v1/properties")
+    assert [item["name"] for item in owner_b_list.json()["items"]] == ["Owner B property"]
+
+
+def test_logout_revokes_session_and_requires_csrf(client):
+    csrf_token, _ = register(client, f"{uuid4()}@example.test")
+    denied = client.post("/api/v1/auth/logout", headers=ORIGIN)
+    assert denied.status_code == 403
+    logged_out = client.post(
+        "/api/v1/auth/logout",
+        headers={**ORIGIN, "X-CSRF-Token": csrf_token},
+    )
+    assert logged_out.status_code == 204
+    assert client.get("/api/v1/properties").status_code == 401
+
+
+def test_login_rate_limit_window_progression_and_expiry(database_session):
+    from app.core.rate_limit import (
+        account_key,
+        check_login_allowed,
+        record_login_failure,
+        source_key,
+    )
+    from fastapi import HTTPException
+
+    email = f"{uuid4()}@example.test"
+    account_digest = account_key(email)
+    source_digest = source_key("198.51.100.40")
+    start = datetime.now(timezone.utc)
+
+    failure_times = [start, start + timedelta(seconds=1), start + timedelta(seconds=2),
+                     start + timedelta(seconds=4), start + timedelta(seconds=8)]
+    for attempt_time in failure_times:
+        check_login_allowed(database_session, account_digest, source_digest, attempt_time)
+        record_login_failure(database_session, account_digest, source_digest, attempt_time)
+        database_session.commit()
+
+    with pytest.raises(HTTPException) as blocked:
+        check_login_allowed(
+            database_session,
+            account_digest,
+            source_digest,
+            start + timedelta(minutes=14),
+        )
+    assert blocked.value.status_code == 429
+    database_session.rollback()
+
+    check_login_allowed(
+        database_session,
+        account_digest,
+        source_digest,
+        start + timedelta(minutes=15, seconds=1),
+    )
+    database_session.rollback()
+
+
+def test_source_rate_limit_is_shared_and_expires_after_its_window(database_session):
+    from app.core.rate_limit import account_key, check_login_allowed, record_login_failure, source_key
+    from fastapi import HTTPException
+
+    source_digest = source_key("198.51.100.42")
+    start = datetime.now(timezone.utc)
+    for index in range(30):
+        record_login_failure(
+            database_session,
+            account_key(f"source-test-{index}@example.test"),
+            source_digest,
+            start,
+        )
+    database_session.commit()
+
+    with pytest.raises(HTTPException) as blocked:
+        check_login_allowed(
+            database_session,
+            account_key("source-test-next@example.test"),
+            source_digest,
+            start + timedelta(minutes=14),
+        )
+    assert blocked.value.status_code == 429
+    database_session.rollback()
+
+    check_login_allowed(
+        database_session,
+        account_key("source-test-next@example.test"),
+        source_digest,
+        start + timedelta(minutes=15, seconds=1),
+    )
+    database_session.rollback()
+
+
+def test_password_change_revokes_all_sessions(client):
+    email = f"{uuid4()}@example.test"
+    csrf_token, _ = register(client, email)
+    changed = client.post(
+        "/api/v1/auth/password",
+        headers={**ORIGIN, "X-CSRF-Token": csrf_token},
+        json={"current_password": PASSWORD, "new_password": "New correct horse battery 2026!"},
+    )
+    assert changed.status_code == 204
+    assert client.get("/api/v1/properties").status_code == 401
+
+
+def test_auth_and_csrf_origins_are_exact(client):
+    rejected_registration = client.post(
+        "/api/v1/auth/register",
+        headers={"Origin": "https://untrusted.example"},
+        json={"email": f"{uuid4()}@example.test", "password": PASSWORD},
+    )
+    assert rejected_registration.status_code == 403
+
+    csrf_token, _ = register(client, f"{uuid4()}@example.test")
+    rejected_write = client.post(
+        "/api/v1/properties",
+        headers={"Origin": "https://untrusted.example", "X-CSRF-Token": csrf_token},
+        json={
+            "name": "Untrusted origin",
+            "address_line1": "1 Test Street",
+            "barangay": "Test",
+            "city": "Test City",
+            "province": "Test Province",
+            "postal_code": "8000",
+        },
+    )
+    assert rejected_write.status_code == 403
+
+
+def test_cors_allows_only_explicit_development_origins(client):
+    allowed = client.options(
+        "/api/v1/auth/login",
+        headers={
+            "Origin": "http://localhost:5173",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type,x-csrf-token",
+        },
+    )
+    assert allowed.status_code == 200
+    assert allowed.headers["access-control-allow-origin"] == "http://localhost:5173"
+
+    denied = client.options(
+        "/api/v1/auth/login",
+        headers={
+            "Origin": "https://untrusted.example",
+            "Access-Control-Request-Method": "POST",
+        },
+    )
+    assert "access-control-allow-origin" not in denied.headers
+
+def test_concurrent_login_failures_share_atomic_counters(database_session):
+    from app.core.rate_limit import (
+        account_key,
+        check_login_allowed,
+        record_login_failure,
+        source_key,
+    )
+    from app.db.models import LoginAttempt
+    from app.db.session import get_session_factory
+    from fastapi import HTTPException
+
+    account_digest = account_key(f"{uuid4()}@example.test")
+    source_digest = source_key("198.51.100.41")
+    now = datetime.now(timezone.utc)
+
+    def attempt() -> str:
+        with get_session_factory()() as session:
+            try:
+                check_login_allowed(session, account_digest, source_digest, now)
+                record_login_failure(session, account_digest, source_digest, now)
+                session.commit()
+                return "counted"
+            except HTTPException as error:
+                session.rollback()
+                assert error.status_code == 429
+                return "throttled"
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        outcomes = list(executor.map(lambda _: attempt(), range(2)))
+
+    rows = database_session.scalars(
+        select(LoginAttempt).where(LoginAttempt.key_digest.in_([account_digest, source_digest]))
+    ).all()
+    assert outcomes.count("counted") == 1
+    assert outcomes.count("throttled") == 1
+    assert {row.failure_count for row in rows} == {1}
+
+
+def test_cleanup_removes_only_expired_login_attempt_records(database_session):
+    from app.core.rate_limit import cleanup_login_attempts
+    from app.db.models import LoginAttempt
+
+    now = datetime.now(timezone.utc)
+    expired = LoginAttempt(
+        key_type="account",
+        key_digest=uuid4().hex * 2,
+        window_started_at=now - timedelta(days=2),
+        failure_count=1,
+        next_allowed_at=now - timedelta(days=2),
+        expires_at=now - timedelta(seconds=1),
+    )
+    fresh = LoginAttempt(
+        key_type="account",
+        key_digest=uuid4().hex * 2,
+        window_started_at=now,
+        failure_count=1,
+        next_allowed_at=now + timedelta(seconds=1),
+        expires_at=now + timedelta(hours=24),
+    )
+    database_session.add_all([expired, fresh])
+    database_session.commit()
+
+    assert cleanup_login_attempts(database_session, now) == 1
+    database_session.commit()
+    assert database_session.get(LoginAttempt, expired.id) is None
+    assert database_session.get(LoginAttempt, fresh.id) is not None

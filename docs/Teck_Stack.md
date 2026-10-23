@@ -52,19 +52,21 @@ Python will be used to develop Boardly's backend.
 | Component | Purpose | Status |
 |---|---|---|
 | Python | Backend programming language | Selected |
-| Backend framework | Exposes API endpoints and handles requests | Not yet confirmed |
-| REST API | Connects the frontend to backend services | Planned |
-| Request validation | Checks incoming data before processing | Planned |
+| FastAPI | Exposes API endpoints and handles requests | Implemented |
+| SQLAlchemy | PostgreSQL ORM and data models | Implemented |
+| Alembic | Database migrations | Implemented |
+| REST API | Connects the frontend to backend services | Implemented for auth and property/room workflows |
+| Request validation | Checks incoming data before processing | Implemented for auth and property/room workflows |
 | Business logic | Handles rent records, payments, expenses, and financial calculations | Planned |
-| Authentication and authorization | Protects accounts and restricts access to user data | Planned |
-| Error handling and logging | Handles failures and helps investigate problems | Planned |
-| Automated backend tests | Verifies API and business logic behavior | Planned |
+| Authentication and authorization | Protects accounts and restricts access to user data | Implemented for owner auth and property/room APIs |
+| Error handling and logging | Handles failures and helps investigate problems | Implemented for generic database errors and structured operational logs |
+| Automated backend tests | Verifies API and business logic behavior | Implemented for schema, auth, CSRF, limits, and owner isolation |
 
-Do not assume a Python framework has been selected until it is confirmed in the project configuration and documentation.
+The original schema migration and two additive authentication migrations have been tested against a disposable local PostgreSQL database. Authenticated property/room API records persist in PostgreSQL; dashboard and renter preview state remain in-memory/mock.
 
 ## 5. Database and Data Storage
 
-The current frontend uses mock data. A production database has not been confirmed as implemented.
+The dashboard and renter discovery frontend still use mock data. PostgreSQL is selected; the owner-first schema, additive auth migrations, and authenticated property/room persistence are implemented and tested locally. Tenant/financial API persistence and a production database connection are not implemented.
 
 The backend will need persistent storage for information such as:
 
@@ -76,7 +78,7 @@ The backend will need persistent storage for information such as:
 - Listings and availability
 - Relevant audit records
 
-A database technology must be selected before implementation. Database credentials must be stored securely in environment variables or a suitable secrets manager, never committed to Git.
+Database credentials must be supplied through the backend process environment or a suitable secrets manager, never committed to Git or placed in frontend configuration. The backend database layer reads `DATABASE_URL`; it does not load `.env` files.
 
 ## 6. AI Integration
 
@@ -146,20 +148,20 @@ These are requirements, not claims that the protections already exist.
 ### Python backend
 
 - [x] Python selected as the intended backend language.
-- [ ] Python framework selected and installed.
-- [ ] Backend application implemented.
+- [x] FastAPI framework selected and installed.
+- [x] Basic FastAPI backend application implemented; current property/room API remains a demo.
 - [ ] API endpoints implemented and tested.
 - [ ] Request validation and error handling implemented.
 - [ ] Authentication and authorization implemented and tested.
-- [ ] Production dependencies recorded in a Python dependency file.
+- [x] Backend dependencies recorded in Python dependency files.
 - [ ] Environment variables and secrets configured.
 - [ ] Backend deployed to a hosting provider.
 - [ ] Health checks, logs, and error monitoring configured.
 
 ### Database
 
-- [ ] Database technology selected.
-- [ ] Database schema and migrations created.
+- [x] PostgreSQL selected.
+- [x] Initial database schema and migrations created and tested against a disposable local PostgreSQL database.
 - [ ] Database access permissions configured.
 - [ ] Production connection configured securely.
 - [ ] Backup and restore process tested.

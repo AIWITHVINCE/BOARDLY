@@ -33,39 +33,41 @@ This roadmap organizes Boardly's development into phases. Each phase should be t
 
 ## Phase 3: Build the Python Backend
 
-**Status: Planned**
+**Status: In progress — FastAPI demo foundation implemented**
 
-- [ ] Create the backend project structure.
-- [ ] Set up the Python environment and dependencies.
-- [ ] Implement the initial application and health-check endpoint.
-- [ ] Implement request validation and error handling.
-- [ ] Add automated tests.
-- [ ] Document how to run the backend locally.
+- [x] Create the backend project structure.
+- [x] Set up the Python environment and dependencies.
+- [x] Implement the initial application and health-check endpoint.
+- [x] Implement request validation and generic error handling for implemented endpoints.
+- [x] Add automated tests for the initial PostgreSQL schema.
+- [x] Add authentication, owner-scope, CSRF, login-limit, property/room, and schema API tests.
+- [x] Document how to run the backend locally.
 
 **Completion goal:** The backend runs locally and its initial API endpoints pass tests.
 
 ## Phase 4: Add the Database
 
-**Status: Planned**
+**Status: In progress — PostgreSQL schema foundation implemented; API persistence remains pending**
 
-- [ ] Select a database.
-- [ ] Design the database schema.
-- [ ] Implement database connections and migrations.
-- [ ] Add property and room records.
+- [x] Select PostgreSQL.
+- [x] Approve the owner-first database schema.
+- [x] Implement SQLAlchemy models, environment-driven database connection configuration, and initial Alembic migration.
+- [x] Verify the migration and schema constraints on a disposable local PostgreSQL test database.
+- [x] Add persistent property and room records through authenticated owner-scoped APIs.
 - [ ] Add tenant records.
 - [ ] Add rent-payment records.
 - [ ] Add income and expense records.
 - [ ] Test data creation, retrieval, updates, and deletion where appropriate.
 
-**Completion goal:** Boardly can store and retrieve records persistently instead of relying on frontend mock data.
+**Completion goal:** Boardly can store and retrieve records persistently through owner-authorized APIs instead of relying on frontend mock data. The current migration/schema test does not yet meet this goal.
 
 ## Phase 5: Implement Core Business Features
 
 **Status: Planned**
 
-- [ ] Implement account registration and login.
-- [ ] Protect owner-specific records.
-- [ ] Implement property and room management.
+- [x] Implement email/password owner registration and login with Argon2id.
+- [x] Protect owner-specific property and room records with session-derived identity and CSRF.
+- [x] Implement persistent property and room management.
 - [ ] Implement tenant management.
 - [ ] Implement rent tracking and payment status.
 - [ ] Implement income and expense tracking.
@@ -78,7 +80,8 @@ This roadmap organizes Boardly's development into phases. Each phase should be t
 
 **Status: Planned**
 
-- [ ] Replace mock-data operations with API calls where appropriate.
+- [x] Connect authentication and property/room setup to the API.
+- [ ] Replace remaining mock-data operations with API calls where approved.
 - [ ] Add loading, success, empty, and error states.
 - [ ] Handle API validation errors.
 - [ ] Test owner and renter workflows end to end.

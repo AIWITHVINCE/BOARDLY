@@ -1,10 +1,11 @@
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useCallback, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import boardlyLogo from '../assets/boardly-logo.png'
 import PropertyMap from '../features/listings/PropertyMap'
 import type { MapProperty } from '../features/listings/PropertyMap'
 import '../styles/App.css'
 import OwnerPropertySetup from '../features/properties/OwnerPropertySetup'
+import { logoutSession } from '../features/auth/api'
 
 const AuthExperience = lazy(() => import('../features/auth/AuthExperience'))
 
@@ -380,8 +381,32 @@ function isGenderPolicy(value: string): value is GenderPolicy {
     || value === 'Separate rooms for men and women'
 }
 
+function AuthenticatedOwnerWorkspace({ email, onLogout }: { email: string; onLogout: () => void }) {
+  const [logoutError, setLogoutError] = useState('')
+  const handleLogout = async () => {
+    setLogoutError('')
+    try {
+      await logoutSession()
+      onLogout()
+    } catch (error) {
+      setLogoutError(error instanceof Error ? error.message : 'Unable to sign out.')
+    }
+  }
+
+  return <main style={{ maxWidth: 1100, margin: '0 auto', padding: '2rem 1.5rem' }}>
+    <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', marginBottom: '1.5rem' }}>
+      <div><strong>Boardly owner workspace</strong><p style={{ margin: '.25rem 0', color: '#64748b' }}>Signed in as {email}. Property records below are loaded from the authenticated API.</p></div>
+      <button className="button button-secondary" type="button" onClick={() => void handleLogout()}>Log out</button>
+    </header>
+    {logoutError && <p role="alert">{logoutError}</p>}
+    <OwnerPropertySetup />
+    <p className="auth-demo-disclaimer">Tenant, rent, and financial dashboard data is not connected yet. This workspace currently manages persistent property and room records only.</p>
+  </main>
+}
+
 function App() {
   const [dashboardVisible, setDashboardVisible] = useState(false)
+  const [authenticatedEmail, setAuthenticatedEmail] = useState<string | null>(null)
   const [activeNav, setActiveNav] = useState('Dashboard')
   const [dashboardData, setDashboardData] = useState(loadDashboardData)
   const [appMode, setAppMode] = useState<'owner' | 'renter'>('owner')
@@ -418,6 +443,11 @@ function App() {
   const [financialPeriod, setFinancialPeriod] = useState('This Month')
   const [listingPublished, setListingPublished] = useState(true)
   const [notificationRead, setNotificationRead] = useState(false)
+
+  const acceptOwnerSession = useCallback((email: string) => {
+    setAuthenticatedEmail(email)
+    setDashboardVisible(false)
+  }, [])
 
   const { tenants, rooms, expenses } = dashboardData
   const visibleNavItems = appMode === 'owner' ? ownerNavItems : renterNavItems
@@ -933,8 +963,12 @@ function App() {
     setNotice('')
   }
 
+  if (authenticatedEmail) {
+    return <AuthenticatedOwnerWorkspace email={authenticatedEmail} onLogout={() => setAuthenticatedEmail(null)} />
+  }
+
   if (!dashboardVisible) {
-    return <Suspense fallback={<div className="auth-loading">Loading Boardly…</div>}><AuthExperience onEnterRenter={enterRenterPreview} onPreviewOwner={previewOwnerDashboard} /></Suspense>
+    return <Suspense fallback={<div className="auth-loading">Loading Boardly…</div>}><AuthExperience onEnterRenter={enterRenterPreview} onPreviewOwner={previewOwnerDashboard} onOwnerAuthenticated={acceptOwnerSession} /></Suspense>
   }
 
   return (
@@ -1018,8 +1052,6 @@ function App() {
               <button className="button button-primary" type="button" onClick={() => setActiveNav('Tenants')}><Icon name="users" size={16} /> View tenants</button>
             </div>
           </section>
-
-          <OwnerPropertySetup />
 
           <section className="stats-grid" aria-label="Property summary">
             <article className="stat-card occupancy-card" id="rooms">

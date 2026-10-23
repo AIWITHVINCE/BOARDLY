@@ -40,19 +40,19 @@ The exact relationship between the `Backend/` and `Frontend/` folders needs furt
 
 ## 4. Current System Boundaries
 
-The confirmed technologies describe the frontend only. This document does not yet confirm a working backend, database, authentication service, or AI agent.
+The React frontend and FastAPI backend exist. Email/password owner registration, database-backed server-side sessions, CSRF protection, shared login throttling, authenticated property/room persistence, and owner-scoped authorization are implemented and locally tested. Tenant/financial APIs, production database access, production CORS origins, password recovery, and connected AI are not implemented.
 
 
 ### Frontend
 The React, TypeScript, and Vite application exists in the project root and provides the current user interface.
 
 ### Backend
-A basic FastAPI application exists in the `Backend/` directory, with `/` and `/health` endpoints previously tested successfully.
+A FastAPI application exists in `Backend/`, with `/`, `/health`, `/api/v1/auth/*`, and protected property/room endpoints. Authentication and property/room APIs use PostgreSQL when `DATABASE_URL` is configured.
 
-These endpoints confirm basic API functionality only. They do not establish that the complete Boardly business logic, authentication, authorization, or database integration has been implemented.
+Local PostgreSQL tests cover authentication, session expiry/revocation, CSRF, shared login limits, and cross-owner property/room isolation. This does not establish production readiness or complete Boardly business logic.
 
 ### Database
-PostgreSQL has not yet been configured for Boardly. Persistent backend data storage remains a planned implementation.
+PostgreSQL is the selected relational database. SQLAlchemy models and additive Alembic revisions exist for the approved schema, session-bound CSRF digests, and shared login-attempt counters. Authentication and property/room API access are database-backed. The dashboard and renter experiences still use mock state; no production database is configured or connected.
 
 ### AI Services
 A production-connected AI service has not been confirmed. AI features remain subject to architecture planning and approval.
@@ -62,8 +62,8 @@ A production-connected AI service has not been confirmed. AI features remain sub
 The following are planned areas, not confirmed implementations:
 
 - **Frontend:** property discovery and owner-facing management interface.
-- **Backend:** business rules, authentication, authorization, and API endpoints.
-- **Database:** persistent property, room, tenant, payment, income, and expense records.
+- **Backend:** implemented email/password auth, database sessions, CSRF, shared login throttling, and owner-scoped property/room API. Tenant, rent, income, expense, and audit APIs remain planned.
+- **Database:** PostgreSQL models/migrations include property, room, tenant, session, rent, income, expense, audit, and login-limit tables. Property/room/auth persistence is locally tested; production connectivity remains planned.
 - **AI services:** assistant and recommendation features, subject to implementation planning.
 
 ### Deployment and Environment Boundaries
@@ -82,7 +82,7 @@ Update this document whenever the actual project structure or system design chan
 
 ### Current Data Flow
 
-Boardly currently uses frontend mock data rather than a backend API or database.
+The owner dashboard preview and renter discovery still use frontend mock data. The authenticated owner workspace separately uses the backend API for persistent properties and rooms.
 
 1. Initial sample records are defined in `App.tsx`, including tenants, rooms, expenses, property location, and example listings.
 2. `loadDashboardData()` combines the initial data into the dashboard state.
