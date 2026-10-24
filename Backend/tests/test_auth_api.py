@@ -179,6 +179,68 @@ def test_expired_and_revoked_sessions_are_rejected(client, database_session):
         assert response.status_code == 401
 
 
+def test_protected_get_persists_sliding_idle_expiry(client, database_session):
+    from app.core.security import token_digest, utc_now
+    from app.db.models import BoardlySession
+    from app.db.session import get_session_factory
+
+    _, raw_cookie = register(client, f"{uuid4()}@example.test")
+    token_hash = token_digest(raw_cookie)
+    now = utc_now()
+    session_record = database_session.scalar(
+        select(BoardlySession).where(BoardlySession.token_hash == token_hash)
+    )
+    assert session_record is not None
+    session_record.created_at = now - timedelta(days=1)
+    session_record.last_activity_at = now - timedelta(days=1)
+    session_record.idle_expires_at = now + timedelta(days=6)
+    session_record.absolute_expires_at = now + timedelta(days=29)
+    database_session.commit()
+    previous_activity = session_record.last_activity_at
+
+    response = client.get("/api/v1/properties")
+    assert response.status_code == 200
+
+    # Reload in a separate DB session so the assertion proves commit-to-database.
+    with get_session_factory()() as reloaded_db:
+        persisted = reloaded_db.scalar(
+            select(BoardlySession).where(BoardlySession.token_hash == token_hash)
+        )
+        assert persisted is not None
+        assert persisted.last_activity_at > previous_activity
+        assert persisted.idle_expires_at == persisted.last_activity_at + timedelta(days=7)
+        assert persisted.idle_expires_at <= persisted.absolute_expires_at
+
+
+def test_protected_get_never_extends_session_past_absolute_lifetime(client, database_session):
+    from app.core.security import token_digest, utc_now
+    from app.db.models import BoardlySession
+    from app.db.session import get_session_factory
+
+    _, raw_cookie = register(client, f"{uuid4()}@example.test")
+    token_hash = token_digest(raw_cookie)
+    now = utc_now()
+    session_record = database_session.scalar(
+        select(BoardlySession).where(BoardlySession.token_hash == token_hash)
+    )
+    assert session_record is not None
+    session_record.created_at = now - timedelta(days=27)
+    session_record.last_activity_at = now - timedelta(days=1)
+    session_record.idle_expires_at = now + timedelta(days=2)
+    session_record.absolute_expires_at = now + timedelta(days=3)
+    database_session.commit()
+
+    response = client.get("/api/v1/properties")
+    assert response.status_code == 200
+
+    with get_session_factory()() as reloaded_db:
+        persisted = reloaded_db.scalar(
+            select(BoardlySession).where(BoardlySession.token_hash == token_hash)
+        )
+        assert persisted is not None
+        assert persisted.idle_expires_at == persisted.absolute_expires_at
+
+
 def test_csrf_rejects_missing_or_invalid_token_and_accepts_valid_token(client):
     email = f"{uuid4()}@example.test"
     csrf_token, _ = register(client, email)
@@ -374,6 +436,18 @@ def test_cors_allows_only_explicit_development_origins(client):
     )
     assert allowed.status_code == 200
     assert allowed.headers["access-control-allow-origin"] == "http://localhost:5173"
+
+    for method in ("PATCH", "DELETE"):
+        allowed_update = client.options(
+            "/api/v1/tenants/00000000-0000-0000-0000-000000000001",
+            headers={
+                "Origin": "http://localhost:5173",
+                "Access-Control-Request-Method": method,
+                "Access-Control-Request-Headers": "content-type,x-csrf-token",
+            },
+        )
+        assert allowed_update.status_code == 200
+        assert allowed_update.headers["access-control-allow-origin"] == "http://localhost:5173"
 
     denied = client.options(
         "/api/v1/auth/login",

@@ -18,9 +18,13 @@ from sqlalchemy.orm import Session
 from app.core.logging_config import configure_logging
 from app.core.security import AuthenticatedOwner, get_authenticated_owner
 from app.core.settings import get_settings
-from app.db.models import Property, Room
+from app.db.models import Property, Room, RoomAssignment
 from app.db.session import get_db
+from app.routers.assignments import router as assignments_router
 from app.routers.auth import router as auth_router
+from app.routers.tenants import router as tenants_router
+from app.routers.rent import router as rent_router
+from app.routers.financial import router as financial_router
 
 
 configure_logging()
@@ -97,14 +101,15 @@ class RoomCreateRequest(BaseModel):
         return normalized
 
 
-def serialize_room(room: Room) -> dict[str, Any]:
+def serialize_room(room: Room, occupied: bool = False) -> dict[str, Any]:
     return {
         "id": str(room.id),
         "property_id": str(room.property_id),
         "name": room.name,
         "room_type": room.room_type,
         "rent_amount": float(room.monthly_rent),
-        "status": room.availability_status,
+        "availability_status": room.availability_status,
+        "status": "occupied" if occupied else room.availability_status,
         "created_at": room.created_at.isoformat(),
         "updated_at": room.updated_at.isoformat(),
     }
@@ -116,6 +121,15 @@ def serialize_property(db: Session, property_record: Property) -> dict[str, Any]
         .where(Room.property_id == property_record.id, Room.owner_id == property_record.owner_id)
         .order_by(Room.created_at)
     ).all()
+    occupied_room_ids = set(
+        db.scalars(
+            select(RoomAssignment.room_id).where(
+                RoomAssignment.owner_id == property_record.owner_id,
+                RoomAssignment.room_id.in_([room.id for room in rooms]),
+                RoomAssignment.state == "active",
+            )
+        ).all()
+    ) if rooms else set()
     return {
         "id": str(property_record.id),
         "name": property_record.name,
@@ -126,7 +140,7 @@ def serialize_property(db: Session, property_record: Property) -> dict[str, Any]
         "postal_code": property_record.postal_code,
         "description": property_record.description,
         "status": property_record.status,
-        "rooms": [serialize_room(room) for room in rooms],
+        "rooms": [serialize_room(room, room.id in occupied_room_ids) for room in rooms],
         "created_at": property_record.created_at.isoformat(),
         "updated_at": property_record.updated_at.isoformat(),
     }
@@ -138,10 +152,14 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=list(settings.allowed_origins),
     allow_credentials=True,
-    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type", "X-CSRF-Token"],
 )
 app.include_router(auth_router)
+app.include_router(tenants_router)
+app.include_router(assignments_router)
+app.include_router(rent_router)
+app.include_router(financial_router)
 
 
 @app.exception_handler(SQLAlchemyError)
@@ -255,7 +273,16 @@ def list_rooms(
         .where(Room.property_id == property_id, Room.owner_id == authenticated.owner.id)
         .order_by(Room.created_at)
     ).all()
-    return {"items": [serialize_room(room) for room in rooms]}
+    occupied_room_ids = set(
+        db.scalars(
+            select(RoomAssignment.room_id).where(
+                RoomAssignment.owner_id == authenticated.owner.id,
+                RoomAssignment.room_id.in_([room.id for room in rooms]),
+                RoomAssignment.state == "active",
+            )
+        ).all()
+    ) if rooms else set()
+    return {"items": [serialize_room(room, room.id in occupied_room_ids) for room in rooms]}
 
 
 @app.post("/api/v1/properties/{property_id}/rooms", status_code=201)

@@ -1,0 +1,471 @@
+from __future__ import annotations
+
+from datetime import date, datetime, time, timedelta, timezone
+from decimal import Decimal
+from typing import Annotated, Literal
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+from sqlalchemy import func, or_, select
+from sqlalchemy.orm import Session
+
+from app.core.money import Money
+from app.core.security import AuthenticatedOwner, get_authenticated_owner, utc_now
+from app.db.models import (
+    AuditEvent,
+    Expense,
+    IncomeEntry,
+    Property,
+    RentCharge,
+    RentReceipt,
+    RentReceiptReversal,
+    Room,
+    RoomAssignment,
+)
+from app.db.session import get_db
+
+
+router = APIRouter(prefix="/api/v1", tags=["owner finances"])
+MAX_CATEGORY_LENGTH = 100
+MAX_DESCRIPTION_LENGTH = 2000
+
+
+class FinancialEntryCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    amount: Money
+    category: Annotated[str, Field(min_length=1, max_length=MAX_CATEGORY_LENGTH)]
+    description: Annotated[str, Field(max_length=MAX_DESCRIPTION_LENGTH)] = ""
+    replacement_for_id: UUID | None = None
+
+    @field_validator("category")
+    @classmethod
+    def validate_category(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned or any(ord(char) < 32 or 127 <= ord(char) <= 159 for char in cleaned):
+            raise ValueError("Enter a valid category.")
+        return cleaned
+
+    @field_validator("description")
+    @classmethod
+    def trim_description(cls, value: str) -> str:
+        cleaned = value.strip()
+        if any(ord(char) < 32 and char not in "\t\n\r" or 127 <= ord(char) <= 159 for char in cleaned):
+            raise ValueError("Enter a valid description.")
+        return cleaned
+
+
+class IncomeCreate(FinancialEntryCreate):
+    received_date: date
+
+
+class ExpenseCreate(FinancialEntryCreate):
+    paid_date: date
+
+
+class VoidEntry(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: Annotated[str, Field(min_length=1, max_length=1000)]
+
+    @field_validator("reason")
+    @classmethod
+    def validate_reason(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("A reason is required.")
+        return cleaned
+
+
+def owned_property(db: Session, property_id: UUID, owner_id: UUID) -> Property:
+    record = db.scalar(
+        select(Property).where(Property.id == property_id, Property.owner_id == owner_id)
+    )
+    if record is None:
+        raise HTTPException(status_code=404, detail="Property not found.")
+    return record
+
+
+def add_audit(
+    db: Session,
+    authenticated: AuthenticatedOwner,
+    action: str,
+    entity_type: str,
+    entity_id: UUID,
+    reason: str | None = None,
+) -> None:
+    db.add(
+        AuditEvent(
+            owner_id=authenticated.owner.id,
+            actor_user_id=authenticated.user.id,
+            action=action,
+            entity_type=entity_type,
+            entity_id=entity_id,
+            reason=reason,
+        )
+    )
+
+
+def income_payload(entry: IncomeEntry) -> dict:
+    return {
+        "id": str(entry.id),
+        "property_id": str(entry.property_id),
+        "amount": f"{entry.amount:.2f}",
+        "received_date": entry.received_date.isoformat(),
+        "category": entry.category,
+        "description": entry.description,
+        "voided_at": entry.voided_at.isoformat() if entry.voided_at else None,
+        "void_reason": entry.void_reason,
+        "predecessor_entry_id": str(entry.predecessor_entry_id) if entry.predecessor_entry_id else None,
+        "replacement_entry_id": str(entry.replacement_entry_id) if entry.replacement_entry_id else None,
+        "recorded_at": entry.created_at.isoformat(),
+    }
+
+
+def expense_payload(entry: Expense) -> dict:
+    return {
+        "id": str(entry.id),
+        "property_id": str(entry.property_id),
+        "amount": f"{entry.amount:.2f}",
+        "paid_date": entry.paid_date.isoformat(),
+        "category": entry.category,
+        "description": entry.description,
+        "voided_at": entry.voided_at.isoformat() if entry.voided_at else None,
+        "void_reason": entry.void_reason,
+        "predecessor_expense_id": str(entry.predecessor_expense_id) if entry.predecessor_expense_id else None,
+        "replacement_expense_id": str(entry.replacement_expense_id) if entry.replacement_expense_id else None,
+        "recorded_at": entry.created_at.isoformat(),
+    }
+
+
+def apply_income_predecessor(
+    db: Session,
+    entry: IncomeEntry,
+    predecessor_id: UUID | None,
+    owner_id: UUID,
+    property_id: UUID,
+) -> None:
+    if predecessor_id is None:
+        return
+    predecessor = db.scalar(
+        select(IncomeEntry)
+        .where(IncomeEntry.id == predecessor_id, IncomeEntry.owner_id == owner_id)
+        .with_for_update()
+    )
+    if predecessor is None:
+        raise HTTPException(status_code=404, detail="Income entry not found.")
+    if predecessor.property_id != property_id:
+        raise HTTPException(status_code=404, detail="Income entry not found.")
+    if predecessor.voided_at is None or predecessor.replacement_entry_id is not None:
+        raise HTTPException(status_code=409, detail="The income entry cannot be replaced.")
+    entry.predecessor_entry_id = predecessor.id
+    predecessor.replacement_entry_id = entry.id
+
+
+def apply_expense_predecessor(
+    db: Session,
+    entry: Expense,
+    predecessor_id: UUID | None,
+    owner_id: UUID,
+    property_id: UUID,
+) -> None:
+    if predecessor_id is None:
+        return
+    predecessor = db.scalar(
+        select(Expense)
+        .where(Expense.id == predecessor_id, Expense.owner_id == owner_id)
+        .with_for_update()
+    )
+    if predecessor is None:
+        raise HTTPException(status_code=404, detail="Expense not found.")
+    if predecessor.property_id != property_id:
+        raise HTTPException(status_code=404, detail="Expense not found.")
+    if predecessor.voided_at is None or predecessor.replacement_expense_id is not None:
+        raise HTTPException(status_code=409, detail="The expense cannot be replaced.")
+    entry.predecessor_expense_id = predecessor.id
+    predecessor.replacement_expense_id = entry.id
+
+
+@router.get("/properties/{property_id}/income")
+def list_income(
+    property_id: UUID,
+    include_voided: bool = False,
+    authenticated: AuthenticatedOwner = Depends(get_authenticated_owner),
+    db: Session = Depends(get_db),
+) -> dict:
+    owned_property(db, property_id, authenticated.owner.id)
+    statement = select(IncomeEntry).where(
+        IncomeEntry.property_id == property_id,
+        IncomeEntry.owner_id == authenticated.owner.id,
+    )
+    if not include_voided:
+        statement = statement.where(IncomeEntry.voided_at.is_(None))
+    entries = db.scalars(statement.order_by(IncomeEntry.received_date.desc(), IncomeEntry.created_at.desc())).all()
+    return {"items": [income_payload(entry) for entry in entries]}
+
+
+@router.post("/properties/{property_id}/income", status_code=201)
+def create_income(
+    property_id: UUID,
+    payload: IncomeCreate,
+    authenticated: AuthenticatedOwner = Depends(get_authenticated_owner),
+    db: Session = Depends(get_db),
+) -> dict:
+    owned_property(db, property_id, authenticated.owner.id)
+    entry = IncomeEntry(
+        property_id=property_id,
+        owner_id=authenticated.owner.id,
+        amount=payload.amount,
+        received_date=payload.received_date,
+        category=payload.category,
+        description=payload.description,
+        recorded_by_user_id=authenticated.user.id,
+    )
+    db.add(entry)
+    db.flush()
+    apply_income_predecessor(db, entry, payload.replacement_for_id, authenticated.owner.id, property_id)
+    add_audit(db, authenticated, "income_entry_created", "income_entry", entry.id)
+    db.commit()
+    db.refresh(entry)
+    return income_payload(entry)
+
+
+@router.post("/income/{entry_id}/void")
+def void_income(
+    entry_id: UUID,
+    payload: VoidEntry,
+    authenticated: AuthenticatedOwner = Depends(get_authenticated_owner),
+    db: Session = Depends(get_db),
+) -> dict:
+    entry = db.scalar(
+        select(IncomeEntry)
+        .where(IncomeEntry.id == entry_id, IncomeEntry.owner_id == authenticated.owner.id)
+        .with_for_update()
+    )
+    if entry is None:
+        raise HTTPException(status_code=404, detail="Income entry not found.")
+    if entry.voided_at is not None:
+        raise HTTPException(status_code=409, detail="The income entry is already void.")
+    entry.voided_at = utc_now()
+    entry.void_reason = payload.reason
+    add_audit(db, authenticated, "income_entry_voided", "income_entry", entry.id, payload.reason)
+    db.commit()
+    db.refresh(entry)
+    return income_payload(entry)
+
+
+@router.get("/properties/{property_id}/expenses")
+def list_expenses(
+    property_id: UUID,
+    include_voided: bool = False,
+    authenticated: AuthenticatedOwner = Depends(get_authenticated_owner),
+    db: Session = Depends(get_db),
+) -> dict:
+    owned_property(db, property_id, authenticated.owner.id)
+    statement = select(Expense).where(
+        Expense.property_id == property_id,
+        Expense.owner_id == authenticated.owner.id,
+    )
+    if not include_voided:
+        statement = statement.where(Expense.voided_at.is_(None))
+    entries = db.scalars(statement.order_by(Expense.paid_date.desc(), Expense.created_at.desc())).all()
+    return {"items": [expense_payload(entry) for entry in entries]}
+
+
+@router.post("/properties/{property_id}/expenses", status_code=201)
+def create_expense(
+    property_id: UUID,
+    payload: ExpenseCreate,
+    authenticated: AuthenticatedOwner = Depends(get_authenticated_owner),
+    db: Session = Depends(get_db),
+) -> dict:
+    owned_property(db, property_id, authenticated.owner.id)
+    entry = Expense(
+        property_id=property_id,
+        owner_id=authenticated.owner.id,
+        amount=payload.amount,
+        paid_date=payload.paid_date,
+        category=payload.category,
+        description=payload.description,
+        recorded_by_user_id=authenticated.user.id,
+    )
+    db.add(entry)
+    db.flush()
+    apply_expense_predecessor(db, entry, payload.replacement_for_id, authenticated.owner.id, property_id)
+    add_audit(db, authenticated, "expense_created", "expense", entry.id)
+    db.commit()
+    db.refresh(entry)
+    return expense_payload(entry)
+
+
+@router.post("/expenses/{entry_id}/void")
+def void_expense(
+    entry_id: UUID,
+    payload: VoidEntry,
+    authenticated: AuthenticatedOwner = Depends(get_authenticated_owner),
+    db: Session = Depends(get_db),
+) -> dict:
+    entry = db.scalar(
+        select(Expense)
+        .where(Expense.id == entry_id, Expense.owner_id == authenticated.owner.id)
+        .with_for_update()
+    )
+    if entry is None:
+        raise HTTPException(status_code=404, detail="Expense not found.")
+    if entry.voided_at is not None:
+        raise HTTPException(status_code=409, detail="The expense is already void.")
+    entry.voided_at = utc_now()
+    entry.void_reason = payload.reason
+    add_audit(db, authenticated, "expense_voided", "expense", entry.id, payload.reason)
+    db.commit()
+    db.refresh(entry)
+    return expense_payload(entry)
+
+
+def _money_sum(db: Session, statement) -> Decimal:
+    return Decimal(db.scalar(statement) or 0)
+
+
+@router.get("/dashboard/summary")
+def dashboard_summary(
+    from_date: date = Query(alias="from"),
+    to_date: date = Query(alias="to"),
+    authenticated: AuthenticatedOwner = Depends(get_authenticated_owner),
+    db: Session = Depends(get_db),
+) -> dict:
+    owner_id = authenticated.owner.id
+    if from_date > to_date:
+        raise HTTPException(status_code=422, detail="The start date must not be after the end date.")
+    end_exclusive = datetime.combine(to_date + timedelta(days=1), time.min, tzinfo=timezone.utc)
+
+    charges_due = _money_sum(
+        db,
+        select(func.coalesce(func.sum(RentCharge.amount), 0)).where(
+            RentCharge.owner_id == owner_id,
+            or_(RentCharge.state == "open", RentCharge.voided_at >= end_exclusive),
+            RentCharge.created_at < end_exclusive,
+            RentCharge.due_date.between(from_date, to_date),
+        ),
+    )
+    receipt_totals = dict(
+        db.execute(
+            select(RentReceipt.charge_id, func.sum(RentReceipt.amount))
+            .where(RentReceipt.owner_id == owner_id, RentReceipt.received_at < end_exclusive)
+            .group_by(RentReceipt.charge_id)
+        ).all()
+    )
+    reversed_totals = dict(
+        db.execute(
+            select(RentReceipt.charge_id, func.sum(RentReceiptReversal.amount))
+            .join(RentReceipt, RentReceipt.id == RentReceiptReversal.receipt_id)
+            .where(RentReceiptReversal.owner_id == owner_id, RentReceiptReversal.reversed_at < end_exclusive)
+            .group_by(RentReceipt.charge_id)
+        ).all()
+    )
+    open_charges = db.scalars(
+        select(RentCharge).where(
+            RentCharge.owner_id == owner_id,
+            or_(RentCharge.state == "open", RentCharge.voided_at >= end_exclusive),
+            RentCharge.created_at < end_exclusive,
+        )
+    ).all()
+    outstanding = Decimal("0.00")
+    overdue = Decimal("0.00")
+    for charge in open_charges:
+        balance = max(
+            Decimal("0.00"),
+            charge.amount
+            - Decimal(receipt_totals.get(charge.id, 0) or 0)
+            + Decimal(reversed_totals.get(charge.id, 0) or 0),
+        )
+        outstanding += balance
+        if charge.due_date < to_date:
+            overdue += balance
+
+    receipts_in_range = _money_sum(
+        db,
+        select(func.coalesce(func.sum(RentReceipt.amount), 0)).where(
+            RentReceipt.owner_id == owner_id,
+            RentReceipt.received_at >= datetime.combine(from_date, time.min, tzinfo=timezone.utc),
+            RentReceipt.received_at < end_exclusive,
+        ),
+    )
+    reversals_in_range = _money_sum(
+        db,
+        select(func.coalesce(func.sum(RentReceiptReversal.amount), 0)).where(
+            RentReceiptReversal.owner_id == owner_id,
+            RentReceiptReversal.reversed_at >= datetime.combine(from_date, time.min, tzinfo=timezone.utc),
+            RentReceiptReversal.reversed_at < end_exclusive,
+        ),
+    )
+    rent_received = receipts_in_range - reversals_in_range
+    other_income = _money_sum(
+        db,
+        select(func.coalesce(func.sum(IncomeEntry.amount), 0)).where(
+            IncomeEntry.owner_id == owner_id,
+            or_(IncomeEntry.voided_at.is_(None), IncomeEntry.voided_at >= end_exclusive),
+            IncomeEntry.received_date.between(from_date, to_date),
+        ),
+    )
+    expenses_paid = _money_sum(
+        db,
+        select(func.coalesce(func.sum(Expense.amount), 0)).where(
+            Expense.owner_id == owner_id,
+            or_(Expense.voided_at.is_(None), Expense.voided_at >= end_exclusive),
+            Expense.paid_date.between(from_date, to_date),
+        ),
+    )
+    active_rooms = db.scalar(
+        select(func.count(Room.id)).where(Room.owner_id == owner_id)
+    ) or 0
+    occupied_rooms = db.scalar(
+        select(func.count(func.distinct(RoomAssignment.room_id))).where(
+            RoomAssignment.owner_id == owner_id, RoomAssignment.state == "active"
+        )
+    ) or 0
+    return {
+        "period": {"from": from_date.isoformat(), "to": to_date.isoformat()},
+        "basis": "cash",
+        "currency": "PHP",
+        "rooms": {"total": active_rooms, "occupied": occupied_rooms},
+        "rent_charges_due": f"{charges_due:.2f}",
+        "rent_received_net": f"{rent_received:.2f}",
+        "other_income_received": f"{other_income:.2f}",
+        "expenses_paid": f"{expenses_paid:.2f}",
+        "outstanding_as_of_end": f"{outstanding:.2f}",
+        "overdue_as_of_end": f"{overdue:.2f}",
+        "net_cash_result": f"{rent_received + other_income - expenses_paid:.2f}",
+    }
+
+
+@router.get("/audit-events")
+def list_audit_events(
+    entity_type: Literal["property", "room", "tenant", "room_assignment", "rent_charge", "rent_receipt", "rent_receipt_reversal", "income_entry", "expense"] | None = None,
+    entity_id: UUID | None = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    offset: Annotated[int, Query(ge=0, le=10000)] = 0,
+    authenticated: AuthenticatedOwner = Depends(get_authenticated_owner),
+    db: Session = Depends(get_db),
+) -> dict:
+    statement = select(AuditEvent).where(AuditEvent.owner_id == authenticated.owner.id)
+    if entity_type:
+        statement = statement.where(AuditEvent.entity_type == entity_type)
+    if entity_id:
+        statement = statement.where(AuditEvent.entity_id == entity_id)
+    events = db.scalars(
+        statement.order_by(AuditEvent.occurred_at.desc(), AuditEvent.id).limit(limit).offset(offset)
+    ).all()
+    return {
+        "items": [
+            {
+                "id": str(event.id),
+                "action": event.action,
+                "entity_type": event.entity_type,
+                "entity_id": str(event.entity_id),
+                "occurred_at": event.occurred_at.isoformat(),
+                "reason": event.reason,
+            }
+            for event in events
+        ]
+    }

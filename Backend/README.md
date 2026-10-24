@@ -31,7 +31,7 @@ The backend is planned to handle:
 | Frontend | React, TypeScript, Vite | Existing |
 | Email verification | To be determined | Deferred |
 
-The approved PostgreSQL schema, additive authentication migrations, owner registration/login, server-side sessions, CSRF protection, shared login throttling, and owner-scoped property/room persistence are implemented and tested on a disposable local PostgreSQL database. Tenant/financial APIs, production database configuration, deployment configuration, and password recovery remain unimplemented.
+The approved PostgreSQL schema, additive authentication and tenant-lifecycle migrations, owner registration/login, server-side sessions, CSRF protection, shared login throttling, and owner-scoped property/room/tenant/assignment persistence are implemented and tested on a disposable local PostgreSQL database. Financial APIs, production database configuration, deployment configuration, and password recovery remain unimplemented.
 
 ## 4. Architecture
 
@@ -59,7 +59,7 @@ Private database credentials and other secrets must remain on the backend side.
 
 ## 6. Development Status
 
-**Current status: PostgreSQL-backed owner registration, cookie sessions, protected property/room APIs, and shared login throttling implemented; further owner workflows remain pending.**
+**Current status: PostgreSQL-backed owner authentication, protected property/room/tenant/assignment APIs, and shared login throttling implemented; financial workflows remain pending.**
 
 - [x] Frontend project exists.
 - [x] FastAPI application with PostgreSQL-backed property/room endpoints.
@@ -68,11 +68,13 @@ Private database credentials and other secrets must remain on the backend side.
 - [x] SQLAlchemy database models and initial Alembic migration (verified on a disposable local PostgreSQL test database).
 - [x] Local PostgreSQL persistence for authenticated property/room workflows.
 - [ ] Production database configuration.
-- [ ] Persistent business API workflows.
+- [x] Persistent owner property, room, tenant, and room-assignment workflows.
 - [x] Email/password owner registration and login with Argon2id hashes.
 - [x] Database-backed cookie sessions, session-derived owner identity, CSRF checks, and shared login throttling.
 - [x] Frontend authentication and authenticated property/room setup integration.
-- [ ] Tenant, rent, income, expense, and audit APIs.
+- [x] Tenant and room-assignment APIs with privacy acknowledgment and lifecycle metadata.
+- [x] Owner-scoped tenant audit history.
+- [ ] Rent, income, expense, and financial audit workflows.
 - [ ] Ollama integration.
 - [x] PostgreSQL schema tests.
 - [x] Authentication/authorization tests for the implemented workflows.

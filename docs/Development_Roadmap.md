@@ -47,32 +47,33 @@ This roadmap organizes Boardly's development into phases. Each phase should be t
 
 ## Phase 4: Add the Database
 
-**Status: In progress — PostgreSQL schema foundation implemented; API persistence remains pending**
+**Status: Backend persistence implemented and tested for property, room, tenant, assignment, rent, income, and expense records. Financial frontend integration remains pending.**
 
 - [x] Select PostgreSQL.
 - [x] Approve the owner-first database schema.
 - [x] Implement SQLAlchemy models, environment-driven database connection configuration, and initial Alembic migration.
 - [x] Verify the migration and schema constraints on a disposable local PostgreSQL test database.
 - [x] Add persistent property and room records through authenticated owner-scoped APIs.
-- [ ] Add tenant records.
-- [ ] Add rent-payment records.
-- [ ] Add income and expense records.
-- [ ] Test data creation, retrieval, updates, and deletion where appropriate.
+- [x] Add owner-scoped tenant records with notice acknowledgment and lifecycle actions.
+- [x] Add room-assignment start, transfer, and end operations.
+- [x] Add rent-charge, manual receipt, and reversal APIs using the approved schema.
+- [x] Add income and expense APIs with void-and-replacement history.
+- [x] Test persistent record creation, retrieval, financial calculations, and owner isolation.
 
-**Completion goal:** Boardly can store and retrieve records persistently through owner-authorized APIs instead of relying on frontend mock data. The current migration/schema test does not yet meet this goal.
+**Completion goal:** Boardly stores and retrieves approved owner records through owner-authorized APIs instead of relying on frontend mock data. Backend financial APIs and database persistence are locally verified; frontend financial screens still use prototype state.
 
 ## Phase 5: Implement Core Business Features
 
-**Status: Planned**
+**Status: Backend workflows implemented and tested; frontend financial integration and end-to-end screens remain pending.**
 
 - [x] Implement email/password owner registration and login with Argon2id.
 - [x] Protect owner-specific property and room records with session-derived identity and CSRF.
 - [x] Implement persistent property and room management.
-- [ ] Implement tenant management.
-- [ ] Implement rent tracking and payment status.
-- [ ] Implement income and expense tracking.
-- [ ] Calculate totals, balances, and estimated profit using backend business logic.
-- [ ] Add tests for financial calculations and permissions.
+- [x] Implement tenant management and privacy-sensitive lifecycle handling using synthetic data.
+- [x] Implement rent-charge tracking, manual receipts, reversals, and payment balances.
+- [x] Implement income and expense tracking with correction history.
+- [x] Calculate cash-basis totals and outstanding/overdue balances using backend logic.
+- [x] Add tests for financial calculations and permissions.
 
 **Completion goal:** The core owner workflows operate through the backend and database.
 

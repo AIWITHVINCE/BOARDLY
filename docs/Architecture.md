@@ -40,19 +40,19 @@ The exact relationship between the `Backend/` and `Frontend/` folders needs furt
 
 ## 4. Current System Boundaries
 
-The React frontend and FastAPI backend exist. Email/password owner registration, database-backed server-side sessions, CSRF protection, shared login throttling, authenticated property/room persistence, and owner-scoped authorization are implemented and locally tested. Tenant/financial APIs, production database access, production CORS origins, password recovery, and connected AI are not implemented.
+The React frontend and FastAPI backend exist. Email/password owner registration, database-backed server-side sessions, CSRF protection, shared login throttling, authenticated property/room/tenant/assignment persistence, rent-charge/manual receipt/reversal APIs, income/expense APIs, cash-basis dashboard summaries, and owner-scoped authorization are implemented and locally tested. Production database access, production CORS origins, password recovery, connected financial frontend screens, and connected AI are not implemented.
 
 
 ### Frontend
 The React, TypeScript, and Vite application exists in the project root and provides the current user interface.
 
 ### Backend
-A FastAPI application exists in `Backend/`, with `/`, `/health`, `/api/v1/auth/*`, and protected property/room endpoints. Authentication and property/room APIs use PostgreSQL when `DATABASE_URL` is configured.
+A FastAPI application exists in `Backend/`, with `/`, `/health`, `/api/v1/auth/*`, and protected property/room/tenant/assignment endpoints. Authentication and owner APIs use PostgreSQL when `DATABASE_URL` is configured.
 
-Local PostgreSQL tests cover authentication, session expiry/revocation, CSRF, shared login limits, and cross-owner property/room isolation. This does not establish production readiness or complete Boardly business logic.
+Local PostgreSQL tests cover authentication, persisted session expiry/revocation, CSRF, shared login limits, cross-owner isolation, tenant lifecycle, assignments, and privacy-sensitive logging. This does not establish production readiness or complete Boardly business logic.
 
 ### Database
-PostgreSQL is the selected relational database. SQLAlchemy models and additive Alembic revisions exist for the approved schema, session-bound CSRF digests, and shared login-attempt counters. Authentication and property/room API access are database-backed. The dashboard and renter experiences still use mock state; no production database is configured or connected.
+PostgreSQL is the selected relational database. SQLAlchemy models and additive Alembic revisions exist for the approved schema, session-bound CSRF digests, shared login-attempt counters, and tenant lifecycle metadata. Authentication and owner property/room/tenant/assignment/rent/income/expense API access are database-backed. Financial summary API calculations are server-side; the sample dashboard and renter experiences still use mock state. No production database is configured or connected.
 
 ### AI Services
 A production-connected AI service has not been confirmed. AI features remain subject to architecture planning and approval.
@@ -62,8 +62,8 @@ A production-connected AI service has not been confirmed. AI features remain sub
 The following are planned areas, not confirmed implementations:
 
 - **Frontend:** property discovery and owner-facing management interface.
-- **Backend:** implemented email/password auth, database sessions, CSRF, shared login throttling, and owner-scoped property/room API. Tenant, rent, income, expense, and audit APIs remain planned.
-- **Database:** PostgreSQL models/migrations include property, room, tenant, session, rent, income, expense, audit, and login-limit tables. Property/room/auth persistence is locally tested; production connectivity remains planned.
+- **Backend:** implemented email/password auth, database sessions, CSRF, shared login throttling, owner-scoped property/room/tenant/assignment APIs, rent charges/manual receipts/reversals, income/expenses, owner-readable audit events, and cash-basis dashboard summaries.
+- **Database:** PostgreSQL models/migrations include property, room, tenant, session, room assignment, rent, income, expense, audit, and login-limit tables. Property/room/auth/tenant/assignment persistence is locally tested; production connectivity remains planned.
 - **AI services:** assistant and recommendation features, subject to implementation planning.
 
 ### Deployment and Environment Boundaries
@@ -82,7 +82,7 @@ Update this document whenever the actual project structure or system design chan
 
 ### Current Data Flow
 
-The owner dashboard preview and renter discovery still use frontend mock data. The authenticated owner workspace separately uses the backend API for persistent properties and rooms.
+The owner dashboard preview and renter discovery still use frontend mock data. The authenticated owner workspace separately uses backend APIs for persistent properties, rooms, tenants, room assignments, rent charges/receipts, income, and expenses. A protected backend dashboard summary calculates cash-basis totals; the preview UI is not yet connected to it. Email/password authentication, database sessions, CSRF protection, login throttling, owner-scoped authorization, and persisted sliding idle-session refresh are implemented and locally tested.
 
 1. Initial sample records are defined in `App.tsx`, including tenants, rooms, expenses, property location, and example listings.
 2. `loadDashboardData()` combines the initial data into the dashboard state.
@@ -97,7 +97,7 @@ The owner dashboard preview and renter discovery still use frontend mock data. T
 - Leaving the preview can reset changes to the initial sample data.
 - The AI assistant preview uses predefined conditional responses rather than a connected LLM.
 - Demo payment actions only update frontend state; they do not transfer money or verify real payments.
-- Authentication and authorization have not been verified as implemented backend security controls.
+- Financial entries created through the prototype screens remain in mock frontend state; the authenticated financial APIs persist records, but the frontend screens are not connected to them yet.
 
 
 ### Future Data Flow

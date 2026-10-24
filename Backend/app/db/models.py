@@ -215,6 +215,12 @@ class Tenant(TimestampMixin, Base):
             "phone_number IS NULL OR phone_number ~ '^\\+[1-9][0-9]{1,14}$'",
             name="valid_e164_phone",
         ),
+        CheckConstraint(
+            "anonymized_at IS NULL OR "
+            "(archived_at IS NOT NULL AND phone_number IS NULL "
+            "AND full_name = 'Former tenant')",
+            name="anonymized_profile",
+        ),
         Index("ix_tenants_owner_name", "owner_id", "full_name"),
         Index("ix_tenants_owner_id", "owner_id"),
     )
@@ -225,6 +231,11 @@ class Tenant(TimestampMixin, Base):
     )
     full_name: Mapped[str] = mapped_column(Text, nullable=False)
     phone_number: Mapped[str | None] = mapped_column(String(16))
+    privacy_notice_acknowledged_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True)
+    )
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    anonymized_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class RoomAssignment(TimestampMixin, Base):

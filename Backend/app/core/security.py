@@ -151,4 +151,8 @@ def get_authenticated_owner(
 
     session_record.last_activity_at = now
     session_record.idle_expires_at = min(now + IDLE_TIMEOUT, session_record.absolute_expires_at)
+    # Protected read-only routes have no later write/commit of their own. Persist
+    # the sliding expiry here so closing their request-scoped DB session cannot
+    # roll this security-critical activity update back.
+    db.commit()
     return AuthenticatedOwner(user, owner, session_record)

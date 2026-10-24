@@ -48,6 +48,10 @@
 - [x] Approve authentication implementation defaults and authorize session-based remediation (2026-10-24).
   - Approved implementation choices include Argon2id, 12–128 character passwords, seven-day idle/30-day absolute server-side sessions, SHA-256 token digests, host-only cookies, synchronizer CSRF, shared PostgreSQL login throttling, exact configured CORS, and sanitized operational logs.
   - PostgreSQL row-level security remains excluded from this phase and requires a separate production-readiness decision. Password recovery and production origins/proxy settings remain release blockers.
+- [x] Verify protected GET requests persist sliding seven-day session expiry without exceeding the 30-day absolute lifetime (26 backend tests passed on disposable local PostgreSQL, 2026-10-24).
+- [x] Implement tenant privacy acknowledgment, owner-scoped tenant lifecycle APIs, and room-assignment start/transfer/end using an additive migration.
+- [x] Verify tenant validation/reuse, cross-owner isolation, assignment conflicts/transfers, identifier anonymization, historical financial links, audit scoping, and PII-free logs (31 backend tests passed; Alembic drift check clear, 2026-10-24).
+- [ ] Finalize Boardly's tenant privacy notice and retention schedule before collecting real tenant data; no fixed period is assumed.
 
 ## Phase 5: First Feature Implementation
 
@@ -88,13 +92,20 @@
   - Owner A/B read/write isolation and spoofed `X-Owner-Id` behavior are covered by the authentication suite.
 - [x] Revise and approve the owner-first MVP implementation design, including persistence, authentication, owner/property verification, tenant/rent/financial records, API contracts, frontend data flow, and acceptance tests.
 - [x] Implement and connect the authenticated property/room setup flow to persistent API records.
-  - Tenant/financial workflows and a unified dashboard source of truth remain pending.
+  - Tenant and room-assignment APIs are implemented and tested. Rent-charge and manual receipt/reversal APIs are implemented and tested; frontend financial screens and a unified dashboard source of truth remain pending.
+- [x] Implement owner-scoped monthly rent charges with explicit due dates, exact decimal amounts, duplicate prevention, balances, overdue calculation, void reasons, and linked replacements.
+- [x] Implement owner-recorded manual receipts and append-only full/partial reversals with transaction-safe balance enforcement.
+- [x] Verify charge, receipt, and reversal cross-owner isolation and concurrent overpayment rejection against disposable local PostgreSQL.
+- [x] Verify initial schema migration remains unchanged and Alembic reports no model/migration drift.
+- [x] Implement owner-scoped non-rent income and expense records with append-only void-and-replacement links.
+- [x] Implement deterministic owner-scoped cash-basis dashboard summaries and owner-readable audit-event listing.
+- [x] Test financial calculations, voided-record exclusion, replacement links, and cross-owner access restrictions.
 - [ ] Keep public renter discovery, maps, messaging, automated payments, subscriptions, and advanced AI deferred; preserve useful existing UI unless removal is separately approved.
 
 | Feature | Classification | Verified status and notes |
 |---|---|---|
 | Owner property and room setup | IMPLEMENTED / TESTED | Authenticated property/room APIs use PostgreSQL, session-derived owner scope, and CSRF on writes. The API-backed setup appears only in the authenticated workspace; sample dashboards remain mock-only. |
-| Owner dashboard, rooms, tenants, rent, expenses, and financial summaries | KEEP | Useful prototype workflows, but currently driven by seeded frontend state and not connected to the property/room API. |
+| Owner dashboard, rooms, rent, expenses, and financial summaries | PARTIALLY IMPLEMENTED | Tenant/assignment APIs and rent-charge/manual receipt/reversal APIs use persistent owner-scoped PostgreSQL data. The sample dashboard remains seeded/local mock state; financial frontend screens, expenses, income, and summaries are not connected. |
 | Renter map, listing search, filters, and room requests | KEEP | Useful prototype discovery flow; listings and interactions use sample data and local frontend state, not current API records. |
 | Messages, notifications, and profile/settings screens | KEEP | Existing user-facing prototype screens; this pass found no basis to remove them. Their state is not confirmed as persistent/backend-connected. |
 | Authentication and owner authorization | IMPLEMENTED / TESTED | Owner registration/login, cookie sessions, CSRF, shared login throttling, and server-derived owner scope pass local PostgreSQL tests. Password recovery and production configuration remain release blockers. |
@@ -102,7 +113,7 @@
 | AI assistant, live payments, automated payment verification, and advanced reporting | DEFER | Current assistant and payment interactions are demos; connected providers and production financial workflows are not implemented. |
 | Feature removals | REMOVE: none proposed | No clearly unnecessary or safely removable user-facing feature was established by this review. No feature was deleted. |
 
-**Data-flow finding:** The authenticated `OwnerPropertySetup` calls persistent owner-scoped property/room APIs. The sample owner dashboard and renter discovery experience remain seeded/local mock state; mock preview routes do not mount or call the protected setup API. Tenant and financial records remain unimplemented; renter discovery remains deferred.
+**Data-flow finding:** The authenticated workspace calls persistent owner-scoped property/room/tenant/assignment APIs. The sample owner dashboard and renter discovery experience remain seeded/local mock state; mock preview routes do not call protected APIs. Rent and other financial records remain unimplemented; renter discovery remains deferred.
 
 ### Approved Owner-First MVP Design — 2026-10-24
 
@@ -231,9 +242,13 @@ Proposed payload/response conventions: reject client-supplied owner IDs; derive 
 
 **Privacy note:** tenant `full_name` and optional phone number are private, owner-scoped personal information for legitimate property-management contact and identification only. Collect no tenant login or unnecessary identity/document data; do not expose these fields through public listings or to another owner. Apply data minimization, appropriate access controls, notice, retention/deletion decisions, and relevant Philippine Data Privacy Act/NPC requirements. This design is not a legal compliance determination; review actual processing and notices with qualified advice before real tenant data is collected.
 
+**Tenant lifecycle decision — approved and implemented using synthetic data:** require the owner to acknowledge that the tenant privacy notice was communicated, without describing this as tenant consent. Do not encode a fixed retention duration. End assignments separately from profile removal; prevent removal while an assignment is active; retain assignment/financial history; allow archiving and, after a retention review, clear contact identifiers and replace the required display name with a neutral label. Do not collect real tenant data until the notice, retention schedule, lawful basis, and operational privacy contact are finalized.
+
+**Lifecycle implementation authorization:** on 2026-10-24 the owner approved the privacy/lifecycle direction and authorized proceeding with synthetic development records. An additive migration may add `privacy_notice_acknowledged_at`, `archived_at`, and `anonymized_at`; do not change the initial migration. The notice text and retention schedule must still be finalized before real tenant data is collected.
+
 **Survey evidence:** no raw results, respondent counts, or specific findings were found in the repository documentation or available conversation-history searches. Treat previously discussed findings as preliminary until the underlying material is supplied; do not generalize them to the Philippine market.
 
-**Status:** The owner approved the consolidated design and authorized implementation on 2026-10-24. The initial PostgreSQL schema and two additive authentication migrations, authenticated property/room APIs, owner registration/login, cookie sessions, CSRF, and shared login throttling were verified against a disposable local PostgreSQL test database. Tenant/financial APIs and production configuration are not implemented. Retention/deletion and notice decisions must be resolved before collecting real tenant information.
+**Status:** The owner approved the consolidated design and authorized implementation on 2026-10-24. The initial PostgreSQL schema and additive auth/lifecycle migrations, authenticated property/room APIs, authentication/session behavior, CSRF, shared login throttling, tenant APIs, room-assignment workflows, rent charge/manual receipt/reversal APIs, income/expense APIs, and cash-basis dashboard summary were verified against a disposable local PostgreSQL test database. Financial frontend screens and production configuration are not implemented. Notice wording and retention schedule must be finalized before collecting real tenant information.
 
 ## Security and Environment Protection
 

@@ -5,6 +5,7 @@ import PropertyMap from '../features/listings/PropertyMap'
 import type { MapProperty } from '../features/listings/PropertyMap'
 import '../styles/App.css'
 import OwnerPropertySetup from '../features/properties/OwnerPropertySetup'
+import TenantManagement from '../features/tenants/TenantManagement'
 import { logoutSession } from '../features/auth/api'
 
 const AuthExperience = lazy(() => import('../features/auth/AuthExperience'))
@@ -400,7 +401,8 @@ function AuthenticatedOwnerWorkspace({ email, onLogout }: { email: string; onLog
     </header>
     {logoutError && <p role="alert">{logoutError}</p>}
     <OwnerPropertySetup />
-    <p className="auth-demo-disclaimer">Tenant, rent, and financial dashboard data is not connected yet. This workspace currently manages persistent property and room records only.</p>
+    <TenantManagement />
+    <p className="auth-demo-disclaimer">Tenant records and room assignments are stored in the local development database for synthetic data only. Rent, income, expenses, and financial summaries are not connected yet.</p>
   </main>
 }
 
