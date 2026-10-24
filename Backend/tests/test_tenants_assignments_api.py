@@ -265,6 +265,77 @@ def test_assignment_start_transfer_and_end_preserve_history_and_derive_occupancy
     assert client.get(f"/api/v1/properties/{rooms[0]['property_id']}").json()["rooms"][1]["status"] == "occupied"
 
 
+def test_owner_property_and_room_updates_validate_scope_csrf_and_occupancy(client):
+    csrf_a, _ = register(client, f"{uuid4()}@example.test")
+    property_response = create_property(client, "Update House", csrf_a)
+    assert property_response.status_code == 201
+    property_record = property_response.json()
+    property_id = property_record["id"]
+    rooms = client.post(
+        f"/api/v1/properties/{property_id}/rooms",
+        headers={**ORIGIN, "X-CSRF-Token": csrf_a},
+        json={"name": "Update Room", "room_type": "single", "rent_amount": "6500.00", "status": "available"},
+    )
+    assert rooms.status_code == 201
+    room = rooms.json()
+
+    assert client.patch(f"/api/v1/properties/{property_id}", json={"name": "No CSRF"}).status_code == 403
+    assert client.patch(f"/api/v1/rooms/{room['id']}", json={"name": "No CSRF"}).status_code == 403
+    invalid_property = client.patch(
+        f"/api/v1/properties/{property_id}",
+        headers={**ORIGIN, "X-CSRF-Token": csrf_a},
+        json={"name": "   "},
+    )
+    assert invalid_property.status_code == 422
+    invalid_room = client.patch(
+        f"/api/v1/rooms/{room['id']}",
+        headers={**ORIGIN, "X-CSRF-Token": csrf_a},
+        json={"rent_amount": "0.00"},
+    )
+    assert invalid_room.status_code == 422
+
+    tenant = create_tenant(client, csrf_a, "Synthetic Update Tenant").json()
+    started = start_assignment(client, csrf_a, room["id"], tenant["id"])
+    assert started.status_code == 201
+    occupancy = client.get(f"/api/v1/properties/{property_id}").json()["rooms"][0]
+    assert occupancy["status"] == "occupied"
+    assert occupancy["availability_status"] == "available"
+
+    cannot_mark_available = client.patch(
+        f"/api/v1/rooms/{room['id']}",
+        headers={**ORIGIN, "X-CSRF-Token": csrf_a},
+        json={"status": "available"},
+    )
+    assert cannot_mark_available.status_code == 409
+    updated_property = client.patch(
+        f"/api/v1/properties/{property_id}",
+        headers={**ORIGIN, "X-CSRF-Token": csrf_a},
+        json={"name": "Updated House", "city": "Cebu City", "description": "Updated synthetic details"},
+    )
+    assert updated_property.status_code == 200, updated_property.text
+    assert updated_property.json()["name"] == "Updated House"
+    assert updated_property.json()["city"] == "Cebu City"
+    updated_room = client.patch(
+        f"/api/v1/rooms/{room['id']}",
+        headers={**ORIGIN, "X-CSRF-Token": csrf_a},
+        json={"name": "Updated Room", "room_type": "studio", "rent_amount": "8200.50"},
+    )
+    assert updated_room.status_code == 200, updated_room.text
+    assert updated_room.json()["name"] == "Updated Room"
+    assert updated_room.json()["rent_amount"] == 8200.5
+    assert updated_room.json()["status"] == "occupied"
+
+    client.cookies.clear()
+    csrf_b, _ = register(client, f"{uuid4()}@example.test")
+    for path, payload in (
+        (f"/api/v1/properties/{property_id}", {"name": "Foreign Update"}),
+        (f"/api/v1/rooms/{room['id']}", {"name": "Foreign Room Update"}),
+    ):
+        response = client.patch(path, headers={**ORIGIN, "X-CSRF-Token": csrf_b}, json=payload)
+        assert response.status_code == 404
+
+
+
 def test_tenant_names_and_phone_numbers_are_not_written_to_operational_logs(client, caplog):
     tenant_name = "Synthetic Private Tenant"
     tenant_phone = "+639171234567"

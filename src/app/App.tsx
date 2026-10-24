@@ -6,6 +6,7 @@ import type { MapProperty } from '../features/listings/PropertyMap'
 import '../styles/App.css'
 import OwnerPropertySetup from '../features/properties/OwnerPropertySetup'
 import TenantManagement from '../features/tenants/TenantManagement'
+import FinanceManagement from '../features/finances/FinanceManagement'
 import { logoutSession } from '../features/auth/api'
 
 const AuthExperience = lazy(() => import('../features/auth/AuthExperience'))
@@ -402,7 +403,8 @@ function AuthenticatedOwnerWorkspace({ email, onLogout }: { email: string; onLog
     {logoutError && <p role="alert">{logoutError}</p>}
     <OwnerPropertySetup />
     <TenantManagement />
-    <p className="auth-demo-disclaimer">Tenant records and room assignments are stored in the local development database for synthetic data only. Rent, income, expenses, and financial summaries are not connected yet.</p>
+    <FinanceManagement />
+    <p className="auth-demo-disclaimer">Use synthetic records only in local development until Boardly's tenant privacy notice and retention schedule are finalized. Manual rent receipts are owner-recorded and are not electronically verified. The separate preview dashboard uses sample data and is not persistent.</p>
   </main>
 }
 

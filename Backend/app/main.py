@@ -10,7 +10,7 @@ from uuid import UUID, uuid4
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from app.core.logging_config import configure_logging
 from app.core.security import AuthenticatedOwner, get_authenticated_owner
 from app.core.settings import get_settings
-from app.db.models import Property, Room, RoomAssignment
+from app.db.models import AuditEvent, Property, Room, RoomAssignment
 from app.db.session import get_db
 from app.routers.assignments import router as assignments_router
 from app.routers.auth import router as auth_router
@@ -99,6 +99,107 @@ class RoomCreateRequest(BaseModel):
         if normalized not in ALLOWED_ROOM_STATUSES:
             raise ValueError("Unsupported room status.")
         return normalized
+
+
+class PropertyUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    address_line1: str | None = Field(default=None, min_length=1, max_length=500)
+    barangay: str | None = Field(default=None, min_length=1, max_length=200)
+    city: str | None = Field(default=None, min_length=1, max_length=200)
+    province: str | None = Field(default=None, min_length=1, max_length=200)
+    postal_code: str | None = Field(default=None, min_length=1, max_length=32)
+    description: str | None = Field(default=None, max_length=5000)
+    status: str | None = None
+
+    @field_validator("name", "address_line1", "barangay", "city", "province", "postal_code", "description", "status", mode="before")
+    @classmethod
+    def reject_explicit_null(cls, value: Any) -> Any:
+        if value is None:
+            raise ValueError("Use a non-null value for fields being updated.")
+        return value
+
+    @field_validator("name", "address_line1", "barangay", "city", "province", "postal_code")
+    @classmethod
+    def trim_required_string(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("This field cannot be empty.")
+        return cleaned
+
+    @field_validator("description")
+    @classmethod
+    def trim_description(cls, value: str | None) -> str | None:
+        return value.strip() if value is not None else None
+
+    @field_validator("status")
+    @classmethod
+    def validate_status(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip().lower()
+        if normalized not in ALLOWED_PROPERTY_STATUSES:
+            raise ValueError("Unsupported property status.")
+        return normalized
+
+    @model_validator(mode="after")
+    def require_an_update(self):
+        if not self.model_fields_set:
+            raise ValueError("Provide at least one field to update.")
+        return self
+
+
+class RoomUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    room_type: str | None = Field(default=None, min_length=1)
+    rent_amount: Decimal | None = Field(default=None, gt=0, max_digits=12, decimal_places=2)
+    status: str | None = None
+
+    @field_validator("name", "room_type", "status", "rent_amount", mode="before")
+    @classmethod
+    def reject_explicit_null(cls, value: Any) -> Any:
+        if value is None:
+            raise ValueError("Use a non-null value for fields being updated.")
+        return value
+
+    @field_validator("name", "room_type", "status")
+    @classmethod
+    def trim_string(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("This field cannot be empty.")
+        return cleaned
+
+    @field_validator("room_type")
+    @classmethod
+    def validate_room_type(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip().lower()
+        if normalized not in ALLOWED_ROOM_TYPES:
+            raise ValueError("Unsupported room type.")
+        return normalized
+
+    @field_validator("status")
+    @classmethod
+    def validate_status(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip().lower()
+        if normalized not in ALLOWED_ROOM_STATUSES:
+            raise ValueError("Unsupported room status.")
+        return normalized
+
+    @model_validator(mode="after")
+    def require_an_update(self):
+        if not self.model_fields_set:
+            raise ValueError("Provide at least one field to update.")
+        return self
 
 
 def serialize_room(room: Room, occupied: bool = False) -> dict[str, Any]:
@@ -254,6 +355,34 @@ def create_property(
     return serialize_property(db, property_record)
 
 
+@app.patch("/api/v1/properties/{property_id}")
+def update_property(
+    property_id: UUID,
+    payload: PropertyUpdateRequest,
+    authenticated: AuthenticatedOwner = Depends(get_authenticated_owner),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    property_record = db.scalar(
+        select(Property)
+        .where(Property.id == property_id, Property.owner_id == authenticated.owner.id)
+        .with_for_update()
+    )
+    if property_record is None:
+        raise HTTPException(status_code=404, detail="Property not found.")
+    for field, value in payload.model_dump(exclude_unset=True).items():
+        setattr(property_record, field, value)
+    db.add(AuditEvent(
+        owner_id=authenticated.owner.id,
+        actor_user_id=authenticated.user.id,
+        action="property_updated",
+        entity_type="property",
+        entity_id=property_record.id,
+    ))
+    db.commit()
+    db.refresh(property_record)
+    return serialize_property(db, property_record)
+
+
 @app.get("/api/v1/properties/{property_id}/rooms")
 def list_rooms(
     property_id: UUID,
@@ -316,3 +445,55 @@ def create_room(
         raise HTTPException(status_code=409, detail="Room could not be created.") from None
     db.refresh(room)
     return serialize_room(room)
+
+
+@app.patch("/api/v1/rooms/{room_id}")
+def update_room(
+    room_id: UUID,
+    payload: RoomUpdateRequest,
+    authenticated: AuthenticatedOwner = Depends(get_authenticated_owner),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    owner_id = authenticated.owner.id
+    room = db.scalar(
+        select(Room)
+        .where(Room.id == room_id, Room.owner_id == owner_id)
+        .with_for_update()
+    )
+    if room is None:
+        raise HTTPException(status_code=404, detail="Room not found.")
+    updates = payload.model_dump(exclude_unset=True)
+    if updates.get("status") == "available":
+        active_assignment_id = db.scalar(
+            select(RoomAssignment.id).where(
+                RoomAssignment.room_id == room.id,
+                RoomAssignment.owner_id == owner_id,
+                RoomAssignment.state == "active",
+            )
+        )
+        if active_assignment_id is not None:
+            raise HTTPException(status_code=409, detail="A room with an active assignment cannot be marked available.")
+    for field, value in updates.items():
+        attribute = "monthly_rent" if field == "rent_amount" else "availability_status" if field == "status" else field
+        setattr(room, attribute, value)
+    occupied = db.scalar(
+        select(RoomAssignment.id).where(
+            RoomAssignment.room_id == room.id,
+            RoomAssignment.owner_id == owner_id,
+            RoomAssignment.state == "active",
+        )
+    ) is not None
+    db.add(AuditEvent(
+        owner_id=owner_id,
+        actor_user_id=authenticated.user.id,
+        action="room_updated",
+        entity_type="room",
+        entity_id=room.id,
+    ))
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="A room with this name already exists in the property.") from None
+    db.refresh(room)
+    return serialize_room(room, occupied)

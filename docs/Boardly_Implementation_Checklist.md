@@ -92,7 +92,7 @@
   - Owner A/B read/write isolation and spoofed `X-Owner-Id` behavior are covered by the authentication suite.
 - [x] Revise and approve the owner-first MVP implementation design, including persistence, authentication, owner/property verification, tenant/rent/financial records, API contracts, frontend data flow, and acceptance tests.
 - [x] Implement and connect the authenticated property/room setup flow to persistent API records.
-  - Tenant and room-assignment APIs are implemented and tested. Rent-charge and manual receipt/reversal APIs are implemented and tested; frontend financial screens and a unified dashboard source of truth remain pending.
+  - Tenant and room-assignment APIs are implemented and tested. Rent-charge and manual receipt/reversal APIs are implemented and tested. The authenticated owner UI now sends only the rent-charge contract fields in the JSON body; the route assignment ID stays in the URL. The browser test verifies successful creation and duplicate-period conflict handling.
 - [x] Implement owner-scoped monthly rent charges with explicit due dates, exact decimal amounts, duplicate prevention, balances, overdue calculation, void reasons, and linked replacements.
 - [x] Implement owner-recorded manual receipts and append-only full/partial reversals with transaction-safe balance enforcement.
 - [x] Verify charge, receipt, and reversal cross-owner isolation and concurrent overpayment rejection against disposable local PostgreSQL.
@@ -100,12 +100,17 @@
 - [x] Implement owner-scoped non-rent income and expense records with append-only void-and-replacement links.
 - [x] Implement deterministic owner-scoped cash-basis dashboard summaries and owner-readable audit-event listing.
 - [x] Test financial calculations, voided-record exclusion, replacement links, and cross-owner access restrictions.
+- [x] Run `npm.cmd run build` using the repository's safe Vite build wrapper and `npm.cmd run lint`; both passed. No project `.env` files or inherited `VITE_*` variables were read. The production bundle emits a 520.71 kB main-chunk advisory.
+- [x] Run the complete backend test suite against an isolated disposable localhost PostgreSQL database (37 passed) and confirm Alembic model/migration consistency (`No new upgrade operations detected`; current revision is `d812c7a4e3f1`, head).
+- [x] Add pinned Playwright/Chromium E2E tooling and exercise the supported owner workflows with synthetic data. Registration/login/logout, property/room creation, tenant/assignment, partial receipt, income/expense, dashboard/audit, CSRF, API failure/retry, cross-owner isolation, refresh persistence, backend restart persistence, and session expiry passed.
+- [x] Complete the rent-charge UI workflow end to end. Playwright creates a charge through the browser UI (201; exact JSON fields verified), displays the backend balance, records a partial receipt and shows the reduced balance, and displays backend dashboard totals. A duplicate month submission returns 409 and the backend conflict message is visible in the UI. No direct API setup is used for charge creation.
+- [x] Implement and verify authenticated property and room updates through owner-scoped PATCH APIs and the owner UI. Playwright covered field validation, persisted property and room edits, cross-owner update denial, and assignment-derived room occupancy.
 - [ ] Keep public renter discovery, maps, messaging, automated payments, subscriptions, and advanced AI deferred; preserve useful existing UI unless removal is separately approved.
 
 | Feature | Classification | Verified status and notes |
 |---|---|---|
-| Owner property and room setup | IMPLEMENTED / TESTED | Authenticated property/room APIs use PostgreSQL, session-derived owner scope, and CSRF on writes. The API-backed setup appears only in the authenticated workspace; sample dashboards remain mock-only. |
-| Owner dashboard, rooms, rent, expenses, and financial summaries | PARTIALLY IMPLEMENTED | Tenant/assignment APIs and rent-charge/manual receipt/reversal APIs use persistent owner-scoped PostgreSQL data. The sample dashboard remains seeded/local mock state; financial frontend screens, expenses, income, and summaries are not connected. |
+| Owner property and room setup | IMPLEMENTED / TESTED | Authenticated property/room create and PATCH APIs use PostgreSQL, session-derived owner scope, and CSRF on writes. Playwright verifies property and room edits persist across refresh and backend restart, validation errors display, cross-owner updates return 404, and active assignments keep rooms displayed as occupied. Persistent amenity fields are not implemented; the old mock amenity editing remains preview-only. |
+| Owner dashboard, rooms, rent, expenses, and financial summaries | PARTIALLY IMPLEMENTED | Browser verification covers persistent owner-scoped property/room create and update, tenant assignment, UI rent-charge creation, partial receipt, income/expense, dashboard/audit, cross-owner isolation, refresh, and backend restart. Rent-charge assignment ID is sent in the URL with only period/due date/amount in JSON. The separate seeded dashboard and renter previews remain mock-only. |
 | Renter map, listing search, filters, and room requests | KEEP | Useful prototype discovery flow; listings and interactions use sample data and local frontend state, not current API records. |
 | Messages, notifications, and profile/settings screens | KEEP | Existing user-facing prototype screens; this pass found no basis to remove them. Their state is not confirmed as persistent/backend-connected. |
 | Authentication and owner authorization | IMPLEMENTED / TESTED | Owner registration/login, cookie sessions, CSRF, shared login throttling, and server-derived owner scope pass local PostgreSQL tests. Password recovery and production configuration remain release blockers. |
@@ -113,7 +118,7 @@
 | AI assistant, live payments, automated payment verification, and advanced reporting | DEFER | Current assistant and payment interactions are demos; connected providers and production financial workflows are not implemented. |
 | Feature removals | REMOVE: none proposed | No clearly unnecessary or safely removable user-facing feature was established by this review. No feature was deleted. |
 
-**Data-flow finding:** The authenticated workspace calls persistent owner-scoped property/room/tenant/assignment APIs. The sample owner dashboard and renter discovery experience remain seeded/local mock state; mock preview routes do not call protected APIs. Rent and other financial records remain unimplemented; renter discovery remains deferred.
+**Data-flow finding:** The authenticated workspace calls persistent owner-scoped property/room create/update, tenant/assignment, and financial APIs. The sample owner dashboard and renter discovery experience remain seeded/local mock state; mock preview routes do not call protected APIs. The browser journey confirmed the financial workspace reports API failures without mock-data fallback. Amenity values in the mock prototype are not saved by the authenticated workspace; persistent amenity support requires an approved data contract and additive migration. Renter discovery remains deferred.
 
 ### Approved Owner-First MVP Design — 2026-10-24
 
@@ -248,7 +253,7 @@ Proposed payload/response conventions: reject client-supplied owner IDs; derive 
 
 **Survey evidence:** no raw results, respondent counts, or specific findings were found in the repository documentation or available conversation-history searches. Treat previously discussed findings as preliminary until the underlying material is supplied; do not generalize them to the Philippine market.
 
-**Status:** The owner approved the consolidated design and authorized implementation on 2026-10-24. The initial PostgreSQL schema and additive auth/lifecycle migrations, authenticated property/room APIs, authentication/session behavior, CSRF, shared login throttling, tenant APIs, room-assignment workflows, rent charge/manual receipt/reversal APIs, income/expense APIs, and cash-basis dashboard summary were verified against a disposable local PostgreSQL test database. Financial frontend screens and production configuration are not implemented. Notice wording and retention schedule must be finalized before collecting real tenant information.
+**Status:** The owner approved the consolidated design and authorized implementation on 2026-10-24. The initial PostgreSQL schema and additive auth/lifecycle migrations, authenticated APIs, financial APIs, audit, and cash-basis dashboard were verified against a disposable local PostgreSQL test database. Browser testing confirms several persistent authenticated owner flows, including page refresh and backend restart, but does not establish the complete workflow: the rent-charge form currently fails API validation and was bypassed only for downstream receipt/reporting checks; property/room update UI is absent. Production configuration remains pending. Notice wording and retention schedule must be finalized before collecting real tenant information.
 
 ## Security and Environment Protection
 

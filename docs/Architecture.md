@@ -82,7 +82,7 @@ Update this document whenever the actual project structure or system design chan
 
 ### Current Data Flow
 
-The owner dashboard preview and renter discovery still use frontend mock data. The authenticated owner workspace separately uses backend APIs for persistent properties, rooms, tenants, room assignments, rent charges/receipts, income, and expenses. A protected backend dashboard summary calculates cash-basis totals; the preview UI is not yet connected to it. Email/password authentication, database sessions, CSRF protection, login throttling, owner-scoped authorization, and persisted sliding idle-session refresh are implemented and locally tested.
+The seeded owner dashboard preview and renter discovery still use frontend mock data. The authenticated owner workspace uses backend APIs for persistent properties, rooms, tenants, room assignments, rent charges/receipts, income, expenses, audit history, and dashboard summary. Financial UI uses the shared session-cookie/CSRF API client. Browser-level end-to-end verification remains pending. Email/password authentication, database sessions, CSRF protection, login throttling, owner-scoped authorization, and persisted sliding idle-session refresh are implemented and locally tested.
 
 1. Initial sample records are defined in `App.tsx`, including tenants, rooms, expenses, property location, and example listings.
 2. `loadDashboardData()` combines the initial data into the dashboard state.
@@ -97,7 +97,7 @@ The owner dashboard preview and renter discovery still use frontend mock data. T
 - Leaving the preview can reset changes to the initial sample data.
 - The AI assistant preview uses predefined conditional responses rather than a connected LLM.
 - Demo payment actions only update frontend state; they do not transfer money or verify real payments.
-- Financial entries created through the prototype screens remain in mock frontend state; the authenticated financial APIs persist records, but the frontend screens are not connected to them yet.
+- Financial entries created through the separate prototype preview remain in mock frontend state. The authenticated owner finance workspace is connected to the persistence APIs; its end-to-end browser behavior has not yet been verified.
 
 
 ### Future Data Flow

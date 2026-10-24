@@ -18,7 +18,15 @@ async function responseData<T>(response: Response): Promise<T> {
     const detail = typeof data === 'object' && data !== null && 'detail' in data
       ? data.detail
       : null
-    throw new Error(typeof detail === 'string' ? detail : `Request failed (${response.status}).`)
+    if (typeof detail === 'string') throw new Error(detail)
+    if (Array.isArray(detail)) {
+      const messages = detail
+        .map((item) => typeof item === 'object' && item !== null && 'msg' in item && typeof item.msg === 'string' ? item.msg : '')
+        .filter(Boolean)
+        .slice(0, 3)
+      if (messages.length) throw new Error(messages.join(' '))
+    }
+    throw new Error(`Request failed (${response.status}).`)
   }
   return data as T
 }

@@ -22,6 +22,7 @@ type RoomRecord = {
   name: string
   room_type: string
   rent_amount: number
+  availability_status: string
   status: string
   created_at: string
   updated_at: string
@@ -40,6 +41,13 @@ type PropertyFormState = {
 
 type RoomFormState = {
   property_id: string
+  name: string
+  room_type: string
+  rent_amount: string
+  status: string
+}
+
+type RoomEditFormState = {
   name: string
   room_type: string
   rent_amount: string
@@ -75,38 +83,41 @@ export default function OwnerPropertySetup() {
   const [roomForm, setRoomForm] = useState<RoomFormState>(initialRoomForm)
   const [propertyMessage, setPropertyMessage] = useState('')
   const [roomMessage, setRoomMessage] = useState('')
+  const [propertyEditError, setPropertyEditError] = useState('')
+  const [roomEditError, setRoomEditError] = useState('')
+  const [editingPropertyId, setEditingPropertyId] = useState<string | null>(null)
+  const [editingRoomId, setEditingRoomId] = useState<string | null>(null)
+  const [propertyEditForm, setPropertyEditForm] = useState<PropertyFormState>(initialPropertyForm)
+  const [roomEditForm, setRoomEditForm] = useState<RoomEditFormState>({ name: '', room_type: 'single', rent_amount: '', status: 'available' })
+  const [savingEdit, setSavingEdit] = useState(false)
   const [propertyLoadError, setPropertyLoadError] = useState('')
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     let isCurrent = true
-    void apiRequest<{ items: PropertyRecord[] }>('/api/v1/properties')
-      .then((response) => {
-        if (!isCurrent) {
-          return
-        }
-        setProperties(response.items)
-        setPropertyLoadError('')
-        setRoomForm((current) => {
-          if (current.property_id || response.items.length === 0) {
-            return current
-          }
-          return { ...current, property_id: response.items[0].id }
+    const loadProperties = () => {
+      void apiRequest<{ items: PropertyRecord[] }>('/api/v1/properties')
+        .then((response) => {
+          if (!isCurrent) return
+          setProperties(response.items)
+          setPropertyLoadError('')
+          setRoomForm((current) => current.property_id && response.items.some((property) => property.id === current.property_id)
+            ? current
+            : { ...current, property_id: response.items[0]?.id ?? '' })
         })
-      })
-      .catch((error: unknown) => {
-        if (isCurrent) {
-          setPropertyLoadError(error instanceof Error ? error.message : 'Failed to load property list.')
-        }
-      })
-      .finally(() => {
-        if (isCurrent) {
-          setLoading(false)
-        }
-      })
+        .catch((error: unknown) => {
+          if (isCurrent) setPropertyLoadError(error instanceof Error ? error.message : 'Failed to load property list.')
+        })
+        .finally(() => {
+          if (isCurrent) setLoading(false)
+        })
+    }
+    loadProperties()
+    window.addEventListener('boardly:owner-data-changed', loadProperties)
 
     return () => {
       isCurrent = false
+      window.removeEventListener('boardly:owner-data-changed', loadProperties)
     }
   }, [])
 
@@ -183,6 +194,66 @@ export default function OwnerPropertySetup() {
     }
   }
 
+  const handlePropertyUpdate = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!editingPropertyId) return
+    setSavingEdit(true)
+    setPropertyEditError('')
+    setPropertyMessage('')
+    try {
+      const updatedProperty = await apiRequest<PropertyRecord>(`/api/v1/properties/${editingPropertyId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          ...propertyEditForm,
+          name: propertyEditForm.name.trim(),
+          address_line1: propertyEditForm.address_line1.trim(),
+          barangay: propertyEditForm.barangay.trim(),
+          city: propertyEditForm.city.trim(),
+          province: propertyEditForm.province.trim(),
+          postal_code: propertyEditForm.postal_code.trim(),
+          description: propertyEditForm.description.trim(),
+        }),
+      })
+      setProperties((current) => current.map((property) => property.id === updatedProperty.id ? updatedProperty : property))
+      setEditingPropertyId(null)
+      setPropertyMessage(`Property updated: ${updatedProperty.name}`)
+      window.dispatchEvent(new Event('boardly:owner-data-changed'))
+    } catch (error) {
+      setPropertyEditError(error instanceof Error ? error.message : 'Unable to save property changes.')
+    } finally {
+      setSavingEdit(false)
+    }
+  }
+
+  const handleRoomUpdate = async (event: FormEvent<HTMLFormElement>, propertyId: string, room: RoomRecord) => {
+    event.preventDefault()
+    setSavingEdit(true)
+    setRoomEditError('')
+    setRoomMessage('')
+    try {
+      const payload: { name: string; room_type: string; rent_amount: string; status?: string } = {
+        name: roomEditForm.name.trim(),
+        room_type: roomEditForm.room_type,
+        rent_amount: roomEditForm.rent_amount,
+      }
+      if (room.status !== 'occupied') payload.status = roomEditForm.status
+      const updatedRoom = await apiRequest<RoomRecord>(`/api/v1/rooms/${room.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      })
+      setProperties((current) => current.map((property) => property.id === propertyId
+        ? { ...property, rooms: property.rooms.map((item) => item.id === updatedRoom.id ? updatedRoom : item) }
+        : property))
+      setEditingRoomId(null)
+      setRoomMessage(`Room updated: ${updatedRoom.name}`)
+      window.dispatchEvent(new Event('boardly:owner-data-changed'))
+    } catch (error) {
+      setRoomEditError(error instanceof Error ? error.message : 'Unable to save room changes.')
+    } finally {
+      setSavingEdit(false)
+    }
+  }
+
   return (
     <section className="panel" style={{ marginTop: '1.5rem', padding: '1.25rem' }}>
       <div className="panel-header">
@@ -256,16 +327,75 @@ export default function OwnerPropertySetup() {
               <div key={property.id} style={{ border: '1px solid #e2e8f0', borderRadius: '12px', padding: '0.75rem', background: '#f8fafc' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', alignItems: 'center' }}>
                   <strong>{property.name}</strong>
-                  <span style={{ fontSize: '0.8rem', color: '#475569' }}>{property.status}</span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                    <span style={{ fontSize: '0.8rem', color: '#475569' }}>{property.status}</span>
+                    <button type="button" className="button button-secondary" aria-label={`Edit property ${property.name}`} onClick={() => {
+                      setPropertyEditForm({
+                        name: property.name,
+                        address_line1: property.address_line1,
+                        barangay: property.barangay,
+                        city: property.city,
+                        province: property.province,
+                        postal_code: property.postal_code,
+                        description: property.description,
+                        status: property.status,
+                      })
+                      setEditingPropertyId(property.id)
+                      setPropertyEditError('')
+                    }}>Edit</button>
+                  </div>
                 </div>
                 <div style={{ color: '#475569', marginTop: '0.25rem' }}>
                   {property.address_line1}, {property.barangay}, {property.city}, {property.province} {property.postal_code}
                 </div>
+                {editingPropertyId === property.id && (
+                  <form aria-label={`Edit property ${property.name}`} onSubmit={handlePropertyUpdate} style={{ display: 'grid', gap: '0.5rem', marginTop: '0.75rem' }}>
+                    <input aria-label="Edit property name" value={propertyEditForm.name} onChange={(event) => setPropertyEditForm({ ...propertyEditForm, name: event.target.value })} required />
+                    <input aria-label="Edit address line 1" value={propertyEditForm.address_line1} onChange={(event) => setPropertyEditForm({ ...propertyEditForm, address_line1: event.target.value })} required />
+                    <input aria-label="Edit barangay" value={propertyEditForm.barangay} onChange={(event) => setPropertyEditForm({ ...propertyEditForm, barangay: event.target.value })} required />
+                    <input aria-label="Edit city" value={propertyEditForm.city} onChange={(event) => setPropertyEditForm({ ...propertyEditForm, city: event.target.value })} required />
+                    <input aria-label="Edit province" value={propertyEditForm.province} onChange={(event) => setPropertyEditForm({ ...propertyEditForm, province: event.target.value })} required />
+                    <input aria-label="Edit postal code" value={propertyEditForm.postal_code} onChange={(event) => setPropertyEditForm({ ...propertyEditForm, postal_code: event.target.value })} required />
+                    <textarea aria-label="Edit description" value={propertyEditForm.description} onChange={(event) => setPropertyEditForm({ ...propertyEditForm, description: event.target.value })} rows={2} />
+                    <select aria-label="Edit property status" value={propertyEditForm.status} onChange={(event) => setPropertyEditForm({ ...propertyEditForm, status: event.target.value })}>
+                      <option value="draft">Draft</option><option value="active">Active</option><option value="inactive">Inactive</option><option value="archived">Archived</option>
+                    </select>
+                    <div style={{ display: 'flex', gap: '0.5rem' }}>
+                      <button type="submit" className="button button-primary" disabled={savingEdit}>Save property changes</button>
+                      <button type="button" className="button button-secondary" disabled={savingEdit} onClick={() => setEditingPropertyId(null)}>Cancel</button>
+                    </div>
+                    {propertyEditError && <p role="alert" style={{ color: '#b42318' }}>{propertyEditError}</p>}
+                  </form>
+                )}
                 <div style={{ marginTop: '0.5rem', display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
                   {(property.rooms ?? []).map((room) => (
-                    <span key={room.id} style={{ background: '#dbeafe', color: '#1d4ed8', borderRadius: '999px', padding: '0.35rem 0.65rem', fontSize: '0.75rem' }}>
-                      {room.name} · {room.room_type} · ₱{room.rent_amount.toLocaleString('en-PH')}
-                    </span>
+                    <article key={room.id} style={{ display: 'grid', gap: '0.35rem', background: '#dbeafe', color: '#1d4ed8', borderRadius: '10px', padding: '0.65rem', fontSize: '0.8rem' }}>
+                      <strong>{room.name} · {room.room_type} · ₱{room.rent_amount.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
+                      <span>{room.status === 'occupied' ? 'Occupied · active assignment' : room.availability_status}</span>
+                      {editingRoomId === room.id ? (
+                        <form aria-label={`Edit room ${room.name}`} onSubmit={(event) => void handleRoomUpdate(event, property.id, room)} style={{ display: 'grid', gap: '0.4rem' }}>
+                          <input aria-label="Edit room name" value={roomEditForm.name} onChange={(event) => setRoomEditForm({ ...roomEditForm, name: event.target.value })} required />
+                          <select aria-label="Edit room type" value={roomEditForm.room_type} onChange={(event) => setRoomEditForm({ ...roomEditForm, room_type: event.target.value })}>
+                            <option value="single">Single</option><option value="shared">Shared</option><option value="private-bath">Private bath</option><option value="studio">Studio</option>
+                          </select>
+                          <input aria-label="Edit rent amount" value={roomEditForm.rent_amount} onChange={(event) => setRoomEditForm({ ...roomEditForm, rent_amount: event.target.value })} inputMode="decimal" pattern="(?:0|[1-9][0-9]{0,9})(?:\.[0-9]{1,2})?" required />
+                          {room.status === 'occupied'
+                            ? <p role="status">Availability is controlled by the active assignment.</p>
+                            : <select aria-label="Edit room availability" value={roomEditForm.status} onChange={(event) => setRoomEditForm({ ...roomEditForm, status: event.target.value })}><option value="available">Available</option><option value="reserved">Reserved</option><option value="maintenance">Maintenance</option></select>}
+                          <div style={{ display: 'flex', gap: '0.5rem' }}>
+                            <button type="submit" className="button button-primary" disabled={savingEdit}>Save room changes</button>
+                            <button type="button" className="button button-secondary" disabled={savingEdit} onClick={() => setEditingRoomId(null)}>Cancel</button>
+                          </div>
+                          {roomEditError && <p role="alert" style={{ color: '#b42318' }}>{roomEditError}</p>}
+                        </form>
+                      ) : (
+                        <button type="button" className="button button-secondary" aria-label={`Edit room ${room.name}`} onClick={() => {
+                          setRoomEditForm({ name: room.name, room_type: room.room_type, rent_amount: String(room.rent_amount), status: room.availability_status })
+                          setEditingRoomId(room.id)
+                          setRoomEditError('')
+                        }}>Edit room</button>
+                      )}
+                    </article>
                   ))}
                 </div>
               </div>

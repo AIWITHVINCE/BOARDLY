@@ -1,0 +1,386 @@
+import { expect, test, type Browser, type Page } from '@playwright/test'
+import react from '@vitejs/plugin-react'
+import { createHash, randomBytes } from 'node:crypto'
+import { spawn, type ChildProcess } from 'node:child_process'
+import { once } from 'node:events'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { setTimeout as delay } from 'node:timers/promises'
+import os from 'node:os'
+import path from 'node:path'
+import { createServer, type ViteDevServer } from 'vite'
+
+const root = process.cwd()
+const backend = path.join(root, 'Backend')
+const python = path.join(backend, '.venv', 'Scripts', 'python.exe')
+const databaseUrl = process.env.BOARDLY_E2E_DATABASE_URL
+if (!databaseUrl) throw new Error('Set BOARDLY_E2E_DATABASE_URL to the isolated disposable local PostgreSQL database.')
+
+const safeEnvironment = {
+  PATH: process.env.PATH ?? '',
+  SYSTEMROOT: process.env.SYSTEMROOT ?? '',
+  WINDIR: process.env.WINDIR ?? '',
+  TEMP: process.env.TEMP ?? '',
+  TMP: process.env.TMP ?? '',
+  BOARDLY_E2E_DATABASE_URL: databaseUrl,
+  BOARDLY_RATE_LIMIT_HMAC_KEY: randomBytes(32).toString('hex'),
+  BOARDLY_ENV: 'development',
+  BOARDLY_CORS_ORIGINS: 'http://127.0.0.1:5173',
+}
+
+let viteServer: ViteDevServer | undefined
+let isolatedEnvDir: string | undefined
+
+test.beforeAll(async () => {
+  isolatedEnvDir = await mkdtemp(path.join(os.tmpdir(), 'boardly-e2e-empty-env-'))
+  for (const key of Object.keys(process.env)) {
+    if (key.startsWith('VITE_')) delete process.env[key]
+  }
+  process.env.VITE_API_BASE_URL = 'http://127.0.0.1:8000'
+  viteServer = await createServer({
+    configFile: false,
+    root,
+    envDir: isolatedEnvDir,
+    plugins: [react()],
+    server: { host: '127.0.0.1', port: 5173, strictPort: true },
+  })
+  await viteServer.listen()
+})
+
+test.afterAll(async () => {
+  try {
+    await viteServer?.close()
+  } finally {
+    if (isolatedEnvDir) await rm(isolatedEnvDir, { recursive: true, force: true })
+  }
+})
+
+async function startBackend(): Promise<ChildProcess> {
+  const child = spawn(python, ['scripts/e2e_server.py'], {
+    cwd: backend,
+    env: safeEnvironment,
+    stdio: 'ignore',
+    windowsHide: true,
+  })
+  for (let attempt = 0; attempt < 120; attempt += 1) {
+    if (child.exitCode !== null) throw new Error('The isolated backend stopped before becoming healthy.')
+    try {
+      const response = await fetch('http://127.0.0.1:8000/health')
+      if (response.ok) return child
+    } catch { /* Wait for the local backend to start. */ }
+    await delay(500)
+  }
+  child.kill()
+  throw new Error('The isolated backend did not become healthy within 60 seconds.')
+}
+
+async function stopBackend(child: ChildProcess) {
+  if (child.exitCode !== null) return
+  child.kill()
+  await Promise.race([once(child, 'exit'), delay(5000)])
+}
+
+async function makeOwner(page: Page, email: string, password: string) {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Get started' }).first().click()
+  await page.getByRole('button', { name: /Boarding-house Owner/ }).click()
+  await page.getByLabel('Email').fill(email)
+  await page.locator('input[name="password"]').fill(password)
+  await page.getByLabel('Confirm password').fill(password)
+  await page.getByRole('button', { name: 'Create account' }).click()
+  await expect(page.getByText('Boardly owner workspace')).toBeVisible()
+}
+
+async function expireCurrentSession(page: Page) {
+  const cookie = (await page.context().cookies('http://127.0.0.1:8000'))
+    .find((item) => item.name === 'boardly_session_dev')
+  expect(cookie, 'development session cookie should exist').toBeTruthy()
+  const digest = createHash('sha256').update(cookie!.value).digest('hex')
+  const child = spawn(python, ['scripts/e2e_expire_session.py'], {
+    cwd: backend,
+    env: { ...safeEnvironment, BOARDLY_E2E_DATABASE_URL: databaseUrl! },
+    stdio: ['pipe', 'ignore', 'ignore'],
+    windowsHide: true,
+  })
+  child.stdin.end(`${digest}\n`)
+  const [code] = await once(child, 'exit') as [number]
+  if (code !== 0) throw new Error('The exact, synthetic test session could not be expired in the disposable database.')
+}
+
+async function getSyntheticOwnerId(email: string): Promise<string> {
+  const child = spawn(python, ['scripts/e2e_owner_id.py'], {
+    cwd: backend,
+    env: safeEnvironment,
+    stdio: ['pipe', 'pipe', 'ignore'],
+    windowsHide: true,
+  })
+  let output = ''
+  child.stdout.setEncoding('utf8').on('data', (chunk: string) => { output += chunk })
+  child.stdin.end(`${email}\n`)
+  const [code] = await once(child, 'close') as [number]
+  if (code !== 0) throw new Error('Could not resolve the synthetic owner ID from the disposable test database.')
+  const ownerId = output.trim()
+  if (!/^[0-9a-f-]{36}$/i.test(ownerId)) throw new Error('The synthetic test database returned an invalid owner ID.')
+  return ownerId
+}
+
+test.describe('authenticated owner workspace', () => {
+  test.setTimeout(240_000)
+
+  test('verifies owner workflows, rent-charge creation, isolation, and persistence', async ({ browser }: { browser: Browser }) => {
+    let backendProcess = await startBackend()
+    const context = await browser.newContext()
+    const page = await context.newPage()
+    const apiFailures: string[] = []
+    page.on('response', (response) => {
+      if (response.url().startsWith('http://127.0.0.1:8000/') && response.status() >= 400) {
+        apiFailures.push(`${response.request().method()} ${new URL(response.url()).pathname} ${response.status()}`)
+      }
+    })
+    const suffix = `${Date.now()}-${randomBytes(3).toString('hex')}`
+    const email = `owner-${suffix}@example.test`
+    const password = 'synthetic-boardly-password-2026'
+    let propertyName = `E2E House ${suffix}`
+    let propertyId = ''
+    try {
+      await makeOwner(page, email, password)
+
+      // Invalid credentials must be rejected and successful login must restore the owner workspace.
+      await page.getByRole('button', { name: 'Log out' }).click()
+      await page.getByRole('button', { name: 'Log in' }).first().click()
+      await page.getByLabel('Email').fill(email)
+      await page.locator('input[name="password"]').fill('invalid synthetic password')
+      await page.getByRole('button', { name: 'Log in', exact: true }).click()
+      await expect(page.getByRole('status').filter({ hasText: /invalid|unable|credentials|sign in|incorrect/i })).toBeVisible()
+      // The approved progressive delay starts at one second after a first failure.
+      await page.waitForTimeout(1_200)
+      await page.locator('input[name="password"]').fill(password)
+      await page.getByRole('button', { name: 'Log in', exact: true }).click()
+      await expect(page.getByText('Boardly owner workspace')).toBeVisible()
+
+      // The server must reject a state-changing request after the browser CSRF header is stripped.
+      let csrfRejectionSeen = false
+      await page.route('**/api/v1/properties', async (route) => {
+        if (route.request().method() !== 'POST') return route.continue()
+        const headers = { ...route.request().headers() }
+        delete headers['x-csrf-token']
+        const response = await route.fetch({ headers })
+        csrfRejectionSeen = response.status() === 403
+        await route.fulfill({ response })
+      })
+      await fillProperty(page, propertyName)
+      await page.getByRole('button', { name: 'Create property' }).click()
+      await expect(page.getByRole('status').filter({ hasText: /CSRF validation failed/i })).toBeVisible()
+      expect(csrfRejectionSeen).toBe(true)
+      await page.unroute('**/api/v1/properties')
+      const createdResponsePromise = page.waitForResponse((response) => response.url().endsWith('/api/v1/properties') && response.request().method() === 'POST' && response.status() === 201)
+      await page.getByRole('button', { name: 'Create property' }).click()
+      await expect(page.getByText(`Property created: ${propertyName}`)).toBeVisible()
+      const createdResponse = await createdResponsePromise
+      propertyId = (await createdResponse.json()).id as string
+
+      const editPropertyButton = page.getByRole('button', { name: `Edit property ${propertyName}` })
+      await editPropertyButton.click()
+      const propertyEditForm = page.getByRole('form', { name: `Edit property ${propertyName}` })
+      await propertyEditForm.getByLabel('Edit property name').fill('   ')
+      const invalidPropertyUpdate = page.waitForResponse((response) => response.url() === `http://127.0.0.1:8000/api/v1/properties/${propertyId}` && response.request().method() === 'PATCH')
+      await propertyEditForm.getByRole('button', { name: 'Save property changes' }).click()
+      expect((await invalidPropertyUpdate).status()).toBe(422)
+      await expect(propertyEditForm.getByRole('alert')).toContainText(/at least 1 character|cannot be empty/i)
+      propertyName = `${propertyName} Updated`
+      await propertyEditForm.getByLabel('Edit property name').fill(propertyName)
+      await propertyEditForm.getByLabel('Edit city').fill('Cebu City')
+      const propertyUpdatePromise = page.waitForResponse((response) => response.url() === `http://127.0.0.1:8000/api/v1/properties/${propertyId}` && response.request().method() === 'PATCH' && response.status() === 200)
+      await propertyEditForm.getByRole('button', { name: 'Save property changes' }).click()
+      expect((await propertyUpdatePromise).status()).toBe(200)
+      await expect(page.getByText(`Property updated: ${propertyName}`)).toBeVisible()
+      await expect(page.getByText(/Cebu City/).first()).toBeVisible()
+
+      // Property and room creation, then synthetic tenant and room assignment.
+      await page.getByPlaceholder('Room name').fill('E2E Room 01')
+      await page.getByPlaceholder('Rent amount').fill('8000')
+      const createdRoomPromise = page.waitForResponse((response) => response.url().includes('/rooms') && response.request().method() === 'POST' && response.status() === 201)
+      await page.getByRole('button', { name: 'Add room' }).click()
+      await expect(page.getByText(/Room created: E2E Room 01/)).toBeVisible()
+      const createdRoomResponse = await createdRoomPromise
+      const roomId = (await createdRoomResponse.json()).id as string
+
+      await page.getByLabel('Full name').fill(`Synthetic Tenant ${suffix}`)
+      await page.getByRole('checkbox', { name: /communicated the tenant privacy notice/i }).check()
+      await page.getByRole('button', { name: 'Save synthetic tenant' }).click()
+      await expect(page.getByText('Tenant record saved.')).toBeVisible()
+      await page.getByLabel('Agreed monthly rent').fill('8000.00')
+      await page.getByRole('button', { name: 'Start assignment' }).click()
+      await expect(page.getByText('Room assignment started.')).toBeVisible()
+
+      const roomEditButton = page.getByRole('button', { name: 'Edit room E2E Room 01' })
+      await roomEditButton.click()
+      const roomEditForm = page.getByRole('form', { name: 'Edit room E2E Room 01' })
+      await expect(roomEditForm.getByText('Availability is controlled by the active assignment.')).toBeVisible()
+      await expect(roomEditForm.getByLabel('Edit room availability')).toHaveCount(0)
+      await roomEditForm.getByLabel('Edit room name').fill('E2E Room Updated')
+      await roomEditForm.getByLabel('Edit rent amount').fill('0.00')
+      const invalidRoomUpdate = page.waitForResponse((response) => response.url() === `http://127.0.0.1:8000/api/v1/rooms/${roomId}` && response.request().method() === 'PATCH')
+      await roomEditForm.getByRole('button', { name: 'Save room changes' }).click()
+      expect((await invalidRoomUpdate).status()).toBe(422)
+      await expect(roomEditForm.getByRole('alert')).toContainText(/greater than 0/i)
+      await roomEditForm.getByLabel('Edit rent amount').fill('8300.50')
+      const roomUpdatePromise = page.waitForResponse((response) => response.url() === `http://127.0.0.1:8000/api/v1/rooms/${roomId}` && response.request().method() === 'PATCH' && response.status() === 200)
+      await roomEditForm.getByRole('button', { name: 'Save room changes' }).click()
+      const updatedRoomResponse = await roomUpdatePromise
+      expect(await updatedRoomResponse.json()).toMatchObject({ name: 'E2E Room Updated', rent_amount: 8300.5, status: 'occupied' })
+      await expect(page.getByText('Room updated: E2E Room Updated')).toBeVisible()
+      await expect(page.getByText('Occupied · active assignment')).toBeVisible()
+
+      // Create rent charges, receipts, income, and expenses through the authenticated browser UI.
+      // The finance workspace has an explicit refresh control for records created after initial load.
+      await page.getByRole('button', { name: 'Refresh' }).click()
+      const assignmentOption = page.getByLabel('Active room assignment').locator('option').filter({ hasText: `Synthetic Tenant ${suffix}` })
+      await expect(assignmentOption).toHaveCount(1)
+      const assignmentId = await assignmentOption.getAttribute('value')
+      expect(assignmentId).toBeTruthy()
+      await page.getByLabel('Active room assignment').selectOption(assignmentId!)
+      const month = new Date().toISOString().slice(0, 7)
+      const today = new Date().toISOString().slice(0, 10)
+      await page.getByLabel('Rental month').fill(month)
+      await page.getByLabel('Due date').fill(today)
+      await page.getByLabel('Amount (PHP)').fill('8000.00')
+      const chargeResponsePromise = page.waitForResponse((response) => response.url().includes(`/assignments/${assignmentId}/rent-charges`) && response.request().method() === 'POST')
+      await page.getByRole('button', { name: 'Create charge' }).click()
+      const chargeResponse = await chargeResponsePromise
+      expect(chargeResponse.status()).toBe(201)
+      expect(chargeResponse.request().postDataJSON()).toEqual({ period: month, due_date: today, amount: '8000.00' })
+      expect(await chargeResponse.json()).toMatchObject({ period: month, outstanding_balance: '8000.00' })
+      await expect(page.getByText('Rent charge created.')).toBeVisible()
+      await expect(page.getByText(/Balance.*8000\.00/)).toBeVisible()
+      await page.getByLabel('Amount (PHP)').fill('8000.00')
+      const duplicateChargePromise = page.waitForResponse((response) => response.url().includes(`/assignments/${assignmentId}/rent-charges`) && response.request().method() === 'POST')
+      await page.getByRole('button', { name: 'Create charge' }).click()
+      expect((await duplicateChargePromise).status()).toBe(409)
+      await expect(page.getByRole('alert').filter({ hasText: /already exists for this rental period/i })).toBeVisible()
+      await expect(page.getByText(/Balance.*8000\.00/)).toBeVisible()
+      await expect(page.locator('.finance-card').filter({ has: page.getByRole('heading', { name: 'Monthly rent charges' }) }).locator('.finance-record').filter({ hasText: month })).toContainText('Open')
+
+      await page.getByLabel('Amount received').fill('0.00')
+      await expect(page.getByRole('button', { name: 'Record receipt' })).toBeDisabled()
+      await page.getByLabel('Amount received').fill('3000.00')
+      const receiptsCard = page.locator('.finance-card').filter({ has: page.getByRole('heading', { name: 'Manual rent receipts' }) })
+      await receiptsCard.getByLabel('Received date').fill(today)
+      await receiptsCard.getByRole('button', { name: 'Record receipt' }).click()
+      await expect(page.getByText('Manual receipt recorded.')).toBeVisible()
+      await expect(page.getByText(/Balance ₱?5000\.00/)).toBeVisible()
+
+      const recordsCard = page.locator('.finance-card').filter({ has: page.getByRole('heading', { name: 'Other income and expenses' }) })
+      const incomeForm = recordsCard.locator('form').filter({ has: page.getByText('Record income') })
+      await incomeForm.getByLabel('Amount').fill('1200.00')
+      await incomeForm.getByLabel('Category').fill('Synthetic misc income')
+      await incomeForm.getByLabel('Description').fill('Playwright synthetic income')
+      await incomeForm.getByRole('button', { name: 'Save income' }).click()
+      await expect(page.getByText('Income entry saved.')).toBeVisible()
+      await expect(page.getByText(/Synthetic misc income/)).toBeVisible()
+
+      const expenseForm = recordsCard.locator('form').filter({ has: page.getByText('Record expense') })
+      await expenseForm.getByLabel('Amount').fill('500.00')
+      await expenseForm.getByLabel('Category').fill('Synthetic maintenance')
+      await expenseForm.getByLabel('Description').fill('Playwright synthetic expense')
+      await expenseForm.getByRole('button', { name: 'Save expense' }).click()
+      await expect(page.getByText('Expense entry saved.')).toBeVisible()
+      await expect(page.getByText(/Synthetic maintenance/)).toBeVisible()
+
+      await expect(page.getByText(/Net rent received/).locator('..')).toContainText('3000.00')
+      await expect(page.getByText('Other income', { exact: true }).locator('..')).toContainText('1200.00')
+      await expect(page.getByText(/Expenses paid/).locator('..')).toContainText('500.00')
+      await expect(page.getByText(/Net cash result/).locator('..')).toContainText('3700.00')
+      await expect(page.getByRole('heading', { name: 'Owner audit history' })).toBeVisible()
+      await expect(page.locator('.finance-audit')).toContainText(/property|room|tenant|rent|receipt|income|expense/i)
+
+      // A failed request shows a real error and does not render preview financial data.
+      await page.route('**/api/v1/rent-charges', (route) => route.abort())
+      await page.getByRole('button', { name: 'Refresh' }).click()
+      await expect(page.getByRole('alert').filter({ hasText: /failed|unable|load/i })).toBeVisible()
+      await expect(page.getByText(/Rent charges due/).locator('..')).toContainText('8000.00')
+      await page.unroute('**/api/v1/rent-charges')
+      await page.getByRole('button', { name: 'Retry loading' }).click()
+      await expect(page.getByRole('alert')).toHaveCount(0)
+
+      // Browser refresh and backend restart prove persistence is in PostgreSQL, not page memory.
+      await page.reload()
+      await expect(page.getByText('Boardly owner workspace')).toBeVisible()
+      await expect(page.locator('strong').filter({ hasText: propertyName }).first()).toBeVisible()
+      await expect(page.getByText(/E2E Room Updated.*8,300\.50/)).toBeVisible()
+      await expect(page.getByText(/Cebu City/).first()).toBeVisible()
+      await expect(page.locator('li strong').filter({ hasText: `Synthetic Tenant ${suffix}` }).first()).toBeVisible()
+      await expect(page.locator('.finance-card').filter({ has: page.getByRole('heading', { name: 'Monthly rent charges' }) }).locator('.finance-record').filter({ hasText: month })).toContainText('5000.00')
+      await expect(page.getByText(/Synthetic misc income/)).toBeVisible()
+      await expect(page.locator('.finance-audit')).toContainText('receipt')
+      await stopBackend(backendProcess)
+      backendProcess = await startBackend()
+      await page.reload()
+      await expect(page.getByText('Boardly owner workspace')).toBeVisible()
+      await expect(page.locator('strong').filter({ hasText: propertyName }).first()).toBeVisible()
+      await expect(page.getByText(/E2E Room Updated.*8,300\.50/)).toBeVisible()
+      await expect(page.getByText(/Cebu City/).first()).toBeVisible()
+      await expect(page.locator('.finance-card').filter({ has: page.getByRole('heading', { name: 'Monthly rent charges' }) }).locator('.finance-record').filter({ hasText: month })).toContainText('5000.00')
+
+      // A second owner cannot read or write the first owner's property, even with a forged owner header.
+      const secondContext = await browser.newContext()
+      const secondPage = await secondContext.newPage()
+      const secondEmail = `other-owner-${suffix}@example.test`
+      await makeOwner(secondPage, secondEmail, password)
+      const firstOwnerId = await getSyntheticOwnerId(email)
+      const sessionResponse = await secondContext.request.get('http://127.0.0.1:8000/api/v1/auth/session')
+      const secondCsrfToken = (await sessionResponse.json()).csrf_token as string
+      const readResponse = await secondContext.request.get(`http://127.0.0.1:8000/api/v1/properties/${propertyId}`, {
+        headers: { 'X-Owner-Id': firstOwnerId },
+      })
+      const writeResponse = await secondContext.request.post(`http://127.0.0.1:8000/api/v1/properties/${propertyId}/rooms`, {
+        headers: { Origin: 'http://127.0.0.1:5173', 'X-CSRF-Token': secondCsrfToken, 'X-Owner-Id': firstOwnerId },
+        data: { name: 'Forged cross-owner room', room_type: 'single', rent_amount: '1.00', status: 'available' },
+      })
+      const foreignPropertyUpdate = await secondContext.request.patch(`http://127.0.0.1:8000/api/v1/properties/${propertyId}`, {
+        headers: { Origin: 'http://127.0.0.1:5173', 'X-CSRF-Token': secondCsrfToken, 'X-Owner-Id': firstOwnerId },
+        data: { name: 'Foreign property edit attempt' },
+      })
+      const foreignRoomUpdate = await secondContext.request.patch(`http://127.0.0.1:8000/api/v1/rooms/${roomId}`, {
+        headers: { Origin: 'http://127.0.0.1:5173', 'X-CSRF-Token': secondCsrfToken, 'X-Owner-Id': firstOwnerId },
+        data: { name: 'Foreign room edit attempt' },
+      })
+      const protectedResults = { read: readResponse.status(), write: writeResponse.status(), propertyUpdate: foreignPropertyUpdate.status(), roomUpdate: foreignRoomUpdate.status() }
+      expect(protectedResults.read).toBe(404)
+      expect(protectedResults.write).toBe(404)
+      expect(protectedResults.propertyUpdate).toBe(404)
+      expect(protectedResults.roomUpdate).toBe(404)
+      await expect(secondPage.getByText(propertyName)).toHaveCount(0)
+      // The API session endpoint rotates the CSRF token; reload to update the in-memory frontend token.
+      await secondPage.reload()
+      await expect(secondPage.getByText('Boardly owner workspace')).toBeVisible()
+      await secondPage.getByRole('button', { name: 'Log out' }).click()
+      await expect(secondPage.getByRole('button', { name: 'Get started' }).first()).toBeVisible()
+      await secondContext.close()
+
+      // Expired sessions are rejected on refresh; the owner returns to the public sign-in page.
+      await expireCurrentSession(page)
+      await page.reload()
+      await expect(page.getByRole('button', { name: 'Get started' }).first()).toBeVisible()
+      await expect(page.getByText('Boardly owner workspace')).toHaveCount(0)
+
+      expect(apiFailures).toContain('POST /api/v1/auth/login 401')
+      expect(apiFailures).toContain('POST /api/v1/properties 403')
+      expect(apiFailures).toContain(`POST /api/v1/assignments/${assignmentId}/rent-charges 409`)
+      expect(apiFailures).not.toContain(`POST /api/v1/assignments/${assignmentId}/rent-charges 422`)
+      // Record existence and ownership were exercised above; roomId is intentionally retained for diagnostics.
+      expect(roomId).toBeTruthy()
+    } finally {
+      await context.close().catch(() => undefined)
+      await stopBackend(backendProcess)
+    }
+  })
+})
+
+async function fillProperty(page: Page, name: string) {
+  await page.getByPlaceholder('Property name').fill(name)
+  await page.getByPlaceholder('Address line 1').fill('123 Synthetic Test Street')
+  await page.getByPlaceholder('Barangay').fill('Test Barangay')
+  await page.getByPlaceholder('City').fill('Quezon City')
+  await page.getByPlaceholder('Province').fill('Metro Manila')
+  await page.getByPlaceholder('Postal code').fill('1100')
+}

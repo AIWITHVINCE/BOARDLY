@@ -69,6 +69,7 @@ export default function TenantManagement() {
     setError('')
     try {
       await action()
+      window.dispatchEvent(new Event('boardly:owner-data-changed'))
       setMessage(successMessage)
       await load()
     } catch (actionError) {
