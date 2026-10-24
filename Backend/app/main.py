@@ -11,14 +11,14 @@ from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core.logging_config import configure_logging
 from app.core.security import AuthenticatedOwner, get_authenticated_owner
 from app.core.settings import get_settings
-from app.db.models import AuditEvent, Property, Room, RoomAssignment
+from app.db.models import AuditEvent, Property, PropertyAmenity, Room, RoomAmenity, RoomAssignment
 from app.db.session import get_db
 from app.routers.assignments import router as assignments_router
 from app.routers.auth import router as auth_router
@@ -32,6 +32,23 @@ logger = logging.getLogger("boardly.http")
 ALLOWED_PROPERTY_STATUSES = {"draft", "active", "inactive", "archived"}
 ALLOWED_ROOM_STATUSES = {"available", "reserved", "maintenance"}
 ALLOWED_ROOM_TYPES = {"single", "shared", "private-bath", "studio"}
+PROPERTY_AMENITIES = {
+    "cctv", "wifi", "laundry_area", "kitchen_access", "parking",
+    "study_area", "water_24_7", "generator",
+}
+ROOM_AMENITIES = {
+    "wifi", "air_conditioning", "private_bathroom", "study_desk", "wardrobe", "window",
+}
+
+
+def validate_amenities(value: Any, allowed: set[str]) -> list[str]:
+    if not isinstance(value, list) or any(not isinstance(item, str) for item in value):
+        raise ValueError("Amenities must be a list of amenity keys.")
+    if len(value) != len(set(value)):
+        raise ValueError("Duplicate amenities are not allowed.")
+    if any(item not in allowed for item in value):
+        raise ValueError("One or more amenity keys are unsupported for this record.")
+    return value
 
 
 class PropertyCreateRequest(BaseModel):
@@ -45,6 +62,12 @@ class PropertyCreateRequest(BaseModel):
     postal_code: str = Field(..., min_length=1, max_length=32)
     description: str = Field(default="", max_length=5000)
     status: str = "draft"
+    amenities: list[str] = Field(default_factory=list)
+
+    @field_validator("amenities", mode="before")
+    @classmethod
+    def validate_property_amenities(cls, value: Any) -> list[str]:
+        return validate_amenities(value, PROPERTY_AMENITIES)
 
     @field_validator("name", "address_line1", "barangay", "city", "province", "postal_code")
     @classmethod
@@ -75,6 +98,12 @@ class RoomCreateRequest(BaseModel):
     room_type: str = Field(..., min_length=1)
     rent_amount: Decimal = Field(..., gt=0, max_digits=12, decimal_places=2)
     status: str = "available"
+    amenities: list[str] = Field(default_factory=list)
+
+    @field_validator("amenities", mode="before")
+    @classmethod
+    def validate_room_amenities(cls, value: Any) -> list[str]:
+        return validate_amenities(value, ROOM_AMENITIES)
 
     @field_validator("name", "room_type", "status")
     @classmethod
@@ -112,6 +141,12 @@ class PropertyUpdateRequest(BaseModel):
     postal_code: str | None = Field(default=None, min_length=1, max_length=32)
     description: str | None = Field(default=None, max_length=5000)
     status: str | None = None
+    amenities: list[str] | None = None
+
+    @field_validator("amenities", mode="before")
+    @classmethod
+    def validate_property_amenities(cls, value: Any) -> list[str]:
+        return validate_amenities(value, PROPERTY_AMENITIES)
 
     @field_validator("name", "address_line1", "barangay", "city", "province", "postal_code", "description", "status", mode="before")
     @classmethod
@@ -157,6 +192,12 @@ class RoomUpdateRequest(BaseModel):
     room_type: str | None = Field(default=None, min_length=1)
     rent_amount: Decimal | None = Field(default=None, gt=0, max_digits=12, decimal_places=2)
     status: str | None = None
+    amenities: list[str] | None = None
+
+    @field_validator("amenities", mode="before")
+    @classmethod
+    def validate_room_amenities(cls, value: Any) -> list[str]:
+        return validate_amenities(value, ROOM_AMENITIES)
 
     @field_validator("name", "room_type", "status", "rent_amount", mode="before")
     @classmethod
@@ -202,7 +243,7 @@ class RoomUpdateRequest(BaseModel):
         return self
 
 
-def serialize_room(room: Room, occupied: bool = False) -> dict[str, Any]:
+def serialize_room(db: Session, room: Room, occupied: bool = False) -> dict[str, Any]:
     return {
         "id": str(room.id),
         "property_id": str(room.property_id),
@@ -211,6 +252,11 @@ def serialize_room(room: Room, occupied: bool = False) -> dict[str, Any]:
         "rent_amount": float(room.monthly_rent),
         "availability_status": room.availability_status,
         "status": "occupied" if occupied else room.availability_status,
+        "amenities": db.scalars(
+            select(RoomAmenity.amenity_key)
+            .where(RoomAmenity.room_id == room.id, RoomAmenity.owner_id == room.owner_id)
+            .order_by(RoomAmenity.amenity_key)
+        ).all(),
         "created_at": room.created_at.isoformat(),
         "updated_at": room.updated_at.isoformat(),
     }
@@ -241,7 +287,15 @@ def serialize_property(db: Session, property_record: Property) -> dict[str, Any]
         "postal_code": property_record.postal_code,
         "description": property_record.description,
         "status": property_record.status,
-        "rooms": [serialize_room(room, room.id in occupied_room_ids) for room in rooms],
+        "amenities": db.scalars(
+            select(PropertyAmenity.amenity_key)
+            .where(
+                PropertyAmenity.property_id == property_record.id,
+                PropertyAmenity.owner_id == property_record.owner_id,
+            )
+            .order_by(PropertyAmenity.amenity_key)
+        ).all(),
+        "rooms": [serialize_room(db, room, room.id in occupied_room_ids) for room in rooms],
         "created_at": property_record.created_at.isoformat(),
         "updated_at": property_record.updated_at.isoformat(),
     }
@@ -348,9 +402,19 @@ def create_property(
     authenticated: AuthenticatedOwner = Depends(get_authenticated_owner),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    property_record = Property(owner_id=authenticated.owner.id, **payload.model_dump())
+    values = payload.model_dump(exclude={"amenities"})
+    property_record = Property(owner_id=authenticated.owner.id, **values)
     db.add(property_record)
-    db.commit()
+    db.flush()
+    db.add_all(
+        PropertyAmenity(property_id=property_record.id, owner_id=authenticated.owner.id, amenity_key=key)
+        for key in payload.amenities
+    )
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Property could not be created.") from None
     db.refresh(property_record)
     return serialize_property(db, property_record)
 
@@ -369,8 +433,21 @@ def update_property(
     )
     if property_record is None:
         raise HTTPException(status_code=404, detail="Property not found.")
-    for field, value in payload.model_dump(exclude_unset=True).items():
+    updates = payload.model_dump(exclude_unset=True)
+    amenities = updates.pop("amenities", None)
+    for field, value in updates.items():
         setattr(property_record, field, value)
+    if "amenities" in payload.model_fields_set:
+        db.execute(
+            delete(PropertyAmenity).where(
+                PropertyAmenity.property_id == property_record.id,
+                PropertyAmenity.owner_id == authenticated.owner.id,
+            )
+        )
+        db.add_all(
+            PropertyAmenity(property_id=property_record.id, owner_id=authenticated.owner.id, amenity_key=key)
+            for key in amenities or []
+        )
     db.add(AuditEvent(
         owner_id=authenticated.owner.id,
         actor_user_id=authenticated.user.id,
@@ -411,7 +488,7 @@ def list_rooms(
             )
         ).all()
     ) if rooms else set()
-    return {"items": [serialize_room(room, room.id in occupied_room_ids) for room in rooms]}
+    return {"items": [serialize_room(db, room, room.id in occupied_room_ids) for room in rooms]}
 
 
 @app.post("/api/v1/properties/{property_id}/rooms", status_code=201)
@@ -438,13 +515,18 @@ def create_room(
         availability_status=payload.status,
     )
     db.add(room)
+    db.flush()
+    db.add_all(
+        RoomAmenity(room_id=room.id, owner_id=authenticated.owner.id, amenity_key=key)
+        for key in payload.amenities
+    )
     try:
         db.commit()
     except IntegrityError:
         db.rollback()
         raise HTTPException(status_code=409, detail="Room could not be created.") from None
     db.refresh(room)
-    return serialize_room(room)
+    return serialize_room(db, room)
 
 
 @app.patch("/api/v1/rooms/{room_id}")
@@ -463,6 +545,7 @@ def update_room(
     if room is None:
         raise HTTPException(status_code=404, detail="Room not found.")
     updates = payload.model_dump(exclude_unset=True)
+    amenities = updates.pop("amenities", None)
     if updates.get("status") == "available":
         active_assignment_id = db.scalar(
             select(RoomAssignment.id).where(
@@ -476,6 +559,17 @@ def update_room(
     for field, value in updates.items():
         attribute = "monthly_rent" if field == "rent_amount" else "availability_status" if field == "status" else field
         setattr(room, attribute, value)
+    if "amenities" in payload.model_fields_set:
+        db.execute(
+            delete(RoomAmenity).where(
+                RoomAmenity.room_id == room.id,
+                RoomAmenity.owner_id == owner_id,
+            )
+        )
+        db.add_all(
+            RoomAmenity(room_id=room.id, owner_id=owner_id, amenity_key=key)
+            for key in amenities or []
+        )
     occupied = db.scalar(
         select(RoomAssignment.id).where(
             RoomAssignment.room_id == room.id,
@@ -496,4 +590,4 @@ def update_room(
         db.rollback()
         raise HTTPException(status_code=409, detail="A room with this name already exists in the property.") from None
     db.refresh(room)
-    return serialize_room(room, occupied)
+    return serialize_room(db, room, occupied)

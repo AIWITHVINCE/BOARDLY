@@ -628,7 +628,7 @@ function App() {
       curfew: curfewDraft,
       genderPolicy: genderPolicyDraft,
     })
-    setNotice('Your property address and public map pin have been saved.')
+    setNotice('Demo preview updated in this page only; no information was saved to the API.')
   }
 
   const startConversation = (listing: MarketListing, name = renterName) => {

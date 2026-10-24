@@ -173,10 +173,13 @@ test.describe('authenticated owner workspace', () => {
       expect(csrfRejectionSeen).toBe(true)
       await page.unroute('**/api/v1/properties')
       const createdResponsePromise = page.waitForResponse((response) => response.url().endsWith('/api/v1/properties') && response.request().method() === 'POST' && response.status() === 201)
+      const createPropertyForm = page.getByRole('form', { name: 'Create property form' })
+      await createPropertyForm.getByLabel('CCTV').check()
       await page.getByRole('button', { name: 'Create property' }).click()
       await expect(page.getByText(`Property created: ${propertyName}`)).toBeVisible()
       const createdResponse = await createdResponsePromise
       propertyId = (await createdResponse.json()).id as string
+      expect((await createdResponse.json()).amenities).toEqual(['cctv'])
 
       const editPropertyButton = page.getByRole('button', { name: `Edit property ${propertyName}` })
       await editPropertyButton.click()
@@ -189,20 +192,50 @@ test.describe('authenticated owner workspace', () => {
       propertyName = `${propertyName} Updated`
       await propertyEditForm.getByLabel('Edit property name').fill(propertyName)
       await propertyEditForm.getByLabel('Edit city').fill('Cebu City')
+      await propertyEditForm.getByLabel('CCTV').uncheck()
+      await propertyEditForm.getByLabel('Generator').check()
       const propertyUpdatePromise = page.waitForResponse((response) => response.url() === `http://127.0.0.1:8000/api/v1/properties/${propertyId}` && response.request().method() === 'PATCH' && response.status() === 200)
       await propertyEditForm.getByRole('button', { name: 'Save property changes' }).click()
-      expect((await propertyUpdatePromise).status()).toBe(200)
+      const propertyUpdateResponse = await propertyUpdatePromise
+      expect(propertyUpdateResponse.status()).toBe(200)
+      expect((await propertyUpdateResponse.json()).amenities).toEqual(['generator'])
       await expect(page.getByText(`Property updated: ${propertyName}`)).toBeVisible()
       await expect(page.getByText(/Cebu City/).first()).toBeVisible()
+      await expect(page.getByLabel('Saved property amenities')).toContainText('Generator')
+
+      await page.getByRole('button', { name: `Edit property ${propertyName}` }).click()
+      const propertyAmenityForm = page.getByRole('form', { name: `Edit property ${propertyName}` })
+      await propertyAmenityForm.getByLabel('Generator').uncheck()
+      await propertyAmenityForm.getByLabel('Free Wi-Fi').check()
+      let amenityCsrfRejected = false
+      await page.route(`**/api/v1/properties/${propertyId}`, async (route) => {
+        if (route.request().method() !== 'PATCH') return route.continue()
+        const headers = { ...route.request().headers() }
+        delete headers['x-csrf-token']
+        const response = await route.fetch({ headers })
+        amenityCsrfRejected = response.status() === 403
+        await route.fulfill({ response })
+      })
+      await propertyAmenityForm.getByRole('button', { name: 'Save property changes' }).click()
+      await expect(propertyAmenityForm.getByRole('alert')).toContainText(/CSRF validation failed/i)
+      expect(amenityCsrfRejected).toBe(true)
+      await expect(page.getByLabel('Saved property amenities')).toContainText('Generator')
+      await page.unroute(`**/api/v1/properties/${propertyId}`)
+      const propertyAmenitySave = page.waitForResponse((response) => response.url() === `http://127.0.0.1:8000/api/v1/properties/${propertyId}` && response.request().method() === 'PATCH' && response.status() === 200)
+      await propertyAmenityForm.getByRole('button', { name: 'Save property changes' }).click()
+      expect((await (await propertyAmenitySave).json()).amenities).toEqual(['wifi'])
+      await expect(page.getByLabel('Saved property amenities')).toContainText('Free Wi-Fi')
 
       // Property and room creation, then synthetic tenant and room assignment.
       await page.getByPlaceholder('Room name').fill('E2E Room 01')
       await page.getByPlaceholder('Rent amount').fill('8000')
+      await page.getByRole('form', { name: 'Create room form' }).getByLabel('Window').check()
       const createdRoomPromise = page.waitForResponse((response) => response.url().includes('/rooms') && response.request().method() === 'POST' && response.status() === 201)
       await page.getByRole('button', { name: 'Add room' }).click()
       await expect(page.getByText(/Room created: E2E Room 01/)).toBeVisible()
       const createdRoomResponse = await createdRoomPromise
       const roomId = (await createdRoomResponse.json()).id as string
+      expect((await createdRoomResponse.json()).amenities).toEqual(['window'])
 
       await page.getByLabel('Full name').fill(`Synthetic Tenant ${suffix}`)
       await page.getByRole('checkbox', { name: /communicated the tenant privacy notice/i }).check()
@@ -224,12 +257,27 @@ test.describe('authenticated owner workspace', () => {
       expect((await invalidRoomUpdate).status()).toBe(422)
       await expect(roomEditForm.getByRole('alert')).toContainText(/greater than 0/i)
       await roomEditForm.getByLabel('Edit rent amount').fill('8300.50')
+      await roomEditForm.getByLabel('Window').uncheck()
+      await roomEditForm.getByLabel('Air conditioning').check()
       const roomUpdatePromise = page.waitForResponse((response) => response.url() === `http://127.0.0.1:8000/api/v1/rooms/${roomId}` && response.request().method() === 'PATCH' && response.status() === 200)
       await roomEditForm.getByRole('button', { name: 'Save room changes' }).click()
       const updatedRoomResponse = await roomUpdatePromise
-      expect(await updatedRoomResponse.json()).toMatchObject({ name: 'E2E Room Updated', rent_amount: 8300.5, status: 'occupied' })
+      expect(await updatedRoomResponse.json()).toMatchObject({ name: 'E2E Room Updated', rent_amount: 8300.5, status: 'occupied', amenities: ['air_conditioning'] })
       await expect(page.getByText('Room updated: E2E Room Updated')).toBeVisible()
       await expect(page.getByText('Occupied · active assignment')).toBeVisible()
+      await page.getByRole('button', { name: 'Edit room E2E Room Updated' }).click()
+      const clearRoomAmenitiesForm = page.getByRole('form', { name: 'Edit room E2E Room Updated' })
+      await clearRoomAmenitiesForm.getByLabel('Air conditioning').uncheck()
+      const clearedRoomResponsePromise = page.waitForResponse((response) => response.url() === `http://127.0.0.1:8000/api/v1/rooms/${roomId}` && response.request().method() === 'PATCH' && response.status() === 200)
+      await clearRoomAmenitiesForm.getByRole('button', { name: 'Save room changes' }).click()
+      expect((await (await clearedRoomResponsePromise).json()).amenities).toEqual([])
+      await expect(page.getByLabel('Saved room amenities for E2E Room Updated')).toContainText('None')
+      await page.getByRole('button', { name: 'Edit room E2E Room Updated' }).click()
+      const restoreRoomAmenitiesForm = page.getByRole('form', { name: 'Edit room E2E Room Updated' })
+      await restoreRoomAmenitiesForm.getByLabel('Air conditioning').check()
+      const restoredRoomResponsePromise = page.waitForResponse((response) => response.url() === `http://127.0.0.1:8000/api/v1/rooms/${roomId}` && response.request().method() === 'PATCH' && response.status() === 200)
+      await restoreRoomAmenitiesForm.getByRole('button', { name: 'Save room changes' }).click()
+      expect((await (await restoredRoomResponsePromise).json()).amenities).toEqual(['air_conditioning'])
 
       // Create rent charges, receipts, income, and expenses through the authenticated browser UI.
       // The finance workspace has an explicit refresh control for records created after initial load.
@@ -308,6 +356,8 @@ test.describe('authenticated owner workspace', () => {
       await expect(page.locator('strong').filter({ hasText: propertyName }).first()).toBeVisible()
       await expect(page.getByText(/E2E Room Updated.*8,300\.50/)).toBeVisible()
       await expect(page.getByText(/Cebu City/).first()).toBeVisible()
+      await expect(page.getByLabel('Saved property amenities')).toContainText('Free Wi-Fi')
+      await expect(page.getByLabel('Saved room amenities for E2E Room Updated')).toContainText('Air conditioning')
       await expect(page.locator('li strong').filter({ hasText: `Synthetic Tenant ${suffix}` }).first()).toBeVisible()
       await expect(page.locator('.finance-card').filter({ has: page.getByRole('heading', { name: 'Monthly rent charges' }) }).locator('.finance-record').filter({ hasText: month })).toContainText('5000.00')
       await expect(page.getByText(/Synthetic misc income/)).toBeVisible()
@@ -319,6 +369,8 @@ test.describe('authenticated owner workspace', () => {
       await expect(page.locator('strong').filter({ hasText: propertyName }).first()).toBeVisible()
       await expect(page.getByText(/E2E Room Updated.*8,300\.50/)).toBeVisible()
       await expect(page.getByText(/Cebu City/).first()).toBeVisible()
+      await expect(page.getByLabel('Saved property amenities')).toContainText('Free Wi-Fi')
+      await expect(page.getByLabel('Saved room amenities for E2E Room Updated')).toContainText('Air conditioning')
       await expect(page.locator('.finance-card').filter({ has: page.getByRole('heading', { name: 'Monthly rent charges' }) }).locator('.finance-record').filter({ hasText: month })).toContainText('5000.00')
 
       // A second owner cannot read or write the first owner's property, even with a forged owner header.
@@ -344,11 +396,21 @@ test.describe('authenticated owner workspace', () => {
         headers: { Origin: 'http://127.0.0.1:5173', 'X-CSRF-Token': secondCsrfToken, 'X-Owner-Id': firstOwnerId },
         data: { name: 'Foreign room edit attempt' },
       })
-      const protectedResults = { read: readResponse.status(), write: writeResponse.status(), propertyUpdate: foreignPropertyUpdate.status(), roomUpdate: foreignRoomUpdate.status() }
+      const foreignPropertyAmenities = await secondContext.request.patch(`http://127.0.0.1:8000/api/v1/properties/${propertyId}`, {
+        headers: { Origin: 'http://127.0.0.1:5173', 'X-CSRF-Token': secondCsrfToken, 'X-Owner-Id': firstOwnerId },
+        data: { amenities: ['parking'] },
+      })
+      const foreignRoomAmenities = await secondContext.request.patch(`http://127.0.0.1:8000/api/v1/rooms/${roomId}`, {
+        headers: { Origin: 'http://127.0.0.1:5173', 'X-CSRF-Token': secondCsrfToken, 'X-Owner-Id': firstOwnerId },
+        data: { amenities: ['wifi'] },
+      })
+      const protectedResults = { read: readResponse.status(), write: writeResponse.status(), propertyUpdate: foreignPropertyUpdate.status(), roomUpdate: foreignRoomUpdate.status(), propertyAmenities: foreignPropertyAmenities.status(), roomAmenities: foreignRoomAmenities.status() }
       expect(protectedResults.read).toBe(404)
       expect(protectedResults.write).toBe(404)
       expect(protectedResults.propertyUpdate).toBe(404)
       expect(protectedResults.roomUpdate).toBe(404)
+      expect(protectedResults.propertyAmenities).toBe(404)
+      expect(protectedResults.roomAmenities).toBe(404)
       await expect(secondPage.getByText(propertyName)).toHaveCount(0)
       // The API session endpoint rotates the CSRF token; reload to update the in-memory frontend token.
       await secondPage.reload()

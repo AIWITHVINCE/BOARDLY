@@ -11,6 +11,7 @@ type PropertyRecord = {
   postal_code: string
   description: string
   status: string
+  amenities: string[]
   rooms: RoomRecord[]
   created_at: string
   updated_at: string
@@ -24,6 +25,7 @@ type RoomRecord = {
   rent_amount: number
   availability_status: string
   status: string
+  amenities: string[]
   created_at: string
   updated_at: string
 }
@@ -37,6 +39,7 @@ type PropertyFormState = {
   postal_code: string
   description: string
   status: string
+  amenities: string[]
 }
 
 type RoomFormState = {
@@ -45,6 +48,7 @@ type RoomFormState = {
   room_type: string
   rent_amount: string
   status: string
+  amenities: string[]
 }
 
 type RoomEditFormState = {
@@ -52,6 +56,52 @@ type RoomEditFormState = {
   room_type: string
   rent_amount: string
   status: string
+  amenities: string[]
+}
+
+const propertyAmenityOptions = [
+  { key: 'cctv', label: 'CCTV' }, { key: 'wifi', label: 'Free Wi-Fi' },
+  { key: 'laundry_area', label: 'Laundry area' }, { key: 'kitchen_access', label: 'Kitchen access' },
+  { key: 'parking', label: 'Parking' }, { key: 'study_area', label: 'Study area' },
+  { key: 'water_24_7', label: '24/7 water' }, { key: 'generator', label: 'Generator' },
+]
+const roomAmenityOptions = [
+  { key: 'wifi', label: 'Free Wi-Fi' }, { key: 'air_conditioning', label: 'Air conditioning' },
+  { key: 'private_bathroom', label: 'Private bathroom' }, { key: 'study_desk', label: 'Study desk' },
+  { key: 'wardrobe', label: 'Wardrobe' }, { key: 'window', label: 'Window' },
+]
+const propertyAmenityLabels = Object.fromEntries(propertyAmenityOptions.map(({ key, label }) => [key, label]))
+const roomAmenityLabels = Object.fromEntries(roomAmenityOptions.map(({ key, label }) => [key, label]))
+
+function AmenityChoices({
+  legend,
+  options,
+  selected,
+  onChange,
+}: {
+  legend: string
+  options: { key: string; label: string }[]
+  selected: string[]
+  onChange: (next: string[]) => void
+}) {
+  return (
+    <fieldset style={{ border: '1px solid #cbd5e1', borderRadius: 8, display: 'flex', flexWrap: 'wrap', gap: '0.4rem 0.8rem' }}>
+      <legend>{legend} (optional)</legend>
+      {options.map(({ key, label }) => (
+        <label key={key} style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+          <input
+            type="checkbox"
+            aria-label={label}
+            checked={selected.includes(key)}
+            onChange={(event) => onChange(event.target.checked
+              ? [...selected, key]
+              : selected.filter((amenity) => amenity !== key))}
+          />
+          {label}
+        </label>
+      ))}
+    </fieldset>
+  )
 }
 
 const initialPropertyForm: PropertyFormState = {
@@ -63,6 +113,7 @@ const initialPropertyForm: PropertyFormState = {
   postal_code: '',
   description: '',
   status: 'draft',
+  amenities: [],
 }
 
 const initialRoomForm: RoomFormState = {
@@ -71,6 +122,7 @@ const initialRoomForm: RoomFormState = {
   room_type: 'single',
   rent_amount: '',
   status: 'available',
+  amenities: [],
 }
 
 async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
@@ -88,7 +140,7 @@ export default function OwnerPropertySetup() {
   const [editingPropertyId, setEditingPropertyId] = useState<string | null>(null)
   const [editingRoomId, setEditingRoomId] = useState<string | null>(null)
   const [propertyEditForm, setPropertyEditForm] = useState<PropertyFormState>(initialPropertyForm)
-  const [roomEditForm, setRoomEditForm] = useState<RoomEditFormState>({ name: '', room_type: 'single', rent_amount: '', status: 'available' })
+  const [roomEditForm, setRoomEditForm] = useState<RoomEditFormState>({ name: '', room_type: 'single', rent_amount: '', status: 'available', amenities: [] })
   const [savingEdit, setSavingEdit] = useState(false)
   const [propertyLoadError, setPropertyLoadError] = useState('')
   const [loading, setLoading] = useState(true)
@@ -175,6 +227,7 @@ export default function OwnerPropertySetup() {
         room_type: roomForm.room_type,
         rent_amount: Number(roomForm.rent_amount),
         status: roomForm.status,
+        amenities: roomForm.amenities,
       }
 
       const createdRoom = await apiRequest<RoomRecord>(`/api/v1/properties/${roomForm.property_id}/rooms`, {
@@ -187,7 +240,7 @@ export default function OwnerPropertySetup() {
           ? { ...property, rooms: [...(property.rooms ?? []), createdRoom], updated_at: createdRoom.updated_at }
           : property,
       ))
-      setRoomForm((current) => ({ ...current, name: '', rent_amount: '', status: 'available' }))
+      setRoomForm((current) => ({ ...current, name: '', rent_amount: '', status: 'available', amenities: [] }))
       setRoomMessage(`Room created: ${createdRoom.name}`)
     } catch (error) {
       setRoomMessage(error instanceof Error ? error.message : 'Unable to create room.')
@@ -231,10 +284,11 @@ export default function OwnerPropertySetup() {
     setRoomEditError('')
     setRoomMessage('')
     try {
-      const payload: { name: string; room_type: string; rent_amount: string; status?: string } = {
+      const payload: { name: string; room_type: string; rent_amount: string; status?: string; amenities: string[] } = {
         name: roomEditForm.name.trim(),
         room_type: roomEditForm.room_type,
         rent_amount: roomEditForm.rent_amount,
+        amenities: roomEditForm.amenities,
       }
       if (room.status !== 'occupied') payload.status = roomEditForm.status
       const updatedRoom = await apiRequest<RoomRecord>(`/api/v1/rooms/${room.id}`, {
@@ -264,7 +318,7 @@ export default function OwnerPropertySetup() {
       </div>
 
       <div style={{ display: 'grid', gap: '1.25rem', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', marginTop: '1rem' }}>
-        <form onSubmit={handlePropertySubmit} style={{ display: 'grid', gap: '0.8rem' }}>
+        <form aria-label="Create property form" onSubmit={handlePropertySubmit} style={{ display: 'grid', gap: '0.8rem' }}>
           <h3 style={{ margin: 0 }}>Create property</h3>
           <div style={{ display: 'grid', gap: '0.75rem', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
             <input name="name" value={propertyForm.name} onChange={handlePropertyFieldChange} placeholder="Property name" required />
@@ -281,11 +335,12 @@ export default function OwnerPropertySetup() {
             </select>
           </div>
           <textarea name="description" value={propertyForm.description} onChange={handlePropertyFieldChange} placeholder="Short description" rows={3} />
+          <AmenityChoices legend="Property amenities" options={propertyAmenityOptions} selected={propertyForm.amenities} onChange={(amenities) => setPropertyForm((current) => ({ ...current, amenities }))} />
           <button type="submit" className="button button-primary" disabled={loading}>Create property</button>
           {propertyMessage && <div className="storage-notice" role="status">{propertyMessage}</div>}
         </form>
 
-        <form onSubmit={handleRoomSubmit} style={{ display: 'grid', gap: '0.8rem' }}>
+        <form aria-label="Create room form" onSubmit={handleRoomSubmit} style={{ display: 'grid', gap: '0.8rem' }}>
           <h3 style={{ margin: 0 }}>Add room</h3>
           <select name="property_id" value={roomForm.property_id} onChange={handleRoomFieldChange} required>
             <option value="">Select a property</option>
@@ -308,6 +363,7 @@ export default function OwnerPropertySetup() {
             <option value="reserved">Reserved</option>
             <option value="maintenance">Maintenance</option>
           </select>
+          <AmenityChoices legend="Room amenities" options={roomAmenityOptions} selected={roomForm.amenities} onChange={(amenities) => setRoomForm((current) => ({ ...current, amenities }))} />
           <button type="submit" className="button button-secondary">Add room</button>
           {roomMessage && <div className="storage-notice" role="status">{roomMessage}</div>}
         </form>
@@ -339,6 +395,7 @@ export default function OwnerPropertySetup() {
                         postal_code: property.postal_code,
                         description: property.description,
                         status: property.status,
+                        amenities: property.amenities,
                       })
                       setEditingPropertyId(property.id)
                       setPropertyEditError('')
@@ -348,6 +405,9 @@ export default function OwnerPropertySetup() {
                 <div style={{ color: '#475569', marginTop: '0.25rem' }}>
                   {property.address_line1}, {property.barangay}, {property.city}, {property.province} {property.postal_code}
                 </div>
+                <p style={{ color: '#475569', margin: '0.5rem 0' }} aria-label="Saved property amenities">
+                  Property amenities: {property.amenities.length ? property.amenities.map((key) => propertyAmenityLabels[key] ?? key).join(' · ') : 'None'}
+                </p>
                 {editingPropertyId === property.id && (
                   <form aria-label={`Edit property ${property.name}`} onSubmit={handlePropertyUpdate} style={{ display: 'grid', gap: '0.5rem', marginTop: '0.75rem' }}>
                     <input aria-label="Edit property name" value={propertyEditForm.name} onChange={(event) => setPropertyEditForm({ ...propertyEditForm, name: event.target.value })} required />
@@ -360,6 +420,7 @@ export default function OwnerPropertySetup() {
                     <select aria-label="Edit property status" value={propertyEditForm.status} onChange={(event) => setPropertyEditForm({ ...propertyEditForm, status: event.target.value })}>
                       <option value="draft">Draft</option><option value="active">Active</option><option value="inactive">Inactive</option><option value="archived">Archived</option>
                     </select>
+                    <AmenityChoices legend="Property amenities" options={propertyAmenityOptions} selected={propertyEditForm.amenities} onChange={(amenities) => setPropertyEditForm((current) => ({ ...current, amenities }))} />
                     <div style={{ display: 'flex', gap: '0.5rem' }}>
                       <button type="submit" className="button button-primary" disabled={savingEdit}>Save property changes</button>
                       <button type="button" className="button button-secondary" disabled={savingEdit} onClick={() => setEditingPropertyId(null)}>Cancel</button>
@@ -372,6 +433,9 @@ export default function OwnerPropertySetup() {
                     <article key={room.id} style={{ display: 'grid', gap: '0.35rem', background: '#dbeafe', color: '#1d4ed8', borderRadius: '10px', padding: '0.65rem', fontSize: '0.8rem' }}>
                       <strong>{room.name} · {room.room_type} · ₱{room.rent_amount.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
                       <span>{room.status === 'occupied' ? 'Occupied · active assignment' : room.availability_status}</span>
+                      <span aria-label={`Saved room amenities for ${room.name}`}>
+                        Room amenities: {room.amenities.length ? room.amenities.map((key) => roomAmenityLabels[key] ?? key).join(' · ') : 'None'}
+                      </span>
                       {editingRoomId === room.id ? (
                         <form aria-label={`Edit room ${room.name}`} onSubmit={(event) => void handleRoomUpdate(event, property.id, room)} style={{ display: 'grid', gap: '0.4rem' }}>
                           <input aria-label="Edit room name" value={roomEditForm.name} onChange={(event) => setRoomEditForm({ ...roomEditForm, name: event.target.value })} required />
@@ -382,6 +446,7 @@ export default function OwnerPropertySetup() {
                           {room.status === 'occupied'
                             ? <p role="status">Availability is controlled by the active assignment.</p>
                             : <select aria-label="Edit room availability" value={roomEditForm.status} onChange={(event) => setRoomEditForm({ ...roomEditForm, status: event.target.value })}><option value="available">Available</option><option value="reserved">Reserved</option><option value="maintenance">Maintenance</option></select>}
+                          <AmenityChoices legend="Room amenities" options={roomAmenityOptions} selected={roomEditForm.amenities} onChange={(amenities) => setRoomEditForm((current) => ({ ...current, amenities }))} />
                           <div style={{ display: 'flex', gap: '0.5rem' }}>
                             <button type="submit" className="button button-primary" disabled={savingEdit}>Save room changes</button>
                             <button type="button" className="button button-secondary" disabled={savingEdit} onClick={() => setEditingRoomId(null)}>Cancel</button>
@@ -390,7 +455,7 @@ export default function OwnerPropertySetup() {
                         </form>
                       ) : (
                         <button type="button" className="button button-secondary" aria-label={`Edit room ${room.name}`} onClick={() => {
-                          setRoomEditForm({ name: room.name, room_type: room.room_type, rent_amount: String(room.rent_amount), status: room.availability_status })
+                          setRoomEditForm({ name: room.name, room_type: room.room_type, rent_amount: String(room.rent_amount), status: room.availability_status, amenities: room.amenities })
                           setEditingRoomId(room.id)
                           setRoomEditError('')
                         }}>Edit room</button>

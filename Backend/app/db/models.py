@@ -137,6 +137,48 @@ class Room(TimestampMixin, Base):
     )
 
 
+class PropertyAmenity(Base):
+    __tablename__ = "property_amenities"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["property_id", "owner_id"],
+            ["properties.id", "properties.owner_id"],
+            name="fk_property_amenities_property_owner",
+            ondelete="CASCADE",
+        ),
+        CheckConstraint(
+            "amenity_key IN ('cctv', 'wifi', 'laundry_area', 'kitchen_access', "
+            "'parking', 'study_area', 'water_24_7', 'generator')",
+            name="valid_amenity_key",
+        ),
+    )
+
+    property_id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    amenity_key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    owner_id: Mapped[UUID] = mapped_column(Uuid, nullable=False)
+
+
+class RoomAmenity(Base):
+    __tablename__ = "room_amenities"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["room_id", "owner_id"],
+            ["rooms.id", "rooms.owner_id"],
+            name="fk_room_amenities_room_owner",
+            ondelete="CASCADE",
+        ),
+        CheckConstraint(
+            "amenity_key IN ('wifi', 'air_conditioning', 'private_bathroom', "
+            "'study_desk', 'wardrobe', 'window')",
+            name="valid_amenity_key",
+        ),
+    )
+
+    room_id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    amenity_key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    owner_id: Mapped[UUID] = mapped_column(Uuid, nullable=False)
+
+
 class BoardlySession(TimestampMixin, Base):
     __tablename__ = "sessions"
     __table_args__ = (
