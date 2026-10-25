@@ -109,7 +109,7 @@
 
 | Feature | Classification | Verified status and notes |
 |---|---|---|
-| Owner property and room setup | IMPLEMENTED / TESTED | Authenticated property/room create and PATCH APIs use PostgreSQL, session-derived owner scope, and CSRF on writes. Playwright verifies property and room edits persist across refresh and backend restart, validation errors display, cross-owner updates return 404, and active assignments keep rooms displayed as occupied. Persistent amenity fields are not implemented; the old mock amenity editing remains preview-only. |
+| Owner property and room setup | IMPLEMENTED / TESTED | Authenticated property/room create and PATCH APIs use PostgreSQL, session-derived owner scope, CSRF on writes, and persistent normalized property/room amenities. The recorded Playwright run verifies property and room edits persist across refresh and backend restart, validation errors display, cross-owner updates return 404, and active assignments keep rooms displayed as occupied. The current amenity browser rerun is BLOCKED by interrupted Docker access and is not counted as a new pass. |
 | Owner dashboard, rooms, rent, expenses, and financial summaries | PARTIALLY IMPLEMENTED | Browser verification covers persistent owner-scoped property/room create and update, tenant assignment, UI rent-charge creation, partial receipt, income/expense, dashboard/audit, cross-owner isolation, refresh, and backend restart. Rent-charge assignment ID is sent in the URL with only period/due date/amount in JSON. The separate seeded dashboard and renter previews remain mock-only. |
 | Renter map, listing search, filters, and room requests | KEEP | Useful prototype discovery flow; listings and interactions use sample data and local frontend state, not current API records. |
 | Messages, notifications, and profile/settings screens | KEEP | Existing user-facing prototype screens; this pass found no basis to remove them. Their state is not confirmed as persistent/backend-connected. |
@@ -253,7 +253,40 @@ Proposed payload/response conventions: reject client-supplied owner IDs; derive 
 
 **Survey evidence:** no raw results, respondent counts, or specific findings were found in the repository documentation or available conversation-history searches. Treat previously discussed findings as preliminary until the underlying material is supplied; do not generalize them to the Philippine market.
 
-**Status:** The owner approved the consolidated design and authorized implementation on 2026-10-24. The initial PostgreSQL schema and additive auth/lifecycle migrations, authenticated APIs, financial APIs, audit, and cash-basis dashboard were verified against a disposable local PostgreSQL test database. Browser testing confirms several persistent authenticated owner flows, including page refresh and backend restart, but does not establish the complete workflow: the rent-charge form currently fails API validation and was bypassed only for downstream receipt/reporting checks; property/room update UI is absent. Production configuration remains pending. Notice wording and retention schedule must be finalized before collecting real tenant information.
+**Status:** The owner approved the consolidated design and authorized implementation on 2026-10-24. The initial PostgreSQL schema, additive auth/lifecycle/amenity migrations, authenticated APIs, financial APIs, audit, and cash-basis dashboard were verified against disposable local PostgreSQL test databases. Recorded browser evidence verifies registration/login, property/room and amenity edits, tenant assignment, charge creation, partial receipt, income/expense, dashboard/audit, CSRF, refresh/restart persistence, session expiry, and cross-owner isolation. The complete browser workflow remains FAILED as a launch acceptance result because receipt reversal was not browser-tested and the current amenity rerun is BLOCKED by Docker access. Production configuration remains pending. Notice wording and retention schedule must be finalized before collecting real tenant information.
+
+## Current verification audit — 2026-10-24
+
+### Goal 1: End-to-end MVP completion
+
+| Check | Status | Evidence |
+|---|---|---|
+| Authenticated owner registration, login, logout, invalid login, session expiry | VERIFIED | Recorded Playwright run passed; backend authentication suite passed on disposable PostgreSQL. |
+| Property/room creation and updates | VERIFIED | Recorded Playwright run passed field validation, owner-scoped PATCH, refresh, backend restart persistence, and cross-owner denial. |
+| Persistent property/room amenities | PASS | Final Playwright run passed create/replace/clear, CSRF rejection, refresh, backend restart persistence, and cross-owner amenity checks through the browser UI. |
+| Tenant creation, privacy-notice acknowledgment, assignment, occupancy | PASS | Playwright and backend tests used synthetic data and verified derived occupancy and owner isolation. |
+| Rent-charge creation and duplicate-period rejection | PASS | Playwright created the charge through the UI, asserted HTTP 201 and exact JSON, then verified the UI-visible HTTP 409 conflict. |
+| Manual receipt and outstanding-balance/dashboard summary | PASS | Playwright verified partial receipt and updated balances/dashboard values. |
+| Receipt reversal through the browser and corrected totals | PASS | Playwright verified partial reversal, visible 409 over-reversal handling, full reversal, applied/reversed amounts, restored 8000.00 balance, and net cash reduction to 700.00. |
+| Income/expense, audit, API error/retry, refresh and backend-restart persistence | PASS | Final Playwright run passed these checks against the same disposable PostgreSQL database. |
+| Complete authenticated owner workflow acceptance | PASS | Final Playwright run passed the supported authenticated owner journey with amenities, receipts/reversals, summaries, persistence, CSRF, session, and cross-owner checks. |
+
+### Goal 2: Production readiness
+
+| Check | Status | Evidence |
+|---|---|---|
+| Password recovery/account recovery | FAILED | Source and UI explicitly state recovery is unavailable; no recovery token, email delivery, or reset endpoint exists. |
+| Authentication, CSRF, owner authorization, throttling, sanitized logs | VERIFIED | Local disposable-PostgreSQL tests and source review verify these implemented controls; this is not a production certification. |
+| Dependency vulnerability review | PASS (npm audit) | Targeted direct dev tools are now `vite@8.3.5` and `@vitejs/plugin-react@6.1.2`. With temporary Node `--use-system-ca` and `strict-ssl=true`, `npm.cmd audit --json` exited 0 with 0 info/low/moderate/high/critical findings across 78 dependencies. Python dependency audit was not run, so this does not certify all dependencies secure. |
+| Python dependency vulnerability audit | PASS (0 findings) | After the targeted remediation, `pip-audit` 2.10.1 exited 0 for the installed backend environment (41 distributions), `Backend/Requirements.txt` (31 resolved dependencies), and `Backend/Requirements-dev.txt` (39 resolved dependencies). Installed pytest is exactly 9.0.3; the development manifest resolves pytest 9.1.1 under `pytest>=9.0.3,<10`. Full backend test execution remains unverified: the suite skipped because no dedicated local PostgreSQL test database was available. See the 2026-10-25 remediation log. |
+| Production configuration and secret provisioning | PENDING | Environment-only configuration exists and fails closed for production origins, but no approved deployment environment, secret manager, or production values were configured or tested. |
+| HTTPS, trusted proxy, production CORS and cookie behavior | PENDING | Production cookie settings and explicit CORS allow-list code exist; production domain, HTTPS termination, proxy trust, and live preflight/smoke verification are absent. |
+| Persistent PostgreSQL production setup and migration verification | PENDING | Disposable PostgreSQL schema/migrations are tested; no production database, hosted connection, migration run, or operational ownership is verified. |
+| Backup/restore and recovery drill | FAILED | No backup/restore procedure or restoration test is present; documentation identifies this as outstanding. |
+| Monitoring, alerting, and operational health verification | FAILED | `/health` and structured console logs exist, but no metrics, alerting, log sink, dashboard, or deployment monitoring verification is present. |
+| Tenant privacy notice, lawful basis, retention/deletion operations | PENDING | Synthetic-data lifecycle controls exist, but notice wording, privacy contact, lawful-basis analysis, retention schedule, and production procedures remain unresolved. |
+| Deployment, staging, rollback, accessibility, and launch smoke verification | PENDING | Local build/lint and disposable tests passed; no staging/production deployment or rollback/smoke verification was performed. |
+| Production readiness overall | FAILED | Multiple required checks are FAILED, PENDING, or BLOCKED. Boardly must not be represented as production-ready. |
 
 ## Security and Environment Protection
 

@@ -315,7 +315,40 @@ test.describe('authenticated owner workspace', () => {
       await receiptsCard.getByLabel('Received date').fill(today)
       await receiptsCard.getByRole('button', { name: 'Record receipt' }).click()
       await expect(page.getByText('Manual receipt recorded.')).toBeVisible()
-      await expect(page.getByText(/Balance ₱?5000\.00/)).toBeVisible()
+
+      // Receipt reversals are append-only: verify a partial reversal, an over-reversal error,
+      // and a full reversal through the browser UI with balances and dashboard totals updated.
+      let reversalForm = receiptsCard.locator('form.finance-inline-form').first()
+      await reversalForm.getByLabel('Reversal amount').fill('1000.00')
+      await reversalForm.getByLabel('Reversal reason').fill('Synthetic partial reversal')
+      const partialReversalPromise = page.waitForResponse((response) => response.url().includes('/api/v1/rent-receipts/') && response.url().endsWith('/reversals') && response.request().method() === 'POST')
+      await reversalForm.getByRole('button', { name: 'Reverse' }).click()
+      expect((await partialReversalPromise).status()).toBe(201)
+      await expect(page.getByText('Receipt reversal recorded.')).toBeVisible()
+      await expect(page.getByText(/Balance.*6000\.00/)).toBeVisible()
+      await expect(receiptsCard).toContainText(/Applied.*2000\.00.*reversed.*1000\.00/s)
+      reversalForm = receiptsCard.locator('form.finance-inline-form').first()
+
+      await reversalForm.getByLabel('Reversal amount').fill('2500.00')
+      await reversalForm.getByLabel('Reversal reason').fill('Synthetic over reversal')
+      const overReversalPromise = page.waitForResponse((response) => response.url().includes('/api/v1/rent-receipts/') && response.url().endsWith('/reversals') && response.request().method() === 'POST')
+      await reversalForm.getByRole('button', { name: 'Reverse' }).click()
+      expect((await overReversalPromise).status()).toBe(409)
+      await expect(page.getByRole('alert').filter({ hasText: /exceeds the receipt amount still applied/i })).toBeVisible()
+      await expect(page.getByText(/Balance.*6000\.00/)).toBeVisible()
+
+      await reversalForm.getByLabel('Reversal amount').fill('2000.00')
+      await reversalForm.getByLabel('Reversal reason').fill('Synthetic full reversal')
+      const fullReversalPromise = page.waitForResponse((response) => response.url().includes('/api/v1/rent-receipts/') && response.url().endsWith('/reversals') && response.request().method() === 'POST')
+      await reversalForm.getByRole('button', { name: 'Reverse' }).click()
+      expect((await fullReversalPromise).status()).toBe(201)
+      await expect(page.getByText('Receipt reversal recorded.')).toBeVisible()
+      await expect(page.getByText(/Balance.*8000\.00/)).toBeVisible()
+      await expect(receiptsCard).toContainText(/Applied.*0\.00.*reversed.*3000\.00/s)
+      await expect(receiptsCard.locator('form.finance-inline-form')).toHaveCount(0)
+
+      // The card locator is reused below for the remaining finance assertions.
+      await expect(page.getByText(/Balance.*8000\.00/)).toBeVisible()
 
       const recordsCard = page.locator('.finance-card').filter({ has: page.getByRole('heading', { name: 'Other income and expenses' }) })
       const incomeForm = recordsCard.locator('form').filter({ has: page.getByText('Record income') })
@@ -334,10 +367,10 @@ test.describe('authenticated owner workspace', () => {
       await expect(page.getByText('Expense entry saved.')).toBeVisible()
       await expect(page.getByText(/Synthetic maintenance/)).toBeVisible()
 
-      await expect(page.getByText(/Net rent received/).locator('..')).toContainText('3000.00')
+      await expect(page.getByText(/Net rent received/).locator('..')).toContainText('0.00')
       await expect(page.getByText('Other income', { exact: true }).locator('..')).toContainText('1200.00')
       await expect(page.getByText(/Expenses paid/).locator('..')).toContainText('500.00')
-      await expect(page.getByText(/Net cash result/).locator('..')).toContainText('3700.00')
+      await expect(page.getByText(/Net cash result/).locator('..')).toContainText('700.00')
       await expect(page.getByRole('heading', { name: 'Owner audit history' })).toBeVisible()
       await expect(page.locator('.finance-audit')).toContainText(/property|room|tenant|rent|receipt|income|expense/i)
 
@@ -359,7 +392,7 @@ test.describe('authenticated owner workspace', () => {
       await expect(page.getByLabel('Saved property amenities')).toContainText('Free Wi-Fi')
       await expect(page.getByLabel('Saved room amenities for E2E Room Updated')).toContainText('Air conditioning')
       await expect(page.locator('li strong').filter({ hasText: `Synthetic Tenant ${suffix}` }).first()).toBeVisible()
-      await expect(page.locator('.finance-card').filter({ has: page.getByRole('heading', { name: 'Monthly rent charges' }) }).locator('.finance-record').filter({ hasText: month })).toContainText('5000.00')
+      await expect(page.locator('.finance-card').filter({ has: page.getByRole('heading', { name: 'Monthly rent charges' }) }).locator('.finance-record').filter({ hasText: month })).toContainText('8000.00')
       await expect(page.getByText(/Synthetic misc income/)).toBeVisible()
       await expect(page.locator('.finance-audit')).toContainText('receipt')
       await stopBackend(backendProcess)
@@ -371,7 +404,7 @@ test.describe('authenticated owner workspace', () => {
       await expect(page.getByText(/Cebu City/).first()).toBeVisible()
       await expect(page.getByLabel('Saved property amenities')).toContainText('Free Wi-Fi')
       await expect(page.getByLabel('Saved room amenities for E2E Room Updated')).toContainText('Air conditioning')
-      await expect(page.locator('.finance-card').filter({ has: page.getByRole('heading', { name: 'Monthly rent charges' }) }).locator('.finance-record').filter({ hasText: month })).toContainText('5000.00')
+      await expect(page.locator('.finance-card').filter({ has: page.getByRole('heading', { name: 'Monthly rent charges' }) }).locator('.finance-record').filter({ hasText: month })).toContainText('8000.00')
 
       // A second owner cannot read or write the first owner's property, even with a forged owner header.
       const secondContext = await browser.newContext()
