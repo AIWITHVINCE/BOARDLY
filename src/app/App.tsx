@@ -383,6 +383,17 @@ function isGenderPolicy(value: string): value is GenderPolicy {
     || value === 'Separate rooms for men and women'
 }
 
+function PrototypeNotice() {
+  return <div className="prototype-notice" role="note">
+    <strong>Prototype demo</strong>
+    <span>All people, properties, addresses, room details, and financial statuses shown are fictional sample data. No accounts or records are saved, messages are not sent, and no payments are processed.</span>
+  </div>
+}
+
+function isReadOnlyDemo(): boolean {
+  return true
+}
+
 function AuthenticatedOwnerWorkspace({ email, onLogout }: { email: string; onLogout: () => void }) {
   const [logoutError, setLogoutError] = useState('')
   const handleLogout = async () => {
@@ -437,15 +448,13 @@ function App() {
   const [messageDraft, setMessageDraft] = useState('')
   const [requestRoom, setRequestRoom] = useState('')
   const [requestMessage, setRequestMessage] = useState('')
-  const [renterPhone, setRenterPhone] = useState('')
   const [maxBudget, setMaxBudget] = useState('')
   const [desiredRoomType, setDesiredRoomType] = useState('Any type')
   const [preferredGenderPolicy, setPreferredGenderPolicy] = useState('Any policy')
   const [latestCurfew, setLatestCurfew] = useState('Any curfew')
   const [requiredAmenities, setRequiredAmenities] = useState<string[]>([])
-  const [paymentMethod, setPaymentMethod] = useState<RentPayment['method']>('GCash demo')
+  const [paymentMethod] = useState<RentPayment['method']>('GCash demo')
   const [financialPeriod, setFinancialPeriod] = useState('This Month')
-  const [listingPublished, setListingPublished] = useState(true)
   const [notificationRead, setNotificationRead] = useState(false)
 
   const acceptOwnerSession = useCallback((email: string) => {
@@ -612,8 +621,20 @@ function App() {
     setNotice('Demo changes stay in this page only and are cleared when you leave.')
   }
 
+  const showUnavailableAction = () => {
+    setNotice('Unavailable in this read-only demo. The backend is not connected; nothing was saved, sent, submitted, or paid.')
+  }
+
+  const scrollDemoContentToTop = (behavior: ScrollBehavior = 'auto') => {
+    document.querySelector('.prototype-page')?.scrollTo({ top: 0, behavior })
+  }
+
   const savePropertyLocation = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (isReadOnlyDemo()) {
+      showUnavailableAction()
+      return
+    }
     const { latitude, longitude } = locationDraft
     if (!locationDraft.address.trim() || !locationDraft.barangay.trim() || !locationDraft.city.trim() || !locationDraft.province.trim()
       || !Number.isFinite(latitude) || !Number.isFinite(longitude)
@@ -632,6 +653,10 @@ function App() {
   }
 
   const startConversation = (listing: MarketListing, name = renterName) => {
+    if (isReadOnlyDemo()) {
+      showUnavailableAction()
+      return
+    }
     const existing = dashboardData.conversations.find((conversation) =>
       conversation.propertyId === listing.id && conversation.renterName.toLowerCase() === name.trim().toLowerCase())
     if (existing) {
@@ -655,6 +680,10 @@ function App() {
 
   const sendConversationMessage = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (isReadOnlyDemo()) {
+      showUnavailableAction()
+      return
+    }
     const text = messageDraft.trim()
     if (!text || !activeConversation) return
     const message: ConversationMessage = {
@@ -675,6 +704,10 @@ function App() {
 
   const submitStayRequest = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (isReadOnlyDemo()) {
+      showUnavailableAction()
+      return
+    }
     const roomToRequest = selectedListing?.rooms.find((room) => room.name === requestRoom) ?? selectedListing?.rooms[0]
     if (!selectedListing || !roomToRequest) {
       setNotice('Choose an available room before sending a stay request.')
@@ -691,7 +724,7 @@ function App() {
       propertyName: selectedListing.name,
       roomName: roomToRequest.name,
       renterName: name,
-      renterPhone: renterPhone.trim(),
+      renterPhone: '',
       monthlyRent: roomToRequest.rent,
       message: requestMessage.trim(),
       createdAt: currentRequestDate(),
@@ -719,11 +752,15 @@ function App() {
       : [...dashboardData.conversations, conversation]
     saveDashboardData({ ...dashboardData, requests: [...dashboardData.requests, request], conversations })
     setRequestMessage('')
-    setNotice('Stay request sent. You can track the owner’s decision in My requests.')
+    setNotice('Unavailable in this read-only demo. No stay request or message was sent.')
     setActiveNav('My requests')
   }
 
   const updateStayRequest = (request: StayRequest, status: 'Accepted' | 'Declined') => {
+    if (isReadOnlyDemo()) {
+      showUnavailableAction()
+      return
+    }
     if (request.status !== 'Pending') return
     const nextRequests = dashboardData.requests.map((item) => item.id === request.id ? { ...item, status } : item)
     if (status === 'Declined') {
@@ -754,7 +791,6 @@ function App() {
       setNotice(`Cannot accept this request: ${request.roomName} is no longer available.`)
       return
     }
-    const listing = mapListings.find((item) => item.id === request.propertyId)
     const nextRooms = existingRoom
       ? rooms.map((room) => room.name === request.roomName ? { ...room, status: 'Occupied' as const, tenant: request.renterName } : room)
       : [...rooms, {
@@ -771,7 +807,7 @@ function App() {
       rooms: nextRooms,
       requests: nextRequests,
     })
-    setNotice(`Request accepted. ${request.renterName} has been added to the tenant list${listing ? ` for ${listing.name}` : ''}.`)
+    setNotice('Unavailable in this read-only demo. The sample request and tenant list were not changed.')
   }
 
   const openModal = (nextModal: Exclude<ModalState, null>) => {
@@ -792,6 +828,10 @@ function App() {
   }
 
   const payRent = (request: StayRequest) => {
+    if (isReadOnlyDemo()) {
+      showUnavailableAction()
+      return
+    }
     if (request.status !== 'Accepted') {
       setNotice('Rent payment is available only after the owner accepts your request and adds you as a tenant.')
       return
@@ -831,20 +871,28 @@ function App() {
       tenants: dashboardData.tenants.map((item) => item.name === tenant.name ? { ...item, status: 'Paid' } : item),
       payments: [...dashboardData.payments, payment],
     })
-    setNotice(`${currentPeriod} rent payment recorded using ${paymentMethod}. This is a demo transaction; no money was transferred.`)
+    setNotice('Unavailable in this read-only demo. No payment was made or recorded, and no receipt was created.')
   }
 
   const confirmMoveIn = (request: StayRequest) => {
+    if (isReadOnlyDemo()) {
+      showUnavailableAction()
+      return
+    }
     if (request.status !== 'Accepted' || request.movedIn) return
     saveDashboardData({
       ...dashboardData,
       requests: dashboardData.requests.map((item) => item.id === request.id ? { ...item, movedIn: true } : item),
     })
-    setNotice(`Move-in confirmed for ${request.propertyName}. Rent payment is now available.`)
+    setNotice('Unavailable in this read-only demo. The sample move-in status was not changed.')
   }
 
   const submitModal = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (isReadOnlyDemo()) {
+      showUnavailableAction()
+      return
+    }
     setModalError('')
     const values = new FormData(event.currentTarget)
     const value = (name: string) => String(values.get(name) ?? '').trim()
@@ -939,6 +987,7 @@ function App() {
   }
 
   const enterRenterPreview = (nickname: string, message: string) => {
+    scrollDemoContentToTop()
     if (nickname) setRenterName(nickname)
     setAppMode('renter')
     setActiveNav('Find a room')
@@ -947,6 +996,7 @@ function App() {
   }
 
   const previewOwnerDashboard = () => {
+    scrollDemoContentToTop()
     setAppMode('owner')
     setActiveNav('Dashboard')
     setNotice('Owner portal preview · sample data only · not authenticated or verified. Do not enter real personal details.')
@@ -954,6 +1004,7 @@ function App() {
   }
 
   const exitOwnerPreview = () => {
+    scrollDemoContentToTop()
     setDashboardVisible(false)
     setActiveNav('Dashboard')
     const freshData = loadDashboardData()
@@ -962,7 +1013,6 @@ function App() {
     setPropertyAmenitiesDraft(freshData.propertyAmenities)
     setCurfewDraft(freshData.curfew)
     setGenderPolicyDraft(freshData.genderPolicy)
-    setListingPublished(true)
     setNotificationRead(false)
     setNotice('')
   }
@@ -972,10 +1022,13 @@ function App() {
   }
 
   if (!dashboardVisible) {
-    return <Suspense fallback={<div className="auth-loading">Loading Boardly…</div>}><AuthExperience onEnterRenter={enterRenterPreview} onPreviewOwner={previewOwnerDashboard} onOwnerAuthenticated={acceptOwnerSession} /></Suspense>
+    return <><PrototypeNotice /><div className="prototype-page"><Suspense fallback={<div className="auth-loading">Loading Boardly…</div>}><AuthExperience onEnterRenter={enterRenterPreview} onPreviewOwner={previewOwnerDashboard} onOwnerAuthenticated={acceptOwnerSession} /></Suspense></div></>
   }
 
   return (
+    <>
+    <PrototypeNotice />
+    <div className="prototype-page">
     <div className="app-shell">
       <aside className="sidebar">
         <a className="brand" href="#overview" onClick={() => setActiveNav(appMode === 'owner' ? 'Dashboard' : 'Find a room')}>
@@ -994,7 +1047,7 @@ function App() {
               aria-current={activeNav === item.label ? 'page' : undefined}
               onClick={() => {
                 setActiveNav(item.label)
-                window.scrollTo({ top: 0, behavior: 'smooth' })
+                scrollDemoContentToTop('smooth')
               }}
             >
               <Icon name={item.icon} />
@@ -1174,7 +1227,7 @@ function App() {
               eyebrow="PROPERTY MANAGEMENT"
               title="Rooms"
               description="See what’s occupied, available, or reserved across Boardly Residence."
-              action={<button className="button button-primary" type="button" onClick={() => openModal({ type: 'room' })}><Icon name="plus" size={17} /> Add a room</button>}
+              action={<button className="button button-primary" type="button" disabled onClick={showUnavailableAction}><Icon name="plus" size={17} /> Add a room · unavailable</button>}
             />
             <section className="stats-grid section-stats" aria-label="Room summary">
               <article className="stat-card"><div className="stat-heading"><span>Total rooms</span><span className="stat-icon icon-blue"><Icon name="door" /></span></div><div className="stat-value">{roomCount}</div><div className="stat-foot">Across Boardly Residence</div></article>
@@ -1204,7 +1257,7 @@ function App() {
               eyebrow="PEOPLE AT YOUR PROPERTY"
               title="Tenants"
               description="Keep tenant details and rent status easy to find."
-              action={<button className="button button-primary" type="button" onClick={() => openModal({ type: 'tenant' })}><Icon name="plus" size={17} /> Add a tenant</button>}
+              action={<button className="button button-primary" type="button" disabled onClick={showUnavailableAction}><Icon name="plus" size={17} /> Add a tenant · unavailable</button>}
             />
             <section className="stats-grid section-stats" aria-label="Tenant summary">
               <article className="stat-card"><div className="stat-heading"><span>Active tenants</span><span className="stat-icon icon-blue"><Icon name="users" /></span></div><div className="stat-value">{expectedTenantCount}</div><div className="stat-foot">Across {occupiedRoomCount} occupied rooms</div></article>
@@ -1248,7 +1301,7 @@ function App() {
               <div className="table-scroll">
                 <table className="directory-table">
                   <thead><tr><th>TENANT</th><th>ROOM</th><th>RENT AMOUNT</th><th>DUE DATE</th><th>STATUS</th><th>ACTION</th><th><span className="sr-only">More options</span></th></tr></thead>
-                  <tbody>{visibleTenants.map((tenant) => <tr key={tenant.name}><td><div className="tenant-cell"><span className={`avatar tenant-avatar ${tenant.color}`}>{tenant.initials}</span><strong>{tenant.name}</strong></div></td><td>{tenant.room}</td><td className="amount-cell">{formatPeso(tenant.amount)}</td><td>{formatDisplayDate(tenant.dueDate)}</td><td><span className={`status-pill ${tenant.status.toLowerCase().replace(' ', '-')}`}><i />{tenant.status}</span></td><td>{tenant.status === 'Paid' ? <span className="payment-recorded">Recorded</span> : <button className="record-payment-button" type="button" onClick={() => openModal({ type: 'payment', tenant })}>Record payment</button>}</td><td><button className="icon-button row-more" aria-label={`Options for ${tenant.name}'s payment`} type="button"><Icon name="dots" /></button></td></tr>)}</tbody>
+                  <tbody>{visibleTenants.map((tenant) => <tr key={tenant.name}><td><div className="tenant-cell"><span className={`avatar tenant-avatar ${tenant.color}`}>{tenant.initials}</span><strong>{tenant.name}</strong></div></td><td>{tenant.room}</td><td className="amount-cell">{formatPeso(tenant.amount)}</td><td>{formatDisplayDate(tenant.dueDate)}</td><td><span className={`status-pill ${tenant.status.toLowerCase().replace(' ', '-')}`}><i />{tenant.status}</span></td><td>{tenant.status === 'Paid' ? <span className="payment-recorded">Sample status</span> : <button className="record-payment-button" type="button" disabled>Payment unavailable</button>}</td><td><button className="icon-button row-more" aria-label={`Options for ${tenant.name}'s payment`} type="button"><Icon name="dots" /></button></td></tr>)}</tbody>
                 </table>
                 {visibleTenants.length === 0 && <p className="empty-state">No payments match this filter.</p>}
               </div>
@@ -1259,7 +1312,7 @@ function App() {
               eyebrow="PROPERTY SPENDING"
               title="Expenses"
               description="Keep an eye on property costs and where your money goes."
-              action={<button className="button button-primary" type="button" onClick={() => openModal({ type: 'expense' })}><Icon name="plus" size={17} /> Add an expense</button>}
+              action={<button className="button button-primary" type="button" disabled onClick={showUnavailableAction}><Icon name="plus" size={17} /> Add an expense · unavailable</button>}
             />
             <section className="stats-grid section-stats expense-stats" aria-label="Expense summary">
               <article className="stat-card"><div className="stat-heading"><span>Spent this month</span><span className="stat-icon icon-blue"><Icon name="chart" /></span></div><div className="stat-value money">{formatPeso(monthlyExpenses)}</div><div className="stat-foot">October 2026</div></article>
@@ -1343,12 +1396,12 @@ function App() {
             <PageHeading
               eyebrow="RENTER-FACING PROPERTY PROFILE"
               title="Listings"
-              description="Preview whether your property is available to renters. Publishing is simulated in this prototype."
-              action={<span className={`request-status ${listingPublished ? 'status-accepted' : 'status-declined'}`}>{listingPublished ? 'Published in demo' : 'Not published'}</span>}
+              description="Preview this fictional sample listing. Publishing is unavailable in this read-only demo."
+              action={<span className="request-status status-declined">Sample only · not published</span>}
             />
             <section className="panel listing-management-card">
               <div className="listing-management-art"><span className="listing-cover-mark"><Icon name="building" size={26} /></span><span className="map-country-tag">Philippines</span></div>
-              <div className="listing-management-content"><span className="detail-eyebrow">BOARDING HOUSE LISTING</span><h2>Boardly Residence</h2><p>{dashboardData.location.address}, {dashboardData.location.barangay}, {dashboardData.location.city}, {dashboardData.location.province}</p><div className="amenity-chip-row">{dashboardData.propertyAmenities.slice(0, 5).map((amenity) => <span className="amenity-chip" key={amenity}>{amenity}</span>)}</div><div className="listing-management-actions"><button className="button button-secondary" type="button" onClick={() => setActiveNav('Property location')}><Icon name="settings" size={16} /> Edit listing details</button><button className="button button-primary" type="button" onClick={() => { setListingPublished((published) => !published); setNotice('Listing visibility changed in this demo only.') }}>{listingPublished ? 'Pause listing' : 'Publish listing'}</button></div><p className="form-hint">No listing is sent to a live marketplace. This switch only changes the preview.</p></div>
+              <div className="listing-management-content"><span className="detail-eyebrow">FICTIONAL SAMPLE LISTING</span><h2>Boardly Residence</h2><p>{dashboardData.location.address}, {dashboardData.location.barangay}, {dashboardData.location.city}, {dashboardData.location.province}</p><div className="amenity-chip-row">{dashboardData.propertyAmenities.slice(0, 5).map((amenity) => <span className="amenity-chip" key={amenity}>{amenity}</span>)}</div><div className="listing-management-actions"><button className="button button-secondary" type="button" onClick={() => setActiveNav('Property location')}><Icon name="settings" size={16} /> View details</button><button className="button button-primary" type="button" disabled onClick={showUnavailableAction}>Publish unavailable</button></div><p className="form-hint">Backend unavailable. This sample listing is not published to a live marketplace.</p></div>
             </section>
           </> : activeNav === 'AI Assistant' ? <>
             <PageHeading
@@ -1431,7 +1484,7 @@ function App() {
                   }}><option>All genders</option><option>Men only</option><option>Women only</option><option>Separate rooms for men and women</option></select></label>
                 </div>
                 <p className="form-hint">Set clear house rules so renters know what to expect before requesting a stay.</p>
-                <button className="button button-primary location-save-button" type="submit">Save property details</button>
+                <button className="button button-primary location-save-button" type="submit" disabled>Save unavailable</button>
               </form>
               <section className="panel location-map-panel">
                 <div className="panel-header"><div><h2>Pin on the map</h2><p>Choose the boarding-house entrance or building.</p></div><span className="map-country-tag">Philippines</span></div>
@@ -1559,16 +1612,16 @@ function App() {
                   <div className="listing-detail-divider" />
                   <div className="listing-detail-heading"><div><h3>Request a stay</h3><p>The owner will review your request before you become a tenant.</p></div></div>
                   {selectedListing.rooms.length ? <form className="stay-request-form" onSubmit={submitStayRequest}>
-                    <label>Your name<input required value={renterName} onChange={(event) => setRenterName(event.target.value)} placeholder="Full name" /></label>
-                    <label>Phone number <span className="optional-label">optional</span><input type="tel" value={renterPhone} onChange={(event) => setRenterPhone(event.target.value)} placeholder="09XX XXX XXXX" /></label>
-                    <label>Choose a room<select required value={selectedListingRoom?.name ?? ''} onChange={(event) => setRequestRoom(event.target.value)}>{selectedListing.rooms.map((room) => <option key={room.name} value={room.name}>{room.name} · ₱{room.rent.toLocaleString('en-PH')}/mo</option>)}</select></label>
+                    <label>Sample renter<input required value={renterName} disabled aria-label="Fictional sample renter" /></label>
+                    <label>Phone number <span className="optional-label">unavailable in demo</span><input type="tel" disabled placeholder="Backend unavailable" /></label>
+                    <label>Choose a room<select required value={selectedListingRoom?.name ?? ''} disabled>{selectedListing.rooms.map((room) => <option key={room.name} value={room.name}>{room.name} · ₱{room.rent.toLocaleString('en-PH')}/mo</option>)}</select></label>
                     {selectedListingRoom && <div className="room-amenity-summary"><strong>Room amenities</strong><div className="amenity-chip-row">{selectedListingRoom.amenities.length
                       ? selectedListingRoom.amenities.map((amenity) => <span className="amenity-chip" key={amenity}>{amenity}</span>)
                       : <span className="detail-empty-value">No room amenities listed</span>}</div></div>}
-                    <label>Note to owner <span className="optional-label">optional</span><textarea rows={2} value={requestMessage} onChange={(event) => setRequestMessage(event.target.value)} placeholder="Share a little about yourself or ask a question" /></label>
+                    <label>Note to owner <span className="optional-label">unavailable in demo</span><textarea rows={2} disabled placeholder="Messages are not sent in this demo" /></label>
                       <div className="listing-detail-actions">
-                      <button className="button button-secondary" type="button" onClick={() => startConversation(selectedListing)}><Icon name="message" size={15} /> Message owner</button>
-                      <button className="button button-primary" type="submit">Request to stay</button>
+                      <button className="button button-secondary" type="button" disabled onClick={showUnavailableAction}><Icon name="message" size={15} /> Message owner · unavailable</button>
+                      <button className="button button-primary" type="submit" disabled>Request to stay · unavailable</button>
                     </div>
                   </form> : <div className="unavailable-note">This property has no available room options in the demo right now.</div>}
                 </section>}
@@ -1578,12 +1631,9 @@ function App() {
             <PageHeading
               eyebrow="YOUR APPROVED ROOM"
               title="My stay"
-              description="View your confirmed boarding-house stays and pay rent after the owner accepts your request."
-              action={<label className="renter-payment-method">Demo payment method<select value={paymentMethod} onChange={(event) => {
-                if (event.target.value === 'GCash demo' || event.target.value === 'Maya demo') setPaymentMethod(event.target.value)
-              }}><option>GCash demo</option><option>Maya demo</option></select></label>}
+              description="View fictional sample stays. Stay requests, move-in confirmation, and rent payments are unavailable in this demo."
             />
-            <p className="demo-payment-notice"><Icon name="wallet" size={15} /> Prototype only. Payments are simulated and do not move real money.</p>
+            <p className="demo-payment-notice"><Icon name="wallet" size={15} /> Payments are unavailable. No payment is processed, recorded, or receipted in this demo.</p>
             <section className="my-stays-list">
               {acceptedRenterRequests.length ? acceptedRenterRequests.map((request) => {
                 const tenant = tenants.find((item) => item.name.toLowerCase() === request.renterName.toLowerCase() && item.room === request.roomName)
@@ -1601,40 +1651,40 @@ function App() {
                     <span><small>PAYMENT STATUS</small><strong className={`my-stay-payment-state${paidThisPeriod ? ' paid' : ''}`}>{paidThisPeriod ? `Paid · ${currentPeriod}` : request.movedIn ? tenant?.status ?? 'Due soon' : 'Not available yet'}</strong></span>
                   </div>
                   <div className="my-stay-actions">
-                    <button className="button button-secondary" type="button" onClick={() => {
+                    <button className="button button-secondary" type="button" disabled aria-describedby="demo-payment-unavailable" onClick={() => {
                       const listing = mapListings.find((item) => item.id === request.propertyId)
                       if (listing) startConversation(listing, renterName)
                     }}><Icon name="message" size={15} /> Message owner</button>
                     {!request.movedIn
-                      ? <button className="button button-primary" type="button" onClick={() => confirmMoveIn(request)}><Icon name="check" size={15} /> I’ve moved into this room</button>
+                      ? <button className="button button-primary" type="button" disabled onClick={() => confirmMoveIn(request)}><Icon name="check" size={15} /> Move-in confirmation unavailable</button>
                       : paidThisPeriod
                       ? <span className="rent-paid-confirmation"><Icon name="check" size={15} /> {dashboardData.payments.some((payment) => payment.requestId === request.id && payment.period === currentPeriod) ? 'Payment recorded' : 'Paid by owner'}</span>
-                      : <button className="button button-primary simulate-payment-button" type="button" onClick={() => payRent(request)} disabled={!tenant || request.status !== 'Accepted'}><Icon name="wallet" size={15} /> Pay {formatPeso(request.monthlyRent)} · Demo</button>}
+                      : <button className="button button-primary simulate-payment-button" type="button" disabled aria-describedby="demo-payment-unavailable" onClick={() => payRent(request)}><Icon name="wallet" size={15} /> Payment unavailable</button>}
                   </div>
                 </article>
-              }) : <div className="panel empty-state my-stay-empty"><span className="empty-icon"><Icon name="door" size={20} /></span><strong>No confirmed stay yet</strong><p>Once an owner accepts your room request, your stay details and rent payment options will appear here.</p><button className="button button-primary" type="button" onClick={() => setActiveNav('My requests')}>View my requests</button></div>}
+              }) : <div className="panel empty-state my-stay-empty"><span className="empty-icon"><Icon name="door" size={20} /></span><strong>No confirmed sample stay</strong><p>This fictional demo has no confirmed stay. Requests and payment options are unavailable because no backend is connected.</p><button className="button button-primary" type="button" onClick={() => setActiveNav('My requests')}>View sample requests</button></div>}
             </section>
           </> : activeNav === 'My payments' ? <>
             <PageHeading
               eyebrow="RENT PAYMENT HISTORY"
               title="My payments"
-              description="Review rent payments recorded for your confirmed stays."
-              action={<span className="demo-tag">{renterPayments.length} recorded</span>}
+              description="Sample payment history is fictional. This demo cannot make or record rent payments."
+              action={<span className="demo-tag">{renterPayments.length} sample entries</span>}
             />
-            <p className="demo-payment-notice"><Icon name="wallet" size={15} /> Demo receipts only. No real payment provider is connected.</p>
+            <p className="demo-payment-notice" id="demo-payment-unavailable"><Icon name="wallet" size={15} /> Payments are unavailable. No payment was made and no receipt can be created in this frontend demo.</p>
             <section className="panel renter-payments-panel">
               {renterPayments.length ? <div className="renter-payment-list">{[...renterPayments].reverse().map((payment) => <article className="renter-payment-row" key={payment.id}>
                 <span className="payment-history-icon"><Icon name="receipt" size={17} /></span>
                 <div className="renter-payment-info"><strong>{payment.propertyName}</strong><span>{payment.roomName} · {payment.period}</span><small>{payment.method} · {payment.paidAt}</small></div>
                 <strong className="renter-payment-amount">{formatPeso(payment.amount)}</strong>
                 <span className="request-status status-accepted">Paid</span>
-              </article>)}</div> : <div className="empty-state"><span className="empty-icon"><Icon name="receipt" size={20} /></span><strong>No rent payments recorded</strong><p>After your stay is approved, you can pay demo rent from My stay. The payment record will appear here.</p><button className="button button-primary" type="button" onClick={() => setActiveNav(acceptedRenterRequests.length ? 'My stay' : 'Find a room')}>{acceptedRenterRequests.length ? 'Go to My stay' : 'Find a room'}</button></div>}
+              </article>)}</div> : <div className="empty-state"><span className="empty-icon"><Icon name="receipt" size={20} /></span><strong>No payment records in this sample</strong><p>Payments are unavailable because this demo has no backend. Sample rent statuses elsewhere are fictional and do not represent transactions.</p><button className="button button-primary" type="button" onClick={() => setActiveNav(acceptedRenterRequests.length ? 'My stay' : 'Find a room')}>{acceptedRenterRequests.length ? 'Go to My stay' : 'Find a room'}</button></div>}
             </section>
           </> : activeNav === 'Stay requests' || activeNav === 'My requests' ? <>
             <PageHeading
               eyebrow={activeNav === 'Stay requests' ? 'RENTER INQUIRIES' : 'YOUR ROOM APPLICATIONS'}
               title={activeNav === 'Stay requests' ? 'Stay requests' : 'My requests'}
-              description={activeNav === 'Stay requests' ? 'Review renter applications. Accepting a request adds the renter to your tenant list.' : 'Track each application and see when a property owner responds.'}
+              description={activeNav === 'Stay requests' ? 'Review fictional sample requests. Accepting or declining requests is unavailable in this demo.' : 'View fictional sample requests. Submitting a request and receiving an owner response are unavailable.'}
               action={<span className="request-count-badge">{appMode === 'owner' ? pendingRequests.length : dashboardData.requests.filter((request) => request.renterName.toLowerCase() === renterName.toLowerCase()).length} {appMode === 'owner' ? 'awaiting review' : 'applications'}</span>}
             />
             <section className="panel request-list-panel">
@@ -1648,13 +1698,13 @@ function App() {
                         {appMode === 'owner' && <p className="request-rent">{request.renterPhone || 'No phone number provided'} <span>·</span> ₱{request.monthlyRent.toLocaleString('en-PH')}/month</p>}
                         {request.message && <p className="request-note">“{request.message}”</p>}
                         <div className="request-card-footer"><span>Sent {request.createdAt}</span>
-                          {appMode === 'owner' && request.status === 'Pending' && <div><button className="request-decline-button" type="button" onClick={() => updateStayRequest(request, 'Declined')}>Decline</button><button className="button button-primary request-accept-button" type="button" onClick={() => updateStayRequest(request, 'Accepted')}><Icon name="check" size={15} /> Accept &amp; add tenant</button></div>}
+                          {appMode === 'owner' && request.status === 'Pending' && <div><button className="request-decline-button" type="button" disabled onClick={() => updateStayRequest(request, 'Declined')}>Unavailable</button><button className="button button-primary request-accept-button" type="button" disabled onClick={() => updateStayRequest(request, 'Accepted')}><Icon name="check" size={15} /> Accept unavailable</button></div>}
                         </div>
                       </div>
                     </article>
                   ))}
                 </div>
-              ) : <div className="empty-state"><span className="empty-icon"><Icon name="clock" size={20} /></span><strong>{appMode === 'owner' ? 'No stay requests yet' : 'No applications yet'}</strong><p>{appMode === 'owner' ? 'Renter requests will appear here for you to review.' : 'When you request a room, its status will appear here.'}</p>{appMode === 'renter' && <button className="button button-primary" type="button" onClick={() => setActiveNav('Find a room')}>Browse rooms</button>}</div>}
+              ) : <div className="empty-state"><span className="empty-icon"><Icon name="clock" size={20} /></span><strong>{appMode === 'owner' ? 'No sample stay requests' : 'No sample applications'}</strong><p>{appMode === 'owner' ? 'This fictional sample workspace has no requests. New requests cannot be received without a backend.' : 'This fictional sample has no applications. Room requests cannot be submitted without a backend.'}</p>{appMode === 'renter' && <button className="button button-primary" type="button" onClick={() => setActiveNav('Find a room')}>Browse sample rooms</button>}</div>}
             </section>
           </> : activeNav === 'Messages' ? <>
             <PageHeading
@@ -1681,7 +1731,7 @@ function App() {
                   <div className="thread-messages">
                     {activeConversation.messages.length ? activeConversation.messages.map((message) => <div className={`message-row${(appMode === 'renter' && message.sender === 'renter') || (appMode === 'owner' && message.sender === 'owner') ? ' mine' : ''}`} key={message.id}><span className="message-sender">{message.sender === 'renter' ? activeConversation.renterName : 'Jamie · Owner'}</span><p>{message.text}</p><small>{message.sentAt}</small></div>) : <div className="thread-welcome"><span className="thread-welcome-icon"><Icon name="message" size={18} /></span><strong>Start a conversation</strong><p>Ask about room availability, the property, or arranging a visit.</p></div>}
                   </div>
-                  <form className="message-composer" onSubmit={sendConversationMessage}><input value={messageDraft} onChange={(event) => setMessageDraft(event.target.value)} aria-label="Write a message" placeholder="Write a message…" /><button className="button button-primary" type="submit" disabled={!messageDraft.trim()} aria-label="Send message"><Icon name="send" size={16} /></button></form>
+                  <form className="message-composer" onSubmit={sendConversationMessage}><input value={messageDraft} onChange={(event) => setMessageDraft(event.target.value)} aria-label="Write a message" placeholder="Backend unavailable — messages are not sent" disabled /><button className="button button-primary" type="submit" disabled aria-label="Send message"><Icon name="send" size={16} /></button></form>
                 </> : <div className="thread-empty"><span className="empty-icon"><Icon name="message" size={20} /></span><strong>Select a conversation</strong><p>Choose a thread to read and send messages.</p></div>}
               </div>
             </section>
@@ -1754,8 +1804,8 @@ function App() {
               {modalError && <p className="form-error" role="alert">{modalError}</p>}
               <div className="modal-actions">
                 <button className="button button-secondary" type="button" onClick={closeModal}>Cancel</button>
-                <button className="button button-primary" type="submit">
-                  {modal.type === 'payment' ? 'Confirm payment' : modal.type === 'room-status' ? 'Save room details' : 'Save'}
+                <button className="button button-primary" type="submit" disabled>
+                  {modal.type === 'payment' ? 'Payment unavailable' : modal.type === 'room-status' ? 'Save unavailable' : 'Save unavailable'}
                 </button>
               </div>
             </form>
@@ -1800,6 +1850,8 @@ function App() {
         </div>
       </main>
     </div>
+    </div>
+    </>
   )
 }
 

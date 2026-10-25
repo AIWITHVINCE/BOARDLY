@@ -164,6 +164,7 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated }:
   }, [selectedPlan])
 
   useEffect(() => {
+    if (import.meta.env.PROD) return
     let mounted = true
     void restoreSession()
       .then(({ email }) => {
@@ -231,10 +232,7 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated }:
     validatePassword(values, errors)
     setFieldErrors(errors)
     if (Object.keys(errors).length) return
-    onEnterRenter(
-      nickname,
-      'Account information looks good. This frontend preview did not create or store an account.',
-    )
+    onEnterRenter('', 'Renter sample preview opened. No account was created or information stored.')
   }
 
   const continueOwnerAccount = (event: FormEvent<HTMLFormElement>) => {
@@ -331,9 +329,7 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated }:
       return
     }
     setFieldErrors({})
-    setFormMessage('Application submitted successfully. Your status is Verification Pending.')
-    setOwnerStep(4)
-    setScreen('pending')
+    setFormMessage('Backend unavailable in this frontend-only demo. Your application and documents were not submitted or saved. Open the owner sample preview to explore Boardly.')
   }
 
   const submitLogin = async (event: FormEvent<HTMLFormElement>) => {
@@ -552,6 +548,7 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated }:
     <header className="auth-topbar"><button className="auth-back-home" type="button" onClick={() => { resetMessages(); setScreen('landing') }}>Back to home</button><img src={boardlyLogo} alt="Boardly" /></header>
     <main className="auth-card auth-small-card">
       <span className="auth-kicker">OWNER ACCOUNT</span><h1>Create your owner account</h1>
+      <p className="prototype-unavailable" role="note">Account creation is unavailable because this static demo has no backend. No account will be created.</p>
       <p>Registration creates an account only. Add property details after signing in. Email verification is not required for this MVP.</p>
       <form className="auth-form" onSubmit={submitOwnerRegistration} noValidate>
         <label className="auth-label">Email<input name="email" type="email" autoComplete="email" required />{renderError('email')}</label>
@@ -572,7 +569,7 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated }:
   if (screen === 'login') return <div className="auth-shell">
     <header className="auth-topbar"><button className="auth-back-home" type="button" onClick={() => { resetMessages(); setScreen('landing') }}>← Back to home</button><img src={boardlyLogo} alt="Boardly" /></header>
     <main className="auth-card">
-      <span className="auth-kicker">WELCOME TO BOARDLY</span><h1>Log in to your account</h1><p>Sign in to your authenticated owner workspace.</p>
+      <span className="auth-kicker">WELCOME TO BOARDLY</span><h1>Log in to your account</h1><p className="prototype-unavailable" role="note">Owner sign-in is unavailable because this static demo has no backend. Use the sample owner preview below.</p>
       <form className="auth-form" onSubmit={submitLogin} noValidate>
         <label className="auth-label">Email<input name="email" type="email" autoComplete="email" required />{renderError('email')}</label>
         {passwordFields(false)}

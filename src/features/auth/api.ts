@@ -1,4 +1,5 @@
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000'
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? (import.meta.env.DEV ? 'http://localhost:8000' : '')
+const STATIC_DEMO_BACKEND_MESSAGE = 'Backend unavailable in this frontend-only demo. Nothing was sent, saved, or authenticated.'
 
 let csrfToken: string | null = null
 
@@ -32,6 +33,9 @@ async function responseData<T>(response: Response): Promise<T> {
 }
 
 export async function authRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
+  if (import.meta.env.PROD) {
+    throw new Error(STATIC_DEMO_BACKEND_MESSAGE)
+  }
   const method = (options.method ?? 'GET').toUpperCase()
   const headers = new Headers(options.headers)
   if (options.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')

@@ -1,5 +1,52 @@
 #root {
-  min-height: 100vh;
+  display: flex;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.prototype-notice {
+  display: flex;
+  flex: 0 0 auto;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 18px;
+  border-bottom: 1px solid #d3e2f4;
+  background: #edf5ff;
+  color: #24466b;
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.prototype-page {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+
+.prototype-page > .app-shell,
+.prototype-page > :is(.public-site, .auth-shell, .auth-loading) { min-height: 100%; }
+
+.prototype-notice strong { white-space: nowrap; }
+.prototype-unavailable {
+  padding: 10px 12px;
+  border: 1px solid #ead8a8;
+  border-radius: 9px;
+  background: #fff8e8;
+  color: #6f5211;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+@media (max-width: 640px) {
+  .prototype-notice { align-items: flex-start; gap: 5px; padding: 7px 10px; font-size: 11px; }
+  .prototype-notice span { min-width: 0; }
 }
 
 .app-shell {
