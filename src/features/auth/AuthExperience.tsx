@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, FormEvent } from 'react'
 import boardlyLogo from '../../assets/boardly-logo.png'
 import '../../styles/AuthExperience.css'
-import { establishSession, restoreSession } from './api'
+import { establishSession, getFrontendMode, restoreSession } from './api'
+
+const PILOT_INVITATION_MESSAGE = 'Owner registration is invitation-only during the pilot. Contact the Boardly team for an invitation.'
 
 type Props = {
   onEnterRenter: (nickname: string, notice: string) => void
@@ -124,6 +126,7 @@ function formatFileSize(size: number) {
 }
 
 function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated }: Props) {
+  const connected = getFrontendMode().kind === 'connected'
   const [screen, setScreen] = useState<Screen>('landing')
   const [signupRole, setSignupRole] = useState<SignupRole>('renter')
   const [ownerStep, setOwnerStep] = useState<OwnerStep>(1)
@@ -148,6 +151,8 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated }:
   })
   const [confirmedAccurate, setConfirmedAccurate] = useState(false)
   const [selectedPlan, setSelectedPlan] = useState<PaidPlan | null>(null)
+  const [sessionRestored, setSessionRestored] = useState(!connected)
+  const sessionRestorePromise = useRef<ReturnType<typeof restoreSession> | null>(null)
   const fileInputs = useRef<Record<DocumentKind, HTMLInputElement | null>>({
     governmentId: null,
     ownershipProof: null,
@@ -164,15 +169,19 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated }:
   }, [selectedPlan])
 
   useEffect(() => {
-    if (import.meta.env.PROD) return
+    if (!connected) return
     let mounted = true
-    void restoreSession()
+    sessionRestorePromise.current ??= restoreSession()
+    void sessionRestorePromise.current
       .then(({ email }) => {
         if (mounted) onOwnerAuthenticated(email)
       })
       .catch(() => undefined)
+      .finally(() => {
+        if (mounted) setSessionRestored(true)
+      })
     return () => { mounted = false }
-  }, [onOwnerAuthenticated])
+  }, [connected, onOwnerAuthenticated])
 
   const resetMessages = () => {
     setFieldErrors({})
@@ -180,6 +189,10 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated }:
   }
 
   const startRegistration = () => {
+    if (connected) {
+      setScreen('owner-access')
+      return
+    }
     resetMessages()
     setSignupRole('renter')
     setOwnerStep(1)
@@ -200,6 +213,11 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated }:
   }
 
   const startOwnerRegistration = () => {
+    if (connected) {
+      resetMessages()
+      setScreen('owner-access')
+      return
+    }
     resetMessages()
     setScreen('owner-register')
   }
@@ -353,6 +371,10 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated }:
 
   const submitOwnerRegistration = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (connected) {
+      setFormMessage(PILOT_INVITATION_MESSAGE)
+      return
+    }
     const values = new FormData(event.currentTarget)
     const email = String(values.get('email') ?? '').trim()
     const password = String(values.get('password') ?? '')
@@ -426,13 +448,15 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated }:
     </div>
   }
 
+  if (connected && !sessionRestored) return <div className="auth-shell"><main className="auth-card" role="status" aria-live="polite"><h1>Checking your Boardly session…</h1><p>Please wait while Boardly checks your signed-in session.</p></main></div>
+
   if (screen === 'landing') return <div className="public-site">
     <header className="public-header">
       <a className="public-brand" href="#home" aria-label="Boardly home"><img src={boardlyLogo} alt="Boardly" /></a>
       <nav className="public-nav" aria-label="Main navigation">
         <a href="#home">Home</a><a href="#features">Features</a><a href="#how-it-works">How it works</a><a href="#pricing">Pricing</a>
       </nav>
-      <div className="public-header-actions"><button className="public-login-button" type="button" onClick={openLogin}>Log in</button><button className="public-register-button" type="button" onClick={startRegistration}>Get started</button></div>
+      <div className="public-header-actions"><button className="public-login-button" type="button" onClick={openLogin}>Log in</button>{!connected && <button className="public-register-button" type="button" onClick={startRegistration}>Get started</button>}</div>
     </header>
     <main>
       <section className="landing-hero" id="home">
@@ -440,7 +464,7 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated }:
           <span className="landing-kicker"><i /> MADE FOR BOARDING-HOUSE OWNERS</span>
           <h1>Manage your boarding house <span>smarter.</span></h1>
           <p>Boardly helps boarding-house owners manage rooms, tenants, payments, expenses, vacancies, and business performance in one simple platform.</p>
-          <div className="landing-hero-actions"><button className="public-register-button large" type="button" onClick={startRegistration}>Get started <span>→</span></button><button className="landing-secondary-button" type="button" onClick={openLogin}>Log in</button></div>
+          <div className="landing-hero-actions">{!connected && <button className="public-register-button large" type="button" onClick={startRegistration}>Get started <span>→</span></button>}<button className="landing-secondary-button" type="button" onClick={openLogin}>Log in</button></div>
           <div className="landing-trust-row"><span><b>✓</b> Room &amp; tenant overview</span><span><b>✓</b> Rent &amp; expense tracking</span><span><b>✓</b> Vacancy management</span></div>
         </div>
         <div className="landing-visual" aria-label="Boardly owner dashboard preview">
@@ -484,11 +508,12 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated }:
               <button
                 className={`pricing-cta${plan.name === 'Premium' ? ' pricing-cta-featured' : ''}`}
                 type="button"
+                disabled={connected}
                 onClick={plan.name === 'Free'
                   ? startOwnerRegistration
                   : () => setSelectedPlan(plan.name)}
               >
-                {plan.action}
+                {connected ? 'Unavailable for pilot' : plan.action}
               </button>
               {plan.name === 'Free' && <small className="pricing-card-note">No credit card required.</small>}
             </article>
@@ -504,7 +529,7 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated }:
         <p className="pricing-disclaimer">Prices shown are monthly subscription prices. Paid plan selection is a frontend preview; payment integration will be available soon.</p>
         <button className="pricing-dashboard-preview" type="button" onClick={onPreviewOwner}>Preview owner dashboard (mock data)</button>
       </section>
-      {selectedPlan && <div className="pricing-modal-backdrop" onMouseDown={(event) => {
+      {selectedPlan && !connected && <div className="pricing-modal-backdrop" onMouseDown={(event) => {
         if (event.target === event.currentTarget) setSelectedPlan(null)
       }}>
         <section className="pricing-modal" role="dialog" aria-modal="true" aria-labelledby="pricing-modal-title">
@@ -536,10 +561,9 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated }:
     <header className="auth-topbar"><button className="auth-back-home" type="button" onClick={openLogin}>← Back to log in</button><img src={boardlyLogo} alt="Boardly" /></header>
     <main className="pending-page">
       <div className="pending-mark">i</div><span className="auth-kicker">OWNER ACCESS</span>
-      <h1>Owner sign-in isn’t connected yet.</h1>
-      <p>This frontend preview cannot authenticate an owner or look up an application status. Choosing “Continue as Owner” does not grant owner access.</p>
-      <div className="security-notice"><strong>Want to explore the owner screens?</strong><span>Open the public sample dashboard preview. It uses mock data and is not an authenticated owner account.</span></div>
-      <button className="public-register-button" type="button" onClick={onPreviewOwner}>Preview owner dashboard (mock data)</button>
+      <h1>{connected ? 'Pilot enrollment is invitation-only.' : 'Owner sign-in isn’t connected yet.'}</h1>
+      <p>{connected ? 'Sign in with your invited pilot owner account. New owner accounts require an invitation; public registration is unavailable.' : 'This frontend preview cannot authenticate an owner or look up an application status. Choosing “Continue as Owner” does not grant owner access.'}</p>
+      {!connected && <><div className="security-notice"><strong>Want to explore the owner screens?</strong><span>Open the public sample dashboard preview. It uses mock data and is not an authenticated owner account.</span></div><button className="public-register-button" type="button" onClick={onPreviewOwner}>Preview owner dashboard (mock data)</button></>}
       <button className="auth-back-home owner-access-back" type="button" onClick={openLogin}>Back to log in</button>
     </main>
   </div>
@@ -569,7 +593,7 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated }:
   if (screen === 'login') return <div className="auth-shell">
     <header className="auth-topbar"><button className="auth-back-home" type="button" onClick={() => { resetMessages(); setScreen('landing') }}>← Back to home</button><img src={boardlyLogo} alt="Boardly" /></header>
     <main className="auth-card">
-      <span className="auth-kicker">WELCOME TO BOARDLY</span><h1>Log in to your account</h1><p className="prototype-unavailable" role="note">Owner sign-in is unavailable because this static demo has no backend. Use the sample owner preview below.</p>
+      <span className="auth-kicker">WELCOME TO BOARDLY</span><h1>Log in to your account</h1><p className="prototype-unavailable" role="note">{connected ? 'Sign in with your invited pilot owner account.' : 'Owner sign-in is unavailable because this static demo has no backend. Use the sample owner preview below.'}</p>
       <form className="auth-form" onSubmit={submitLogin} noValidate>
         <label className="auth-label">Email<input name="email" type="email" autoComplete="email" required />{renderError('email')}</label>
         {passwordFields(false)}
@@ -580,7 +604,7 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated }:
         <button className="public-register-button auth-full-button" type="submit">Log in</button>
       </form>
       <p className="auth-switch">Looking around first? <button type="button" onClick={() => selectLoginExperience('renter')}>Open renter mock preview</button></p>
-      <p className="auth-switch">New to Boardly? <button type="button" onClick={startOwnerRegistration}>Create an owner account</button></p>
+      {!connected && <p className="auth-switch">New to Boardly? <button type="button" onClick={startOwnerRegistration}>Create an owner account</button></p>}
     </main>
   </div>
 

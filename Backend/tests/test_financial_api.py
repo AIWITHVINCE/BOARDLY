@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import date, datetime, timezone
 from uuid import uuid4
 
 from test_auth_api import ORIGIN, create_property, register
@@ -82,19 +83,26 @@ def test_income_expense_replacements_dashboard_and_audit_are_owner_scoped(client
     )
     assert charge.status_code == 201, charge.text
     charge_id = charge.json()["id"]
+    charge_created_on = datetime.fromisoformat(charge.json()["created_at"]).astimezone(timezone.utc).date()
     assert client.post(
         f"/api/v1/rent-charges/{charge_id}/receipts",
         headers=headers_a,
         json={"amount": "400.00", "received_date": "2026-10-10"},
     ).status_code == 201
     receipt_id = client.get(f"/api/v1/rent-charges/{charge_id}/receipts").json()["items"][0]["id"]
-    assert client.post(
+    reversal = client.post(
         f"/api/v1/rent-receipts/{receipt_id}/reversals",
         headers=headers_a,
         json={"amount": "50.00", "reason": "Synthetic cash correction"},
-    ).status_code == 201
+    )
+    assert reversal.status_code == 201
+    reversal_recorded_on = datetime.fromisoformat(reversal.json()["reversed_at"]).astimezone(timezone.utc).date()
 
-    summary = client.get("/api/v1/dashboard/summary?from=2026-10-01&to=2026-10-24").json()
+    report_start = min(date(2026, 10, 1), charge_created_on, reversal_recorded_on)
+    report_end = max(date(2026, 10, 24), charge_created_on, reversal_recorded_on)
+    summary = client.get(
+        f"/api/v1/dashboard/summary?from={report_start.isoformat()}&to={report_end.isoformat()}"
+    ).json()
     assert summary["basis"] == "cash"
     assert summary["currency"] == "PHP"
     assert summary["rooms"] == {"total": 1, "occupied": 1}

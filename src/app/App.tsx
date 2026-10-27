@@ -7,7 +7,7 @@ import '../styles/App.css'
 import OwnerPropertySetup from '../features/properties/OwnerPropertySetup'
 import TenantManagement from '../features/tenants/TenantManagement'
 import FinanceManagement from '../features/finances/FinanceManagement'
-import { logoutSession } from '../features/auth/api'
+import { getFrontendMode, logoutSession } from '../features/auth/api'
 
 const AuthExperience = lazy(() => import('../features/auth/AuthExperience'))
 
@@ -420,6 +420,7 @@ function AuthenticatedOwnerWorkspace({ email, onLogout }: { email: string; onLog
 }
 
 function App() {
+  const frontendMode = getFrontendMode()
   const [dashboardVisible, setDashboardVisible] = useState(false)
   const [authenticatedEmail, setAuthenticatedEmail] = useState<string | null>(null)
   const [activeNav, setActiveNav] = useState('Dashboard')
@@ -458,9 +459,10 @@ function App() {
   const [notificationRead, setNotificationRead] = useState(false)
 
   const acceptOwnerSession = useCallback((email: string) => {
+    if (frontendMode.kind !== 'connected') return
     setAuthenticatedEmail(email)
     setDashboardVisible(false)
-  }, [])
+  }, [frontendMode.kind])
 
   const { tenants, rooms, expenses } = dashboardData
   const visibleNavItems = appMode === 'owner' ? ownerNavItems : renterNavItems
@@ -1017,12 +1019,16 @@ function App() {
     setNotice('')
   }
 
-  if (authenticatedEmail) {
+  if (frontendMode.kind === 'unavailable') {
+    return <main className="auth-shell"><section className="auth-card" role="alert"><span className="auth-kicker">CONNECTED MODE</span><h1>Owner sign-in is unavailable.</h1><p>{frontendMode.message}</p><p>Demo mode was not opened because connected mode was explicitly requested.</p></section></main>
+  }
+
+  if (authenticatedEmail && frontendMode.kind === 'connected') {
     return <AuthenticatedOwnerWorkspace email={authenticatedEmail} onLogout={() => setAuthenticatedEmail(null)} />
   }
 
   if (!dashboardVisible) {
-    return <><PrototypeNotice /><div className="prototype-page"><Suspense fallback={<div className="auth-loading">Loading Boardly…</div>}><AuthExperience onEnterRenter={enterRenterPreview} onPreviewOwner={previewOwnerDashboard} onOwnerAuthenticated={acceptOwnerSession} /></Suspense></div></>
+    return <>{frontendMode.kind === 'demo' && <PrototypeNotice />}<div className="prototype-page"><Suspense fallback={<div className="auth-loading">Loading Boardly…</div>}><AuthExperience onEnterRenter={enterRenterPreview} onPreviewOwner={previewOwnerDashboard} onOwnerAuthenticated={acceptOwnerSession} /></Suspense></div></>
   }
 
   return (
