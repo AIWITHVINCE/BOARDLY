@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import boardlyLogo from '../assets/boardly-logo.png'
 import PropertyMap from '../features/listings/PropertyMap'
@@ -7,7 +7,11 @@ import '../styles/App.css'
 import OwnerPropertySetup from '../features/properties/OwnerPropertySetup'
 import TenantManagement from '../features/tenants/TenantManagement'
 import FinanceManagement from '../features/finances/FinanceManagement'
-import { getFrontendMode, logoutSession } from '../features/auth/api'
+import { formatUserError, getFrontendMode, logoutSession } from '../features/auth/api'
+import type { AuthResponse } from '../features/auth/api'
+import { fetchPublicListings } from '../features/listings/api'
+import VerificationManagement from '../features/verification/VerificationManagement'
+import ReviewerDashboard from '../features/verification/ReviewerDashboard'
 
 const AuthExperience = lazy(() => import('../features/auth/AuthExperience'))
 
@@ -391,10 +395,10 @@ function PrototypeNotice() {
 }
 
 function isReadOnlyDemo(): boolean {
-  return true
+  return getFrontendMode().kind === 'demo'
 }
 
-function AuthenticatedOwnerWorkspace({ email, onLogout }: { email: string; onLogout: () => void }) {
+function AuthenticatedOwnerWorkspace({ session, onLogout }: { session: AuthResponse; onLogout: () => void }) {
   const [logoutError, setLogoutError] = useState('')
   const handleLogout = async () => {
     setLogoutError('')
@@ -402,16 +406,17 @@ function AuthenticatedOwnerWorkspace({ email, onLogout }: { email: string; onLog
       await logoutSession()
       onLogout()
     } catch (error) {
-      setLogoutError(error instanceof Error ? error.message : 'Unable to sign out.')
+      setLogoutError(formatUserError(error, 'Unable to sign out. Please try again.'))
     }
   }
 
   return <main style={{ maxWidth: 1100, margin: '0 auto', padding: '2rem 1.5rem' }}>
     <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', marginBottom: '1.5rem' }}>
-      <div><strong>Boardly owner workspace</strong><p style={{ margin: '.25rem 0', color: '#64748b' }}>Signed in as {email}. Property records below are loaded from the authenticated API.</p></div>
+      <div><strong>Boardly owner workspace</strong><p style={{ margin: '.25rem 0', color: '#64748b' }}>Signed in as {session.email}. Property records below are loaded from the authenticated API.</p><p style={{ margin: '.25rem 0', color: '#64748b' }}><strong>{session.is_verified ? 'Verified Owner' : 'Unverified Owner'}</strong> · {session.is_verified ? 'Public owner features are available.' : 'Private workspace access is available; public owner features require verification.'}</p></div>
       <button className="button button-secondary" type="button" onClick={() => void handleLogout()}>Log out</button>
     </header>
     {logoutError && <p role="alert">{logoutError}</p>}
+    <VerificationManagement />
     <OwnerPropertySetup />
     <TenantManagement />
     <FinanceManagement />
@@ -422,7 +427,7 @@ function AuthenticatedOwnerWorkspace({ email, onLogout }: { email: string; onLog
 function App() {
   const frontendMode = getFrontendMode()
   const [dashboardVisible, setDashboardVisible] = useState(false)
-  const [authenticatedEmail, setAuthenticatedEmail] = useState<string | null>(null)
+  const [authenticatedSession, setAuthenticatedSession] = useState<AuthResponse | null>(null)
   const [activeNav, setActiveNav] = useState('Dashboard')
   const [dashboardData, setDashboardData] = useState(loadDashboardData)
   const [appMode, setAppMode] = useState<'owner' | 'renter'>('owner')
@@ -457,21 +462,84 @@ function App() {
   const [paymentMethod] = useState<RentPayment['method']>('GCash demo')
   const [financialPeriod, setFinancialPeriod] = useState('This Month')
   const [notificationRead, setNotificationRead] = useState(false)
+  const [publicListings, setPublicListings] = useState<MarketListing[]>([])
+  const [publicListingsLoading, setPublicListingsLoading] = useState(false)
+  const [publicListingsError, setPublicListingsError] = useState('')
 
-  const acceptOwnerSession = useCallback((email: string) => {
+  const refreshPublicListings = useCallback(async () => {
+    if (frontendMode.kind !== 'connected') {
+      setPublicListings([])
+      setPublicListingsError('')
+      return
+    }
+
+    setPublicListingsLoading(true)
+    setPublicListingsError('')
+
+    try {
+      const items = await fetchPublicListings()
+      const normalized = items.map((item) => {
+        const cityKey = item.city.trim().toLowerCase()
+        const fallbackLocation = {
+          'cebu city': [10.3157, 123.8854],
+          'makati city': [14.5547, 121.0244],
+          'davao city': [7.0731, 125.6110],
+          'surigao city': [9.7832, 125.4845],
+          'butuan city': [8.9475, 125.5405],
+        } as Record<string, [number, number]>
+        const [latitude, longitude] = fallbackLocation[cityKey] ?? [12.8797, 121.7740]
+        return {
+          id: item.id,
+          name: item.name,
+          owner: 'Boardly property owner',
+          address: item.address_line1,
+          barangay: item.barangay,
+          city: item.city,
+          province: item.province,
+          postalCode: item.postal_code,
+          latitude,
+          longitude,
+          description: item.description || 'Available boarding house listing.',
+          amenities: item.amenities,
+          curfew: 'No curfew',
+          genderPolicy: 'All genders' as GenderPolicy,
+          rooms: item.rooms.map((room) => ({
+            name: room.name,
+            rent: Number(room.monthly_rent || 0),
+            amenities: room.amenities,
+          })),
+          isOwnerProperty: true,
+        } satisfies MarketListing
+      })
+      setPublicListings(normalized)
+    } catch (error) {
+      setPublicListings([])
+      setPublicListingsError(formatUserError(error, 'Unable to load listings. Please try again.'))
+    } finally {
+      setPublicListingsLoading(false)
+    }
+  }, [frontendMode.kind])
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => { void refreshPublicListings() }, 0)
+    return () => window.clearTimeout(timer)
+  }, [refreshPublicListings])
+
+  const acceptOwnerSession = useCallback((session: AuthResponse) => {
     if (frontendMode.kind !== 'connected') return
-    setAuthenticatedEmail(email)
+    setAuthenticatedSession(session)
     setDashboardVisible(false)
   }, [frontendMode.kind])
 
   const { tenants, rooms, expenses } = dashboardData
+  const listingSourceLabel = frontendMode.kind === 'connected' ? 'Live listings' : 'Demo listings'
   const visibleNavItems = appMode === 'owner' ? ownerNavItems : renterNavItems
   const pendingRequests = dashboardData.requests.filter((request) => request.status === 'Pending')
   const renterRequests = dashboardData.requests.filter((request) => request.renterName.toLowerCase() === renterName.trim().toLowerCase())
   const acceptedRenterRequests = renterRequests.filter((request) => request.status === 'Accepted')
   const renterPayments = dashboardData.payments.filter((payment) => payment.renterName.toLowerCase() === renterName.trim().toLowerCase())
   const currentPeriod = currentPaymentPeriod()
-  const mapListings: MarketListing[] = [
+  const demoListings: MarketListing[] = [
     {
       id: 'maple-house',
       name: 'Boardly Residence',
@@ -503,6 +571,9 @@ function App() {
       && request.roomName === room.name
       && (request.status === 'Pending' || request.status === 'Accepted'))),
   }))
+  const mapListings: MarketListing[] = frontendMode.kind === 'connected' && publicListings.length > 0
+    ? publicListings
+    : demoListings
   const listingMatches = (listing: MarketListing, query: string) => {
     const haystack = `${listing.name} ${listing.address} ${listing.barangay} ${listing.city} ${listing.province} ${listing.postalCode}`.toLowerCase()
     return haystack.includes(query.trim().toLowerCase())
@@ -1023,8 +1094,11 @@ function App() {
     return <main className="auth-shell"><section className="auth-card" role="alert"><span className="auth-kicker">CONNECTED MODE</span><h1>Owner sign-in is unavailable.</h1><p>{frontendMode.message}</p><p>Demo mode was not opened because connected mode was explicitly requested.</p></section></main>
   }
 
-  if (authenticatedEmail && frontendMode.kind === 'connected') {
-    return <AuthenticatedOwnerWorkspace email={authenticatedEmail} onLogout={() => setAuthenticatedEmail(null)} />
+  if (authenticatedSession && frontendMode.kind === 'connected') {
+    if (authenticatedSession.platform_role === 'verification_reviewer' || authenticatedSession.platform_role === 'verification_admin') {
+      return <ReviewerDashboard onLogout={() => setAuthenticatedSession(null)} />
+    }
+    return <AuthenticatedOwnerWorkspace session={authenticatedSession} onLogout={() => setAuthenticatedSession(null)} />
   }
 
   if (!dashboardVisible) {
@@ -1515,7 +1589,7 @@ function App() {
               eyebrow="ROOMS ACROSS THE PHILIPPINES"
               title="Find a place to call home"
               description="Search by city, barangay, province, or postal code. Listing pins and addresses are shown publicly."
-              action={<span className="demo-tag">Demo listings</span>}
+              action={<span className="demo-tag">{listingSourceLabel}</span>}
             />
             <section className="discovery-layout">
               <div className="discovery-results">
@@ -1549,8 +1623,10 @@ function App() {
                   </div>
                   <button className="clear-requirements-button" type="button" onClick={clearRoomRequirements}>Clear requirements</button>
                 </details>
-                <div className="listing-results-heading"><strong>{filteredListings.length} boarding houses</strong><span>in the demo marketplace</span></div>
-                {filteredListings.length ? filteredListings.map((listing) => (
+                <div className="listing-results-heading"><strong>{filteredListings.length} boarding houses</strong><span>in the {listingSourceLabel.toLowerCase()} marketplace</span></div>
+                {publicListingsLoading && <div className="empty-state"><span className="empty-icon"><Icon name="clock" size={20} /></span><strong>Loading live listings…</strong><p>Checking the public listing API for available rooms.</p></div>}
+                {!publicListingsLoading && publicListingsError && <div className="empty-state"><span className="empty-icon"><Icon name="shield" size={20} /></span><strong>Live listing unavailable</strong><p>{publicListingsError}</p><button className="button button-secondary" type="button" onClick={() => void refreshPublicListings()}>Try again</button></div>}
+                {!publicListingsLoading && !publicListingsError && filteredListings.length ? filteredListings.map((listing) => (
                   <button
                     className={`listing-card${selectedListingId === listing.id ? ' selected' : ''}`}
                     type="button"
@@ -1571,7 +1647,7 @@ function App() {
                       <span className="amenity-chip-row">{listing.amenities.slice(0, 3).map((amenity) => <span className="amenity-chip" key={amenity}>{amenity}</span>)}{listing.amenities.length > 3 && <span className="amenity-chip more-amenities">+{listing.amenities.length - 3}</span>}</span>
                     </span>
                   </button>
-                )) : <div className="empty-state"><span className="empty-icon"><Icon name="search" size={20} /></span><strong>No matching places yet</strong><p>Try a city or province such as Cebu, Makati, or Davao.</p></div>}
+                )) : !publicListingsLoading && !publicListingsError ? <div className="empty-state"><span className="empty-icon"><Icon name="search" size={20} /></span><strong>No matching places yet</strong><p>Try a city or province such as Cebu, Makati, or Davao.</p></div> : null}
               </div>
               <div className="discovery-map-column">
                 <section className="panel discovery-map-panel">

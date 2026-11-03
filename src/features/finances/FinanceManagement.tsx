@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { formatUserError } from '../auth/api'
 import type { PropertyOption, RoomAssignmentRecord } from '../tenants/api'
 import {
   createCharge, createExpense, createIncome, createReceipt, getSummary, listAuditEvents,
@@ -65,7 +66,7 @@ export default function FinanceManagement() {
       setSummary(summaryResult)
       setPropertyId(current => propertyResult.items.some(item => item.id === current) ? current : (propertyResult.items[0]?.id ?? ''))
     } catch (error) {
-      setLoadError(error instanceof Error ? error.message : 'Unable to load financial records.')
+      setLoadError(formatUserError(error, 'Could not load your financial records. Please try again.'))
     } finally {
       if (initial) setLoading(false)
     }
@@ -86,7 +87,7 @@ export default function FinanceManagement() {
     Promise.all([listIncome(propertyId), listExpenses(propertyId)]).then(([i, e]) => {
       if (active) { setIncome(i.items); setExpenses(e.items); setRecordsPropertyId(propertyId) }
     }).catch(error => {
-      if (active) setLoadError(error instanceof Error ? error.message : 'Unable to load property records.')
+      if (active) setLoadError(formatUserError(error, 'Could not load the property records. Please try again.'))
     })
     return () => { active = false }
   }, [propertyId])
@@ -94,7 +95,7 @@ export default function FinanceManagement() {
     if (!effectiveChargeId) return
     let active = true
     listReceipts(effectiveChargeId).then(result => { if (active) { setReceipts(result.items); setReceiptForCharge(effectiveChargeId) } }).catch(error => {
-      if (active) setLoadError(error instanceof Error ? error.message : 'Unable to load receipt history.')
+      if (active) setLoadError(formatUserError(error, 'Could not load the receipt history. Please try again.'))
     })
     return () => { active = false }
   }, [effectiveChargeId])
@@ -111,7 +112,7 @@ export default function FinanceManagement() {
       }
       if (effectiveChargeId) { setReceipts((await listReceipts(effectiveChargeId)).items); setReceiptForCharge(effectiveChargeId) }
     } catch (error) {
-      setActionError(error instanceof Error ? error.message : 'The request failed. Please try again.')
+      setActionError(formatUserError(error, 'Could not complete the action. Please check the information and try again.'))
     } finally { setBusy(false) }
   }
 
@@ -147,7 +148,6 @@ export default function FinanceManagement() {
     <section className="finance-card"><h3>Owner audit history</h3>{events.length ? <ul className="finance-audit">{events.map(event => <li key={event.id}><strong>{event.action}</strong> · {event.entity_type} · {new Date(event.occurred_at).toLocaleString()}{event.reason ? ` · ${event.reason}` : ''}</li>)}</ul> : <p className="finance-empty">No audit events.</p>}</section>
   </section>
 }
-
 
 
 

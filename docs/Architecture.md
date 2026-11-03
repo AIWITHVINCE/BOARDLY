@@ -16,7 +16,7 @@ Based on the current VS Code Explorer:
 - `package.json` — project metadata, dependencies, and scripts.
 - `index.html` — HTML entry document.
 
-The exact relationship between the `Backend/` and `Frontend/` folders needs further verification.
+The frontend lives at the repository root in `src/`; the implemented FastAPI backend is in `Backend/`.
 
 ## 3. Frontend Architecture
 
@@ -28,19 +28,18 @@ The exact relationship between the `Backend/` and `Frontend/` folders needs furt
 - **React Leaflet and Leaflet:** interactive map functionality.
 - **Oxlint:** code linting.
 
-### Important Source Files
+### Important Source Areas
 
-- `src/App.tsx` — likely the main application component; implementation needs inspection.
-- `src/main.tsx` — likely the frontend entry point; implementation needs inspection.
-- `src/App.css` — application styles.
-- `src/index.css` — global styles.
-- `src/AuthExperience.tsx` — authentication-related UI; implementation needs inspection.
-- `src/PropertyMap.tsx` — property map-related UI; implementation needs inspection.
-- `src/assets/` — frontend assets.
+- `src/app/App.tsx` — application shell, demo previews, and public listing integration.
+- `src/features/auth/` — authentication API client and sign-in experience.
+- `src/features/properties/`, `src/features/tenants/`, and `src/features/finances/` — authenticated owner workflows.
+- `src/features/listings/` — public listing API client and map.
+- `src/features/verification/` — owner document submission and reviewer interface.
+- `src/styles/` — application styles.
 
 ## 4. Current System Boundaries
 
-The React frontend and FastAPI backend exist. Email/password owner registration, database-backed server-side sessions, CSRF protection, shared login throttling, authenticated property/room/tenant/assignment persistence, rent-charge/manual receipt/reversal APIs, income/expense APIs, cash-basis dashboard summaries, and owner-scoped authorization are implemented and locally tested. Production database access, production CORS origins, password recovery, connected financial frontend screens, and connected AI are not implemented.
+The React frontend and FastAPI backend are implemented. Email/password owner registration, database-backed server-side sessions, CSRF protection, shared login throttling, authenticated property/room/tenant/assignment persistence, rent-charge/manual receipt/reversal APIs, income/expense APIs, cash-basis dashboard summaries, and owner-scoped authorization are implemented and locally tested. The authenticated owner property, tenant, and finance screens use APIs. Public listing reads are available to connected renter discovery. Production hosting/database configuration, password recovery, renter stay requests and messaging, and connected AI are not implemented. Verification UI/API exists, but its latest workflow needs isolated database-backed execution.
 
 
 ### Frontend
@@ -52,25 +51,25 @@ A FastAPI application exists in `Backend/`, with `/`, `/health`, `/api/v1/auth/*
 Local PostgreSQL tests cover authentication, persisted session expiry/revocation, CSRF, shared login limits, cross-owner isolation, tenant lifecycle, assignments, and privacy-sensitive logging. This does not establish production readiness or complete Boardly business logic.
 
 ### Database
-PostgreSQL is the selected relational database. SQLAlchemy models and additive Alembic revisions exist for the approved schema, session-bound CSRF digests, shared login-attempt counters, and tenant lifecycle metadata. Authentication and owner property/room/tenant/assignment/rent/income/expense API access are database-backed. Financial summary API calculations are server-side; the sample dashboard and renter experiences still use mock state. No production database is configured or connected.
+PostgreSQL is the selected relational database. SQLAlchemy models and Alembic revisions define 20 application tables. The confirmed local development database and dedicated local test database are both at revision `ea73c4d2b961`; Alembic reports no schema drift. That revision widens `login_attempts.key_type` to 32 characters so registration limiter keys fit. Authentication and owner property/room/tenant/assignment/rent/income/expense API access are database-backed. Financial summary API calculations are server-side; the sample dashboard and renter experiences still use mock state. No production database is configured or connected.
 
 ### AI Services
-A production-connected AI service has not been confirmed. AI features remain subject to architecture planning and approval.
+A production-connected AI service has not been implemented. AI features remain subject to architecture planning and approval.
 
 ## 5. Planned Architecture
 
-The following are planned areas, not confirmed implementations:
+Current implementation and remaining areas:
 
-- **Frontend:** property discovery and owner-facing management interface.
-- **Backend:** implemented email/password auth, database sessions, CSRF, shared login throttling, owner-scoped property/room/tenant/assignment APIs, rent charges/manual receipts/reversals, income/expenses, owner-readable audit events, and cash-basis dashboard summaries.
-- **Database:** PostgreSQL models/migrations include property, room, tenant, session, room assignment, rent, income, expense, audit, and login-limit tables. Property/room/auth/tenant/assignment persistence is locally tested; production connectivity remains planned.
-- **AI services:** assistant and recommendation features, subject to implementation planning.
+- **Frontend:** authenticated owner property, tenant, and finance workflows use APIs. Public renter listing browsing is connected in configured connected mode. The seeded owner dashboard and renter request/message actions remain demo/mock or unavailable.
+- **Backend:** implemented email/password auth, database sessions, CSRF, shared login throttling, owner-scoped property/room/tenant/assignment APIs, rent charges/manual receipts/reversals, income/expenses, audit events, cash-basis summaries, verification workflow APIs, and public listing reads. The latest verification workflow still needs a database-backed test run.
+- **Database:** PostgreSQL models and migrations cover property, room, tenant, session, assignment, rent, income, expense, audit, login-limit, invitation, and verification records. Core owner workflows were tested against disposable local PostgreSQL; there is no production database.
+- **AI services:** not implemented; assistant and recommendation features remain planned and approval-gated.
 
 ### Deployment and Environment Boundaries
 
 The development environment and production deployment are separate concerns.
 
-The production hosting provider, domain, HTTPS configuration, environment-variable management, database hosting, backup strategy, monitoring, and deployment process have not yet been confirmed.
+The production hosting provider, domain, HTTPS configuration, environment-variable management, database hosting, backup strategy, monitoring, and deployment process have not been implemented. A preview architecture has been documented as a proposal, not deployed.
 
 These decisions must be evaluated during architecture planning rather than assumed to be implemented.
 
@@ -82,7 +81,7 @@ Update this document whenever the actual project structure or system design chan
 
 ### Current Data Flow
 
-The seeded owner dashboard preview and renter discovery still use frontend mock data. The authenticated owner workspace uses backend APIs for persistent properties, rooms, tenants, room assignments, rent charges/receipts, income, expenses, audit history, and dashboard summary. Financial UI uses the shared session-cookie/CSRF API client. Browser-level end-to-end verification remains pending. Email/password authentication, database sessions, CSRF protection, login throttling, owner-scoped authorization, and persisted sliding idle-session refresh are implemented and locally tested.
+The authenticated owner workspace uses the shared session-cookie/CSRF client to access backend APIs for persistent owner records and financial summaries. Connected public listing discovery reads public listing data from the backend. The seeded owner dashboard preview remains in-memory mock state, and renter stay requests/messages are not connected. Browser-level end-to-end verification of the currently connected screens remains pending.
 
 1. Initial sample records are defined in `App.tsx`, including tenants, rooms, expenses, property location, and example listings.
 2. `loadDashboardData()` combines the initial data into the dashboard state.
@@ -100,13 +99,11 @@ The seeded owner dashboard preview and renter discovery still use frontend mock 
 - Financial entries created through the separate prototype preview remain in mock frontend state. The authenticated owner finance workspace is connected to the persistence APIs; its end-to-end browser behavior has not yet been verified.
 
 
-### Future Data Flow
+### Intended Data Flow
 
-When a backend is implemented, the intended architecture is:
+React frontend → FastAPI backend → PostgreSQL
 
-Frontend → Backend API → Database
-
-The backend should validate requests, enforce user permissions, and apply business rules before saving or retrieving records. AI features should use approved backend tools and trusted application data when those features are implemented.
+The backend validates requests, enforces permissions, and applies business rules before saving or retrieving records. Any future AI feature must use approved backend tools and authorized data.
 
 ## 8. Architecture Decisions and Change Control
 

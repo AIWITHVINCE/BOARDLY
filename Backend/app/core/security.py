@@ -107,10 +107,16 @@ class AuthenticatedOwner:
         self.session = session
 
 
-def get_authenticated_owner(
+class AuthenticatedUser:
+    def __init__(self, user: User, session: BoardlySession):
+        self.user = user
+        self.session = session
+
+
+def get_authenticated_user(
     request: Request,
     db: Session = Depends(get_db),
-) -> AuthenticatedOwner:
+) -> AuthenticatedUser:
     settings = get_settings()
     raw_token = request.cookies.get(settings.session_cookie_name)
     if not raw_token or len(raw_token) > 128:
@@ -133,10 +139,6 @@ def get_authenticated_owner(
     user = db.get(User, session_record.user_id)
     if user is None or user.account_state != "active":
         raise HTTPException(status_code=401, detail="Authentication required.")
-    owner = db.scalar(select(Owner).where(Owner.user_id == user.id))
-    if owner is None:
-        raise HTTPException(status_code=403, detail="Owner access is unavailable.")
-
     if request.method.upper() in UNSAFE_METHODS:
         require_trusted_origin(request)
         supplied_csrf = request.headers.get("x-csrf-token", "")
@@ -155,4 +157,37 @@ def get_authenticated_owner(
     # the sliding expiry here so closing their request-scoped DB session cannot
     # roll this security-critical activity update back.
     db.commit()
-    return AuthenticatedOwner(user, owner, session_record)
+    return AuthenticatedUser(user, session_record)
+
+
+def get_authenticated_owner(
+    authenticated: AuthenticatedUser = Depends(get_authenticated_user),
+    db: Session = Depends(get_db),
+) -> AuthenticatedOwner:
+    owner = db.scalar(select(Owner).where(Owner.user_id == authenticated.user.id))
+    if owner is None:
+        raise HTTPException(status_code=403, detail="Owner access is unavailable.")
+    return AuthenticatedOwner(authenticated.user, owner, authenticated.session)
+
+
+def get_authenticated_reviewer(
+    authenticated: AuthenticatedUser = Depends(get_authenticated_user),
+) -> AuthenticatedUser:
+    if authenticated.user.platform_role not in {
+        "verification_reviewer",
+        "verification_admin",
+    }:
+        raise HTTPException(status_code=403, detail="Verification staff access is required.")
+    return authenticated
+
+
+def require_verified_owner(
+    authenticated: AuthenticatedOwner = Depends(get_authenticated_owner),
+) -> AuthenticatedOwner:
+    """Require verification for public owner or renter-facing operations."""
+    if authenticated.owner.verification_status != "verified":
+        raise HTTPException(
+            status_code=403,
+            detail="Owner verification is required for this action.",
+        )
+    return authenticated

@@ -12,9 +12,11 @@ from sqlalchemy.orm import Session
 
 from app.core.security import (
     AuthenticatedOwner,
+    AuthenticatedUser,
     clear_session_cookie,
     create_session,
     get_authenticated_owner,
+    get_authenticated_user,
     password_hash,
     require_trusted_origin,
     revoke_user_sessions,
@@ -28,8 +30,10 @@ from app.core.rate_limit import (
     clear_account_failures,
     record_login_failure,
     source_key,
+    registration_account_key,
+    registration_source_key,
 )
-from app.db.models import BoardlySession, Owner, User
+from app.db.models import BoardlySession, Owner, OwnerInvitation, User
 from app.db.session import get_db
 
 
@@ -54,6 +58,12 @@ class Credentials(BaseModel):
         return normalized
 
 
+class RegistrationCredentials(Credentials):
+    invitation_token: Annotated[
+        str, Field(min_length=20, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
+    ]
+
+
 class PasswordChange(BaseModel):
     current_password: Annotated[str, Field(min_length=1, max_length=128)]
     new_password: Password
@@ -62,6 +72,9 @@ class PasswordChange(BaseModel):
 class SessionResponse(BaseModel):
     email: str
     csrf_token: str
+    platform_role: str
+    verification_status: str
+    is_verified: bool
 
 
 def _safe_credential_failure() -> HTTPException:
@@ -71,18 +84,57 @@ def _safe_credential_failure() -> HTTPException:
 def _session_response(db: Session, user: User, response: Response) -> SessionResponse:
     session_record, raw_session, raw_csrf = create_session(db, user)
     set_session_cookie(response, raw_session)
-    return SessionResponse(email=user.email, csrf_token=raw_csrf)
+    owner = db.scalar(select(Owner).where(Owner.user_id == user.id))
+    return SessionResponse(
+        email=user.email,
+        csrf_token=raw_csrf,
+        platform_role=user.platform_role,
+        verification_status=owner.verification_status if owner else "staff",
+        is_verified=owner is not None and owner.verification_status == "verified",
+    )
 
 
 @router.post("/register", status_code=201, response_model=SessionResponse)
 def register(
-    credentials: Credentials,
+    credentials: RegistrationCredentials,
     response: Response,
     request: Request,
     db: Session = Depends(get_db),
 ) -> SessionResponse:
     request.state.event_category = "registration"
     require_trusted_origin(request)
+    account_digest = registration_account_key(credentials.email)
+    source = request.client.host if request.client is not None else "unknown"
+    source_digest = registration_source_key(source)
+    now = utc_now()
+    try:
+        check_login_allowed(db, account_digest, source_digest, now, registration=True)
+        # Count every syntactically valid attempt, successful or not, independently
+        # from the login limiter. The counter commits before invitation redemption.
+        record_login_failure(
+            db, account_digest, source_digest, now, registration=True
+        )
+        db.commit()
+    except HTTPException:
+        db.rollback()
+        raise
+
+    invitation = db.scalar(
+        select(OwnerInvitation)
+        .where(OwnerInvitation.token_hash == token_digest(credentials.invitation_token))
+        .with_for_update()
+    )
+    if (
+        invitation is None
+        or invitation.email != credentials.email
+        or invitation.expires_at <= now
+        or invitation.revoked_at is not None
+        or invitation.consumed_at is not None
+    ):
+        db.rollback()
+        request.state.outcome = "failure"
+        raise HTTPException(status_code=400, detail="Invitation is invalid or unavailable.")
+
     user = User(email=credentials.email, password_hash=password_hash.hash(credentials.password))
     db.add(user)
     try:
@@ -90,10 +142,13 @@ def register(
         owner = Owner(user_id=user.id)
         db.add(owner)
         db.flush()
+        invitation.consumed_at = now
+        invitation.consumed_by_user_id = user.id
         result = _session_response(db, user, response)
         db.commit()
     except IntegrityError:
         db.rollback()
+        request.state.outcome = "failure"
         raise HTTPException(
             status_code=409,
             detail="Unable to create an account with these details. Try logging in.",
@@ -150,7 +205,7 @@ def login(
 @router.get("/session", response_model=SessionResponse)
 def current_session(
     request: Request,
-    authenticated: AuthenticatedOwner = Depends(get_authenticated_owner),
+    authenticated: AuthenticatedUser = Depends(get_authenticated_user),
     db: Session = Depends(get_db),
 ) -> SessionResponse:
     request.state.event_category = "session"
@@ -161,7 +216,14 @@ def current_session(
     raw_csrf = secrets.token_urlsafe(32)
     authenticated.session.csrf_token_hash = token_digest(raw_csrf)
     db.commit()
-    return SessionResponse(email=authenticated.user.email, csrf_token=raw_csrf)
+    owner = db.scalar(select(Owner).where(Owner.user_id == authenticated.user.id))
+    return SessionResponse(
+        email=authenticated.user.email,
+        csrf_token=raw_csrf,
+        platform_role=authenticated.user.platform_role,
+        verification_status=owner.verification_status if owner else "staff",
+        is_verified=owner is not None and owner.verification_status == "verified",
+    )
 
 
 @router.get("/csrf")
@@ -184,7 +246,7 @@ def refresh_csrf(
 def logout(
     request: Request,
     response: Response,
-    authenticated: AuthenticatedOwner = Depends(get_authenticated_owner),
+    authenticated: AuthenticatedUser = Depends(get_authenticated_user),
     db: Session = Depends(get_db),
 ) -> Response:
     request.state.event_category = "logout"

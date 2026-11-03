@@ -56,15 +56,82 @@ const frontendMode = resolveFrontendMode(
   import.meta.env.DEV,
 )
 
+export class UserFacingError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'UserFacingError'
+  }
+}
+
+function validationErrorMessage(detail: unknown[]): string | null {
+  const messages = detail
+    .map((item) => {
+      if (typeof item !== 'object' || item === null || !('msg' in item) || typeof item.msg !== 'string') return ''
+      const location = 'loc' in item && Array.isArray(item.loc)
+        ? item.loc.filter((part): part is string => typeof part === 'string' && !['body', 'query', 'path'].includes(part))
+        : []
+      const field = location.map((part) => part.replace(/_/g, ' ')).join(' ')
+      const message = item.msg.replace(/^value error,\s*/i, '')
+      return field ? `${field[0].toUpperCase()}${field.slice(1)}: ${message}` : message
+    })
+    .filter(Boolean)
+    .slice(0, 3)
+
+  return messages.length ? messages.join(' ') : null
+}
+
+export function createApiError(status: number, detail: unknown): UserFacingError {
+  if (status >= 500) {
+    return new UserFacingError('The server could not complete your request. Please try again later.')
+  }
+
+  if (typeof detail === 'string' && detail.trim()) {
+    return new UserFacingError(detail.trim())
+  }
+
+  if (Array.isArray(detail)) {
+    const message = validationErrorMessage(detail)
+    if (message) return new UserFacingError(message)
+  }
+
+  const message = status === 401
+    ? 'Please sign in again to continue.'
+    : status === 403
+      ? 'You do not have permission to do that.'
+      : status === 404
+        ? 'The requested information could not be found. Refresh and try again.'
+        : status === 409
+          ? 'This change conflicts with the current record. Refresh and try again.'
+          : status === 413
+            ? 'The selected file is too large. Choose a smaller file and try again.'
+            : status === 422
+              ? 'Please check the highlighted information and try again.'
+              : status === 429
+                ? 'There have been too many attempts. Please wait a moment and try again.'
+                : 'We could not complete your request. Please check your information and try again.'
+  return new UserFacingError(message)
+}
+
+export function formatUserError(error: unknown, fallback = 'Something went wrong. Please try again.'): string {
+  if (error instanceof UserFacingError) return error.message
+  if (error instanceof TypeError && /failed to fetch|network|fetch|load failed/i.test(error.message)) {
+    return 'We could not connect to the server. Check your connection and try again.'
+  }
+  return fallback
+}
+
 export function getFrontendMode(): FrontendMode {
   return frontendMode
 }
 
 let csrfToken: string | null = null
 
-type AuthResponse = {
+export type AuthResponse = {
   email: string
   csrf_token: string
+  platform_role: string
+  verification_status: string
+  is_verified: boolean
 }
 
 async function responseData<T>(response: Response): Promise<T> {
@@ -78,26 +145,18 @@ async function responseData<T>(response: Response): Promise<T> {
     const detail = typeof data === 'object' && data !== null && 'detail' in data
       ? data.detail
       : null
-    if (typeof detail === 'string') throw new Error(detail)
-    if (Array.isArray(detail)) {
-      const messages = detail
-        .map((item) => typeof item === 'object' && item !== null && 'msg' in item && typeof item.msg === 'string' ? item.msg : '')
-        .filter(Boolean)
-        .slice(0, 3)
-      if (messages.length) throw new Error(messages.join(' '))
-    }
-    throw new Error(`Request failed (${response.status}).`)
+    throw createApiError(response.status, detail)
   }
   return data as T
 }
 
 export async function authRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
-  if (frontendMode.kind === 'demo') throw new Error(DEMO_BACKEND_MESSAGE)
-  if (frontendMode.kind === 'unavailable') throw new Error(frontendMode.message)
+  if (frontendMode.kind === 'demo') throw new UserFacingError(DEMO_BACKEND_MESSAGE)
+  if (frontendMode.kind === 'unavailable') throw new UserFacingError(frontendMode.message)
 
   const method = (options.method ?? 'GET').toUpperCase()
   const headers = new Headers(options.headers)
-  if (options.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
+  if (options.body && !(options.body instanceof FormData) && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
   if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method) && csrfToken) {
     headers.set('X-CSRF-Token', csrfToken)
   }
@@ -113,7 +172,7 @@ export async function authRequest<T>(path: string, options: RequestInit = {}): P
 export async function establishSession(path: '/api/v1/auth/login' | '/api/v1/auth/register', email: string, password: string) {
   // This client guard is a UI boundary only; the backend must enforce invitations before deployment.
   if (frontendMode.kind === 'connected' && path === '/api/v1/auth/register') {
-    throw new Error(INVITATION_ONLY_MESSAGE)
+    throw new UserFacingError(INVITATION_ONLY_MESSAGE)
   }
   const result = await authRequest<AuthResponse>(path, {
     method: 'POST',

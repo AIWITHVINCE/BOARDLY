@@ -33,6 +33,8 @@ The backend is planned to handle:
 
 The approved PostgreSQL schema, additive authentication and tenant-lifecycle migrations, owner registration/login, server-side sessions, CSRF protection, shared login throttling, and owner-scoped property/room/tenant/assignment persistence are implemented and tested on a disposable local PostgreSQL database. Financial APIs, production database configuration, deployment configuration, and password recovery remain unimplemented.
 
+The invitation-only enrollment gate and additive invitation migration are implemented in the current local worktree; their database-backed verification is pending because no dedicated test database URL is configured in this environment.
+
 ## 4. Architecture
 
 The planned architecture is:
@@ -82,7 +84,9 @@ Private database credentials and other secrets must remain on the backend side.
 
 ## 7. Local runtime configuration
 
-The backend does not read .env files. Set BOARDLY_ENV=development explicitly for localhost HTTP, which enables the Vite default origins http://localhost:5173 and http://127.0.0.1:5173 and the separate non-secure development cookie name. If BOARDLY_ENV is omitted, the backend uses production-safe cookie settings and no CORS origins. Production origins and trusted proxy behavior are intentionally unset until deployment is approved.
+Set `BOARDLY_ENV=development` explicitly for localhost HTTP, which enables the Vite default origins `http://localhost:5173` and `http://127.0.0.1:5173` and the separate non-secure development cookie name. In development only, the backend loads the repository-root `.env` without overriding values already supplied by the process. It accepts `BOARDLY_DB_HOST`, `BOARDLY_DB_PORT`, `BOARDLY_DB_NAME`, `BOARDLY_DB_USER`, and `BOARDLY_DB_PASSWORD`; passwords are passed through SQLAlchemy's URL builder rather than interpolated into a connection string. A process-provided `DATABASE_URL` is also supported.
+
+Do not use `.env` for production. Production must receive database credentials through the deployment environment or an approved secrets manager. If `BOARDLY_ENV` is omitted, the backend uses production-safe cookie settings and no CORS origins. Production origins and trusted proxy behavior are intentionally unset until deployment is approved.
 
 Login throttling requires BOARDLY_RATE_LIMIT_HMAC_KEY to contain at least 32 bytes. It is used only to derive keyed digests for normalized email and source-address limiter keys; configure it through the process environment or an approved secret manager, never source control or the frontend. The source limiter uses the direct client address and does not trust forwarded headers. A reverse-proxy deployment needs an explicit trusted-proxy design before source limits can identify individual clients.
 
@@ -92,14 +96,16 @@ Password recovery is intentionally unavailable until an email-delivery mechanism
 
 ## 8. Database commands
 
-Run commands from `Backend/`. Database configuration is read from the process `DATABASE_URL` environment variable; the application does not load `.env` files. Do not put connection strings or credentials in source control or frontend configuration.
+Run commands from `Backend/`. For local development, set `BOARDLY_ENV=development` and configure the database variables in the repository-root `.env`; migrations use the same database configuration as the application. Do not put credentials in source control or frontend configuration.
 
 ```powershell
-$env:DATABASE_URL = "<local PostgreSQL connection URL>"
+$env:BOARDLY_ENV = "development"
 .\.venv\Scripts\alembic.exe upgrade head
 ```
 
-Schema tests require `BOARDLY_TEST_DATABASE_URL` to point to a dedicated PostgreSQL database on localhost whose name contains `test`. The tests apply the migration and verify core schema constraints; they do not create production data.
+The `/ready` endpoint runs a read-only `SELECT 1` check and returns `503` if the database is unavailable. It does not validate or change the schema.
+
+Schema tests require `BOARDLY_TEST_DATABASE_URL` to point to a dedicated PostgreSQL test database on localhost whose name contains `test`. The tests apply the migration and verify core schema constraints; they do not create production data. Never point this variable at a database containing data you need to keep.
 
 ```powershell
 $env:BOARDLY_TEST_DATABASE_URL = "<dedicated localhost test database URL>"
@@ -113,3 +119,49 @@ Boardly will be developed incrementally. Each feature should be designed, implem
 The project will prioritize security, data integrity, privacy, maintainability, and practical requirements appropriate to its current stage.
 
 Features must be documented as implemented only after they have actually been built and verified.
+
+# Controlled owner enrollment
+
+Owner registration requires an operator-issued invitation. For the controlled
+pilot, the invitation lifetime is 24 hours and the normalized registration
+email must match the invitation email. This match is not proof of mailbox
+ownership. Invitation tokens are generated with 256 bits of randomness; only a
+SHA-256 token digest is stored.
+
+The approved retention planning assumption is 90 days after an invitation
+expires, is consumed, or is revoked. This is an operational proposal, not a
+final privacy-policy commitment. `cleanup-owner-invitations` deletes only
+terminal invitations beyond that age; do not schedule it until the retention
+process has been reviewed alongside the data lifecycle plan.
+
+Only the designated operator should run invitation commands on a trusted
+machine with the local environment's database configuration. Never run issuance
+through CI or a terminal/session that records output. Deliver the one-time
+displayed token in person or through the approved one-time secret-sharing
+channel. Do not place tokens in command arguments, URLs, tickets, chat history,
+or logs. The operator should verify the intended email separately. Revoke any
+unused invitation that may have been exposed.
+
+```powershell
+python -m app.maintenance issue-owner-invitation --email owner@example.test
+python -m app.maintenance revoke-owner-invitations --email owner@example.test
+python -m app.maintenance cleanup-owner-invitations
+python -m app.maintenance cleanup-verification-documents
+```
+
+The issue command prints the raw token once after its digest has been committed.
+The revoke command revokes current unconsumed invitations for the normalized
+email. Registration limits use separate account/source counters (5 and 30 per
+15-minute window) from login-failure counters.
+
+Owner verification currently requires a National ID and business permit. Files
+are stored outside the static frontend path and are retained for 30 days after
+the final review decision. Run document cleanup only from a trusted maintenance
+environment; this retention rule must remain synchronized with the approved
+privacy notice and operational deletion procedure.
+
+The current implementation uses a configurable private local storage directory
+for development and staging tests. Before production, replace or validate this
+storage boundary with encrypted access-controlled object storage, malware
+scanning, backup/restore handling, and a reviewed deletion process. Do not use
+real identity documents in local development or the current test environment.

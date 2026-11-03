@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { formatUserError } from '../auth/api'
 import type { FormEvent } from 'react'
 import {
   anonymizeTenant,
@@ -46,7 +47,7 @@ export default function TenantManagement() {
       setSelectedTenant((current) => current || tenantResult.items.find((tenant) => !tenant.archived_at)?.id || '')
       setSelectedRoom((current) => current || propertyResult.items.flatMap((property) => property.rooms)[0]?.id || '')
     } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : 'Unable to load owner records.')
+      setError(formatUserError(loadError, 'Could not load your records. Please try again.'))
     } finally {
       setLoading(false)
     }
@@ -73,7 +74,7 @@ export default function TenantManagement() {
       setMessage(successMessage)
       await load()
     } catch (actionError) {
-      setError(actionError instanceof Error ? actionError.message : 'The action could not be completed.')
+      setError(formatUserError(actionError, 'Could not complete the action. Please check the information and try again.'))
     }
   }
 

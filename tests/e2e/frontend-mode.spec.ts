@@ -102,6 +102,23 @@ async function mockApi(route: Route, authenticated: boolean) {
     return
   }
 
+  if (url.pathname === '/api/v1/verification/me') {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        id: 'synthetic-verification-case',
+        status: 'unverified',
+        submitted_at: null,
+        finalized_at: null,
+        retention_until: null,
+        reviewer_note: null,
+        documents: [],
+      }),
+    })
+    return
+  }
+
   await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [] }) })
 }
 
@@ -171,6 +188,55 @@ test('connected mode restores an authenticated session before showing the owner 
   }
 })
 
+test('reviewer logout revokes the backend session before returning to sign-in', async ({ page }) => {
+  const app = await startModeServer('connected', apiOrigin)
+  let sessionReads = 0
+  const logoutRequests: string[] = []
+  try {
+    const requests = await interceptRequests(page, async (route) => {
+      const url = new URL(route.request().url())
+      if (url.pathname === '/api/v1/auth/session') {
+        sessionReads += 1
+        await route.fulfill(sessionReads === 1
+          ? {
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify({
+              email: 'reviewer@example.test',
+              csrf_token: 'synthetic-reviewer-csrf-token',
+              platform_role: 'verification_reviewer',
+              verification_status: 'staff',
+              is_verified: false,
+            }),
+          }
+          : { status: 401, contentType: 'application/json', body: JSON.stringify({ detail: 'Authentication required.' }) })
+        return
+      }
+      if (url.pathname === '/api/v1/verification/reviewer/cases') {
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [] }) })
+        return
+      }
+      if (url.pathname === '/api/v1/auth/logout' && route.request().method() === 'POST') {
+        logoutRequests.push(route.request().method())
+        await route.fulfill({ status: 204 })
+        return
+      }
+      await mockApi(route, false)
+    })
+
+    await page.goto(app.baseUrl)
+    await expect(page.getByText('Boardly verification dashboard')).toBeVisible()
+    await page.getByRole('button', { name: 'Log out' }).click()
+    await expect(page.getByRole('button', { name: 'Log in' }).first()).toBeVisible()
+    await expect(page.getByText('Boardly verification dashboard')).toHaveCount(0)
+    expect(logoutRequests).toEqual(['POST'])
+    expect(sessionReads).toBe(2)
+    expect(requests.externalRequests).toEqual([])
+  } finally {
+    await app.close()
+  }
+})
+
 test('a rejected connected session never opens the owner workspace or public registration', async ({ page }) => {
   const app = await startModeServer('connected', apiOrigin)
   try {
@@ -204,6 +270,28 @@ test('API origin validation accepts only absolute origins and permits HTTP local
       expect(api.resolveFrontendMode('connected', invalidOrigin, false).kind).toBe('unavailable')
     }
     expect(api.resolveFrontendMode('connected', 'http://api.boardly.test', true).kind).toBe('unavailable')
+  } finally {
+    await app.close()
+  }
+})
+
+test('API errors show actionable user details without exposing server or developer internals', async () => {
+  const app = await startModeServer('connected', apiOrigin)
+  try {
+    const api = await app.server.ssrLoadModule('/src/features/auth/api.ts') as {
+      createApiError: (status: number, detail: unknown) => Error
+      formatUserError: (error: unknown, fallback?: string) => string
+    }
+
+    const validationError = api.createApiError(422, [
+      { loc: ['body', 'monthly_rent'], msg: 'Input should be greater than 0' },
+    ])
+    expect(api.formatUserError(validationError)).toBe('Monthly rent: Input should be greater than 0')
+
+    const serverError = api.createApiError(500, 'Database password leaked in a developer traceback')
+    expect(api.formatUserError(serverError)).toBe('The server could not complete your request. Please try again later.')
+    expect(api.formatUserError(new Error('SQLAlchemy connection failed with private details'))).toBe('Something went wrong. Please try again.')
+    expect(api.formatUserError(new TypeError('Failed to fetch'))).toBe('We could not connect to the server. Check your connection and try again.')
   } finally {
     await app.close()
   }

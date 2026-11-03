@@ -1,5 +1,5 @@
 import { type ChangeEvent, type FormEvent, useEffect, useMemo, useState } from 'react'
-import { authRequest } from '../auth/api'
+import { authRequest, formatUserError } from '../auth/api'
 
 type PropertyRecord = {
   id: string
@@ -158,7 +158,7 @@ export default function OwnerPropertySetup() {
             : { ...current, property_id: response.items[0]?.id ?? '' })
         })
         .catch((error: unknown) => {
-          if (isCurrent) setPropertyLoadError(error instanceof Error ? error.message : 'Failed to load property list.')
+          if (isCurrent) setPropertyLoadError(formatUserError(error, 'Could not load your properties. Please try again.'))
         })
         .finally(() => {
           if (isCurrent) setLoading(false)
@@ -208,7 +208,7 @@ export default function OwnerPropertySetup() {
       setPropertyForm(initialPropertyForm)
       setPropertyMessage(`Property created: ${createdProperty.name}`)
     } catch (error) {
-      setPropertyMessage(error instanceof Error ? error.message : 'Unable to create property.')
+      setPropertyMessage(formatUserError(error, 'Could not create the property. Please check the details and try again.'))
     }
   }
 
@@ -243,7 +243,7 @@ export default function OwnerPropertySetup() {
       setRoomForm((current) => ({ ...current, name: '', rent_amount: '', status: 'available', amenities: [] }))
       setRoomMessage(`Room created: ${createdRoom.name}`)
     } catch (error) {
-      setRoomMessage(error instanceof Error ? error.message : 'Unable to create room.')
+      setRoomMessage(formatUserError(error, 'Could not create the room. Please check the details and try again.'))
     }
   }
 
@@ -272,7 +272,7 @@ export default function OwnerPropertySetup() {
       setPropertyMessage(`Property updated: ${updatedProperty.name}`)
       window.dispatchEvent(new Event('boardly:owner-data-changed'))
     } catch (error) {
-      setPropertyEditError(error instanceof Error ? error.message : 'Unable to save property changes.')
+      setPropertyEditError(formatUserError(error, 'Could not save your property changes. Please try again.'))
     } finally {
       setSavingEdit(false)
     }
@@ -302,7 +302,7 @@ export default function OwnerPropertySetup() {
       setRoomMessage(`Room updated: ${updatedRoom.name}`)
       window.dispatchEvent(new Event('boardly:owner-data-changed'))
     } catch (error) {
-      setRoomEditError(error instanceof Error ? error.message : 'Unable to save room changes.')
+      setRoomEditError(formatUserError(error, 'Could not save your room changes. Please try again.'))
     } finally {
       setSavingEdit(false)
     }

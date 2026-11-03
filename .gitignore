@@ -49,6 +49,7 @@ env/
 # =========================
 *.log
 logs/
+private_verification_documents/
 
 # =========================
 # Testing & Coverage

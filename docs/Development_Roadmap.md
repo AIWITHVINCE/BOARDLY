@@ -6,48 +6,48 @@ This roadmap organizes Boardly's development into phases. Each phase should be t
 
 ## Phase 1: Understand and Stabilize the Frontend
 
-**Status: In progress**
+**Status: Implemented; ongoing improvements continue in Phase 6**
 
 - [x] Create the React and TypeScript frontend.
 - [x] Build the initial owner and renter interface.
 - [x] Add sample dashboard data and demo interactions.
 - [ ] Review the existing frontend files and components.
-- [ ] Run `npm run build` and fix any errors.
-- [ ] Identify which features work and which are only visual demonstrations.
-- [ ] Document important components and current limitations.
+- [x] Run `npm run build` and fix any errors.
+- [x] Identify which features work and which are only visual demonstrations.
+- [x] Document important components and current limitations.
 
 **Completion goal:** The existing prototype builds successfully, and its implemented features and limitations are understood.
 
 ## Phase 2: Design the Backend
 
-**Status: Planned**
+**Status: Implemented for the current owner-first MVP; revisit as product scope evolves**
 
-- [ ] Choose a Python backend framework.
-- [ ] Define the API structure.
-- [ ] Identify the data entities and their relationships.
-- [ ] Define request and response formats.
-- [ ] Plan authentication and authorization.
-- [ ] Define validation and error-handling rules.
+- [x] Choose FastAPI and document the frontend → API → PostgreSQL structure.
+- [x] Define the current API structure, data entities, and relationships.
+- [x] Define request and response formats for implemented workflows.
+- [x] Plan authentication and owner authorization for the current owner-first scope.
+- [x] Define validation and error handling for implemented endpoints.
 
 **Completion goal:** The backend design is documented before implementation begins.
 
 ## Phase 3: Build the Python Backend
 
-**Status: In progress — FastAPI demo foundation implemented**
+**Status: Core owner workflows implemented; verification workflow database validation remains pending**
 
 - [x] Create the backend project structure.
 - [x] Set up the Python environment and dependencies.
-- [x] Implement the initial application and health-check endpoint.
-- [x] Implement request validation and generic error handling for implemented endpoints.
-- [x] Add automated tests for the initial PostgreSQL schema.
-- [x] Add authentication, owner-scope, CSRF, login-limit, property/room, and schema API tests.
+- [x] Implement the FastAPI application and health-check endpoint.
+- [x] Implement request validation and safe error handling for implemented endpoints.
+- [x] Add automated tests for the PostgreSQL schema and core owner workflows.
+- [x] Add authentication, owner-scope, CSRF, login-limit, property/room, tenant, assignment, and financial API tests.
 - [x] Document how to run the backend locally.
+- [ ] Run the complete verification upload/review workflow against an isolated PostgreSQL test database.
 
 **Completion goal:** The backend runs locally and its initial API endpoints pass tests.
 
 ## Phase 4: Add the Database
 
-**Status: Backend persistence implemented and tested for property, room, tenant, assignment, rent, income, and expense records. Financial frontend integration remains pending.**
+**Status: Backend persistence implemented and tested locally for owner, property, room, tenant, assignment, rent, income, expense, and summary records. No production database is configured.**
 
 - [x] Select PostgreSQL.
 - [x] Approve the owner-first database schema.
@@ -60,11 +60,11 @@ This roadmap organizes Boardly's development into phases. Each phase should be t
 - [x] Add income and expense APIs with void-and-replacement history.
 - [x] Test persistent record creation, retrieval, financial calculations, and owner isolation.
 
-**Completion goal:** Boardly stores and retrieves approved owner records through owner-authorized APIs instead of relying on frontend mock data. Backend financial APIs and database persistence are locally verified; frontend financial screens still use prototype state.
+**Completion goal:** Boardly stores and retrieves approved owner records through owner-authorized APIs. Backend records and finance APIs are locally verified; production persistence is not configured.
 
 ## Phase 5: Implement Core Business Features
 
-**Status: Backend workflows implemented and tested; frontend financial integration and end-to-end screens remain pending.**
+**Status: Core owner backend workflows implemented and locally tested; newly added verification workflow awaits database-backed validation.**
 
 - [x] Implement email/password owner registration and login with Argon2id.
 - [x] Protect owner-specific property and room records with session-derived identity and CSRF.
@@ -79,15 +79,20 @@ This roadmap organizes Boardly's development into phases. Each phase should be t
 
 ## Phase 6: Connect the Frontend and Backend
 
-**Status: Planned**
+**Status: In progress — core owner screens and public listing discovery are connected; renter actions and end-to-end verification remain**
 
 - [x] Connect authentication and property/room setup to the API.
-- [ ] Replace remaining mock-data operations with API calls where approved.
-- [ ] Add loading, success, empty, and error states.
-- [ ] Handle API validation errors.
+- [x] Connect owner tenant and financial workflows to their implemented APIs.
+- [x] Connect public renter listing discovery to the public listings API in connected mode.
+- [ ] Replace remaining mock-data operations with API calls where an approved backend contract exists.
+- [x] Add loading, success, empty, and error states to the connected workflows.
+- [x] Show specific actionable API validation/conflict messages while hiding unexpected development/server details from users.
 - [ ] Test owner and renter workflows end to end.
-- [ ] Verify that users cannot access unauthorized records.
-- [ ] Confirm that data persists after refreshing or signing out.
+- [x] Verify backend owner-scope and unauthorized-access behavior through backend integration tests.
+- [ ] Verify connected frontend data persists after refreshing or signing out in browser E2E tests.
+- [ ] Implement renter stay requests and owner responses; the API contract and required renter-data handling are not yet approved/implemented.
+
+**Current limitation:** The seeded owner dashboard and renter preview still contain mock data. The authenticated owner workspace uses the backend APIs. Public listing browsing can load live API data, but renter accounts, stay requests, and messaging are not connected workflows.
 
 **Completion goal:** The frontend uses real backend data for implemented features.
 

@@ -16,10 +16,13 @@ PASSWORD = "Correct horse battery staple 2026!"
 
 
 def register(client, email: str) -> tuple[str, str]:
+    from app.maintenance import issue_owner_invitation
+
+    invitation_token = issue_owner_invitation(email)
     response = client.post(
         "/api/v1/auth/register",
         headers=ORIGIN,
-        json={"email": email, "password": PASSWORD},
+        json={"email": email, "password": PASSWORD, "invitation_token": invitation_token},
     )
     assert response.status_code == 201, response.text
     assert response.headers["set-cookie"].lower().find("httponly") >= 0
@@ -58,6 +61,9 @@ def test_registration_creates_owner_hashes_password_and_issues_session(client, d
     assert database_session.scalar(select(Owner).where(Owner.user_id == user.id)) is not None
     assert raw_cookie
     assert len(csrf_token) >= 40
+    assert response.json()["verification_status"] == "unverified"
+    assert response.json()["is_verified"] is False
+    assert response.json()["platform_role"] == "owner"
 
 
 def test_registration_rejects_short_password_and_extra_owner_fields(client):
@@ -74,6 +80,7 @@ def test_registration_rejects_short_password_and_extra_owner_fields(client):
         json={
             "email": f"{uuid4()}@example.test",
             "password": PASSWORD,
+            "invitation_token": "x" * 32,
             "owner_id": "attacker-selected-owner",
         },
     )
@@ -104,6 +111,8 @@ def test_login_success_and_invalid_credentials_are_generic(client, database_sess
     assert valid.status_code == 200
     assert valid.json()["email"] == email
     assert valid.json()["csrf_token"]
+    assert valid.json()["verification_status"] == "unverified"
+    assert valid.json()["is_verified"] is False
 
     from app.core.rate_limit import account_key, source_key
     from app.db.models import LoginAttempt
@@ -313,6 +322,35 @@ def test_logout_revokes_session_and_requires_csrf(client):
     )
     assert logged_out.status_code == 204
     assert client.get("/api/v1/properties").status_code == 401
+
+
+def test_reviewer_logout_revokes_session_and_clears_cookie(client, database_session):
+    from app.core.security import create_session
+    from app.db.models import User
+
+    reviewer = User(
+        email=f"reviewer-{uuid4()}@example.test",
+        password_hash="test-hash",
+        platform_role="verification_reviewer",
+    )
+    database_session.add(reviewer)
+    database_session.flush()
+    _, raw_cookie, _ = create_session(database_session, reviewer)
+    database_session.commit()
+
+    client.cookies.clear()
+    client.cookies.set(COOKIE_NAME, raw_cookie)
+    before_logout = client.get("/api/v1/auth/session")
+    assert before_logout.status_code == 200
+    assert before_logout.json()["platform_role"] == "verification_reviewer"
+
+    logged_out = client.post(
+        "/api/v1/auth/logout",
+        headers={**ORIGIN, "X-CSRF-Token": before_logout.json()["csrf_token"]},
+    )
+    assert logged_out.status_code == 204
+    assert COOKIE_NAME in logged_out.headers.get("set-cookie", "")
+    assert client.get("/api/v1/auth/session").status_code == 401
 
 
 def test_login_rate_limit_window_progression_and_expiry(database_session):

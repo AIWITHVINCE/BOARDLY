@@ -2,14 +2,15 @@ import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, FormEvent } from 'react'
 import boardlyLogo from '../../assets/boardly-logo.png'
 import '../../styles/AuthExperience.css'
-import { establishSession, getFrontendMode, restoreSession } from './api'
+import { establishSession, formatUserError, getFrontendMode, restoreSession } from './api'
+import type { AuthResponse } from './api'
 
 const PILOT_INVITATION_MESSAGE = 'Owner registration is invitation-only during the pilot. Contact the Boardly team for an invitation.'
 
 type Props = {
   onEnterRenter: (nickname: string, notice: string) => void
   onPreviewOwner: () => void
-  onOwnerAuthenticated: (email: string) => void
+  onOwnerAuthenticated: (session: AuthResponse) => void
 }
 
 type Screen = 'landing' | 'login' | 'register' | 'owner-register' | 'forgot' | 'pending' | 'owner-access'
@@ -173,8 +174,8 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated }:
     let mounted = true
     sessionRestorePromise.current ??= restoreSession()
     void sessionRestorePromise.current
-      .then(({ email }) => {
-        if (mounted) onOwnerAuthenticated(email)
+      .then((session) => {
+        if (mounted) onOwnerAuthenticated(session)
       })
       .catch(() => undefined)
       .finally(() => {
@@ -363,9 +364,9 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated }:
     setFormMessage('')
     try {
       const result = await establishSession('/api/v1/auth/login', email, password)
-      onOwnerAuthenticated(result.email)
+      onOwnerAuthenticated(result)
     } catch (error) {
-      setFormMessage(error instanceof Error ? error.message : 'Unable to sign in.')
+      setFormMessage(formatUserError(error, 'Unable to sign in. Please check your connection and try again.'))
     }
   }
 
@@ -388,9 +389,9 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated }:
     setFormMessage('')
     try {
       const result = await establishSession('/api/v1/auth/register', email, password)
-      onOwnerAuthenticated(result.email)
+      onOwnerAuthenticated(result)
     } catch (error) {
-      setFormMessage(error instanceof Error ? error.message : 'Unable to create an account.')
+      setFormMessage(formatUserError(error, 'Unable to create your account. Please try again.'))
     }
   }
 

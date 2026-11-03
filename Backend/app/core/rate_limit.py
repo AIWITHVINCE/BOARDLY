@@ -40,6 +40,14 @@ def source_key(source: str) -> str:
     return limiter_key("source", source or "unknown")
 
 
+def registration_account_key(email: str) -> str:
+    return limiter_key("registration_account", email.strip().lower())
+
+
+def registration_source_key(source: str) -> str:
+    return limiter_key("registration_source", source or "unknown")
+
+
 def _lock_value(key_type: str, digest: str) -> int:
     value = hashlib.sha256((key_type + ":" + digest).encode()).digest()[:8]
     return int.from_bytes(value, byteorder="big", signed=True)
@@ -56,19 +64,23 @@ def check_login_allowed(
     account_digest: str,
     source_digest: str,
     now: datetime,
+    *,
+    registration: bool = False,
 ) -> None:
-    keys = [("account", account_digest), ("source", source_digest)]
+    prefix = "registration_" if registration else ""
+    account_type, source_type = prefix + "account", prefix + "source"
+    keys = [(account_type, account_digest), (source_type, source_digest)]
     _lock_keys(db, keys)
     cleanup_login_attempts(db, now)
     rows = db.scalars(
         select(LoginAttempt)
         .where(
-            LoginAttempt.key_type.in_(["account", "source"]),
+            LoginAttempt.key_type.in_([account_type, source_type]),
             LoginAttempt.key_digest.in_([account_digest, source_digest]),
         )
         .with_for_update()
     ).all()
-    limits = {"account": ACCOUNT_FAILURE_LIMIT, "source": SOURCE_FAILURE_LIMIT}
+    limits = {account_type: ACCOUNT_FAILURE_LIMIT, source_type: SOURCE_FAILURE_LIMIT}
     for row in rows:
         window_end = row.window_started_at + WINDOW
         if now < window_end and row.failure_count >= limits[row.key_type]:
@@ -92,11 +104,14 @@ def record_login_failure(
     account_digest: str,
     source_digest: str,
     now: datetime,
+    *,
+    registration: bool = False,
 ) -> None:
     cutoff = now - WINDOW
+    prefix = "registration_" if registration else ""
     for key_type, digest, limit in (
-        ("account", account_digest, ACCOUNT_FAILURE_LIMIT),
-        ("source", source_digest, SOURCE_FAILURE_LIMIT),
+        (prefix + "account", account_digest, ACCOUNT_FAILURE_LIMIT),
+        (prefix + "source", source_digest, SOURCE_FAILURE_LIMIT),
     ):
         table = LoginAttempt.__table__
         current_count = table.c.failure_count
@@ -108,16 +123,22 @@ def record_login_failure(
             func.power(2, func.greatest(next_count - 2, 0)),
             30,
         )
-        next_allowed = case(
-            (next_count >= limit, start_at + WINDOW),
-            else_=now + delay_seconds * text("INTERVAL '1 second'"),
+        next_allowed = (
+            now
+            if registration
+            else case(
+                (next_count >= limit, start_at + WINDOW),
+                else_=now + delay_seconds * text("INTERVAL '1 second'"),
+            )
         )
         statement = insert(LoginAttempt).values(
             key_type=key_type,
             key_digest=digest,
             window_started_at=now,
             failure_count=1,
-            next_allowed_at=now + timedelta(seconds=1),
+            next_allowed_at=(
+                now if registration else now + timedelta(seconds=1)
+            ),
             expires_at=now + RECORD_RETENTION,
         )
         statement = statement.on_conflict_do_update(

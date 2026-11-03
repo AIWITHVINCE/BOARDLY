@@ -524,6 +524,20 @@
   - `git diff --check` reported no whitespace errors; Git emitted line-ending warnings for existing files.
 - Remaining scope: no rent UI is connected yet, and sample dashboard values remain mock-only. Income entries, expenses, and dashboard summaries are intentionally not implemented in this phase. A fresh TestClient and new SQLAlchemy session verified database persistence, but a separately launched backend process restart was not performed. Production deployment, account recovery, backup/recovery, privacy notice/retention finalization, and broader security review remain open release requirements.
 
+## Session 2026-11-04 — Verification workflow fixes and reviewer decision completion
+
+- Scope: continued the approved verification workflow implementation by fixing the resubmission/reset behavior and making the reviewer UI expose the full set of backend-supported decisions.
+- Code updates:
+  - [Backend/app/routers/verification.py](../Backend/app/routers/verification.py) now clears stale reviewer notes and resets document review status when an owner submits a new verification package after a rejection or follow-up request.
+  - [src/features/verification/VerificationManagement.tsx](../src/features/verification/VerificationManagement.tsx) now shows clearer owner-facing review messages for rejected and needs-more-information states.
+  - [src/features/verification/api.ts](../src/features/verification/api.ts) now exposes the `VerificationDecision` type and includes the backend-supported `suspended` decision.
+  - [src/features/verification/ReviewerDashboard.tsx](../src/features/verification/ReviewerDashboard.tsx) now includes a Suspend action so the reviewer UI matches the database model and API contract.
+  - [Backend/tests/test_verification_api.py](../Backend/tests/test_verification_api.py) now includes regression coverage for the resubmission reset path and the suspended review decision.
+- Validation run:
+  - `cd D:\PROJECT\BOARDLY\Backend; .\.venv\Scripts\python.exe -m pytest -q tests\test_verification_api.py` — test file executed successfully, though the environment skipped DB-backed tests because the required PostgreSQL test database configuration was not available in this session.
+  - `cd D:\PROJECT\BOARDLY; npm run build` — passed, confirming the frontend still compiles with the updated verification workflow.
+- Remaining work: the broader verification workflow still depends on actual backend database configuration and production deployment decisions before it can be treated as production-ready.
+
 ## Income, expense, and cash-basis dashboard APIs — 2026-10-24
 
 - Scope: continued into the next approved backend phase after completing the rent API stage. Implemented owner-scoped income/expense records, correction history, audit listing, and dashboard calculations using synthetic test data. No frontend financial screens were modified; no production system, `.env`, or secret was accessed.
@@ -789,3 +803,81 @@
 - Required database is a new persistent preview PostgreSQL instance, distinct from local disposable test DB and future production DB; synthetic data only. No service/database connection or resource creation occurred.
 - Updated cost planning from current official docs: Vercel Pro $20/month/user + Render's example baseline about $13/month = ~$33/month before usage/storage/egress/tax; add ~$20/month if selecting Vercel Password Protection (= ~$53 baseline). Actual charges require dashboard quote confirmation. Paid Render Postgres PITR: 3-day workspace Hobby / 7-day Pro+; restore creates a separate instance. Roll back app versions independently, and restore/repoint DB separately if migration/data recovery is needed; no recovery drill performed.
 - No app/config files changed, tests run, secrets printed, external services connected, resources created, deployment, commit, or push. This entry and the checklist preflight section are the only preflight documentation edits. Await owner approval of access boundary and spend, then separate explicit deployment authorization.
+
+## Invitation lifetime restored to 24 hours — 2026-11-04
+
+- Restored the invitation-token lifetime from 5 hours to 24 hours in `Backend/app/maintenance.py` at the owner's request. This changes the invitation expiry only; the separate 24-hour login-rate-limit record retention remains unchanged.
+- Updated the focused invitation test and `Backend/README.md` to reflect the 24-hour lifetime.
+- `pytest -q -p no:cacheprovider tests/test_owner_invitations.py` collected all 10 focused tests, but all were skipped because no isolated PostgreSQL test database was configured in this run. No passing database-backed result is claimed.
+- Historical status at this entry: no document-verification upload system, reviewer dashboard, verification status model, badge, or dashboard-access gate had been implemented yet. This status was superseded by the implementation recorded in the later “Owner verification submission and reviewer dashboard implementation — 2026-11-04” entry below.
+- Next approved design input still required before collecting documents: exact document types, reviewer roles, retention/deletion period, rejection/appeal rules, and storage/provider decision.
+
+## Private owner access and verification permission foundation — 2026-11-04
+
+- Implemented the approved separation between private owner access and public verification: new owners default to `unverified`; authenticated owners retain access to their own private workspace; a reusable backend `require_verified_owner` dependency now rejects unverified owners for future public or renter-facing operations with HTTP 403.
+- Added owner verification status values: `unverified`, `documents_submitted`, `under_review`, `needs_more_information`, `verified`, `rejected`, and `suspended`. The new additive migration is `Backend/migrations/versions/c4f7a1b8e902_add_owner_verification_status.py` and defaults existing/new owners to `unverified`.
+- Authentication and session responses now expose `verification_status` and `is_verified`. The authenticated owner workspace displays `Verified Owner` or `Unverified Owner`; no verified badge or public listing access is granted by the frontend alone.
+- No document upload, document storage, reviewer dashboard, reviewer role, public listing endpoint, or verification approval workflow was implemented in this phase.
+- Verification: Python `py_compile` for changed backend/migration files **PASS**; `npm.cmd run build` **PASS** with the existing large-chunk advisory; `npm.cmd run lint` **PASS**; pytest collection **PASS (51 collected)**; `git diff --check` **PASS**. Docker/PostgreSQL was unavailable, so migration execution and database-backed tests remain unverified.
+- Phase status: private/public permission foundation **IMPLEMENTED, locally syntax/build verified, database verification pending**. Document collection and staff review remain **PLANNED** pending approved document types, reviewer roles, retention/deletion rules, appeal rules, and storage/scanning decisions.
+
+## Owner verification submission and reviewer dashboard implementation — 2026-11-04
+
+- Owner-approved document policy: collect only a National ID and business permit for the first verification version; retain documents for 30 days after a final review decision.
+- Added verification case, document metadata, review decision, and platform-role models plus the additive migration `Backend/migrations/versions/c4f7a1b8e902_add_owner_verification_status.py`. Owner accounts default to the `owner` role; reviewer access requires an explicitly assigned `verification_reviewer` or `verification_admin` role and is not self-service.
+- Added owner endpoints for verification status, National ID/business-permit upload, and submission. Added reviewer endpoints for case queue, secure authenticated document access, and approve/reject/request-more-information/suspend decisions. Approval requires both required document types and records a 30-day retention deadline.
+- Added private development/staging file storage with randomized storage keys, path traversal protection, PDF/JPEG/PNG signature checks, a 10 MB limit, sanitized filenames, SHA-256 metadata, and a maintenance cleanup command. The current local storage is not yet production-approved; production requires encrypted access-controlled object storage and malware scanning.
+- Added owner verification UI and a separate reviewer dashboard. Unverified owners retain private workspace access; reviewer roles are routed to the review dashboard; verification status controls future public features through the backend dependency.
+- Added `python-multipart` to `Backend/Requirements.txt` for multipart uploads and ignored the private document directory in `.gitignore`.
+- Verification after this phase: Python syntax checks **PASS**; frontend build **PASS** with the existing large-chunk advisory; frontend lint **PASS**; Problems checks **PASS** for changed frontend files; pytest collection **PASS (54 collected)**; `git diff --check` **PASS**. Docker/PostgreSQL was unavailable, so migrations, uploads, reviewer decisions, retention cleanup, and database-backed tests remain unverified.
+- Remaining security/operations work: run the complete workflow against isolated PostgreSQL, add malware scanning, choose production object storage, verify backup/restore and deletion, provision reviewer accounts through an approved administrative process, add reviewer assignment/appeal controls, and perform privacy/security review before real documents are accepted.
+
+## User-facing API error handling refinement — 2026-11-04
+
+- Updated the shared frontend API error boundary so known client/request errors show the specific actionable message returned by the API, including field-level validation details.
+- Unexpected client/developer exceptions and server-side HTTP 5xx details are no longer displayed verbatim to users; users receive a safe action-specific message and internal server details are kept out of the UI.
+- Applied the behavior to authentication, public listings, property/room management, tenant, finance, and verification screens. Network failures also receive a clear connection message.
+- Validation: `npm run build` **PASS** (existing Vite large-chunk advisory); `npm run lint` **PASS**; `git diff --check` **PASS** (Git emitted existing line-ending notices only).
+- No backend/API contract, security configuration, or data handling policy changed. Browser end-to-end testing was not run.
+
+## Roadmap and implementation status synchronized — 2026-11-04
+
+- Updated `docs/Development_Roadmap.md` to show Phases 1–2 implemented for the current scope and Phase 6 in progress, with connected owner/public listing work separated from mock previews and unfinished renter actions.
+- Corrected `docs/Architecture.md` and `docs/Teck_Stack.md` to reflect the actual root frontend and implemented backend, current API-backed owner/public listing paths, verification database-test limitation, and remaining production blockers.
+- Remaining work: renter stay requests and messaging have no implemented API contract; the owner dashboard preview still uses mock data; browser E2E for connected screens is pending; the newest verification workflow requires isolated PostgreSQL test execution; production hosting, account recovery, privacy decisions, backups, monitoring, and rollback remain incomplete.
+- Added a Playwright regression test for actionable validation errors, safe server-error messages, hidden unexpected developer exceptions, and readable network failures. The full `npx playwright test tests/e2e/frontend-mode.spec.ts` run initially exposed an incomplete verification response in the test fixture; corrected the fixture to match the backend response contract, then reran: **8 passed, 0 failed**.
+- Latest application build and lint results for the error-handling implementation are recorded in the previous section. The current additions to the test fixture and documentation were validated by the successful full frontend-mode E2E run and final diff check.
+
+## Security review fixes — 2026-11-04
+
+- Fixed reviewer logout: the shared logout endpoint now accepts any authenticated user (still requiring CSRF), revokes that session, and clears its cookie. The reviewer dashboard calls the backend before returning to sign-in and keeps the reviewer view open with an error if logout fails.
+- Fixed verification bypass: unverified owners may still create/edit private draft properties, but cannot create or change a property to `active`. Public listing results additionally require the associated owner to be verified, hiding stale active rows as a server-side backstop.
+- Added backend regression tests for reviewer logout revocation/cookie clearing and unverified-owner publication/visibility, plus a Playwright regression test for the reviewer logout flow.
+- Validation: `npm run build` **PASS**; `npm run lint` **PASS**; `npx playwright test tests/e2e/frontend-mode.spec.ts` **PASS (9/9)**; targeted Python `py_compile` **PASS**; `git diff --check` **PASS** (line-ending notices only). The two targeted PostgreSQL tests were **SKIPPED** because `BOARDLY_TEST_DATABASE_URL` was not configured; backend behavior therefore still needs the required isolated PostgreSQL run.
+- No production configuration, storage policy, retention rule, or unrelated worktree changes were modified.
+
+## Local database schema setup — 2026-11-04
+
+- Configured development-only loading of the repository-root `.env` database variables, safe PostgreSQL/psycopg URL construction, and shared URL resolution for Alembic. Production continues to require process-injected database credentials.
+- Added `Backend/app/db/queries.py` with a read-only `SELECT 1` readiness query and the `/ready` endpoint. Connection failures return a generic 503 without disclosing database details.
+- With explicit owner approval, applied the seven-revision Alembic chain to the confirmed local development database. The database now contains all 20 modeled application tables at revision `c4f7a1b8e902`; no application records were inserted.
+- Read-only schema inspection verified all 20 tables and key composite owner-scope foreign keys. Alembic initially found a verification-case unique-constraint naming mismatch; with separate approval, aligned the model constraint name to the already-applied migration. `alembic check` then reported no new upgrade operations.
+- Validation: database configuration/readiness tests **PASS (6/6)**; configured database `SELECT 1` **PASS**; `/ready` **HTTP 200**; Python syntax check **PASS**; `git diff --check` **PASS**.
+- Not run: backend integration tests against an isolated test database. The development database was not used for tests that insert records. No production database, deployment configuration, or data migration was performed.
+
+## Owner-isolation test validation — 2026-11-04
+
+- With approval, created the dedicated local `BOARDLY_TEST` database and applied the schema migrations there; tests use synthetic data only.
+- Cross-owner API tests initially exposed that registration limiter keys (`registration_account` / `registration_source`) exceeded the `login_attempts.key_type` column length. With approval, widened the model and added migration `ea73c4d2b961`; it was applied only to `BOARDLY_TEST`.
+- The same test run exposed an unconditional one-second initial registration cooldown that blocked two-owner tests from registering back-to-back. With approval, new registration limiter rows now use `next_allowed_at=now`; the existing account/source count limits, 15-minute window, and login throttling remain unchanged.
+- Added a regression test for immediate registration limiter checks. Corrected two invitation test-fixture assumptions: refresh a stale ORM object after API updates, and keep an expired invitation's expiry later than its creation timestamp.
+- Validation: focused cross-owner API and database constraint tests **PASS (10/10)**. Related invitation/schema/verification tests **25 passed, 2 failed** because this persistent test database contains synthetic records from prior runs: a fixed token hash collides with an earlier fixture, and a public-listing test assumes the database has no pre-existing listings. These are test-isolation limitations; those two cases need rerunning against a fresh empty dedicated test DB or fixture updates.
+- Database scope: local development `BOARDLY` remains at revision `c4f7a1b8e902`; `BOARDLY_TEST` is at `ea73c4d2b961`. The new limiter migration has not been applied to `BOARDLY` or production. Production remains unconfigured.
+
+## Development database limiter migration — 2026-11-04
+
+- Owner explicitly approved applying migration `ea73c4d2b961` to the local development database `BOARDLY`.
+- Applied the additive migration from `c4f7a1b8e902` to `ea73c4d2b961`. It widens only `login_attempts.key_type` from `VARCHAR(16)` to `VARCHAR(32)`; existing rows are retained. No test records were inserted, and no production database was contacted.
+- Verified both `BOARDLY` and `BOARDLY_TEST` report revision `ea73c4d2b961`. `alembic check` against `BOARDLY` and `BOARDLY_TEST` reported **No new upgrade operations detected**.
+- Python syntax checks for the limiter/model/migration/test files and `git diff --check` passed. No database-writing integration tests were run against `BOARDLY`; previously recorded persistent test-database fixture failures remain unresolved.
+- Production remains unconfigured and untouched.

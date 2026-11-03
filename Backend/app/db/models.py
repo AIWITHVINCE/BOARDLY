@@ -41,12 +41,19 @@ class User(TimestampMixin, Base):
     __tablename__ = "users"
     __table_args__ = (
         CheckConstraint("email = lower(btrim(email))", name="normalized_email"),
+        CheckConstraint(
+            "platform_role IN ('owner', 'verification_reviewer', 'verification_admin')",
+            name="valid_platform_role",
+        ),
         UniqueConstraint("email", name="email"),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     email: Mapped[str] = mapped_column(String(320), nullable=False)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    platform_role: Mapped[str] = mapped_column(
+        String(32), nullable=False, server_default="owner"
+    )
     account_state: Mapped[str] = mapped_column(
         String(32), nullable=False, server_default="active"
     )
@@ -57,12 +64,103 @@ class Owner(TimestampMixin, Base):
     __table_args__ = (
         UniqueConstraint("user_id", name="user_id"),
         UniqueConstraint("user_id", "id", name="user_id_id"),
+        CheckConstraint(
+            "verification_status IN ('unverified', 'documents_submitted', "
+            "'under_review', 'needs_more_information', 'verified', 'rejected', "
+            "'suspended')",
+            name="valid_verification_status",
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     user_id: Mapped[UUID] = mapped_column(
         Uuid, ForeignKey("users.id"), nullable=False
     )
+    verification_status: Mapped[str] = mapped_column(
+        String(32), nullable=False, server_default="unverified"
+    )
+
+
+class VerificationCase(TimestampMixin, Base):
+    __tablename__ = "verification_cases"
+    __table_args__ = (
+        UniqueConstraint("owner_id", name="uq_verification_cases_owner_id"),
+        CheckConstraint(
+            "status IN ('unverified', 'documents_submitted', 'under_review', "
+            "'needs_more_information', 'verified', 'rejected', 'suspended')",
+            name="valid_status",
+        ),
+        ForeignKeyConstraint(["owner_id"], ["owners.id"], ondelete="CASCADE"),
+        ForeignKeyConstraint(["reviewer_user_id"], ["users.id"]),
+        Index("ix_verification_cases_status", "status"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    owner_id: Mapped[UUID] = mapped_column(Uuid, nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(32), nullable=False, server_default="unverified"
+    )
+    reviewer_user_id: Mapped[UUID | None] = mapped_column(Uuid)
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finalized_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    retention_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reviewer_note: Mapped[str | None] = mapped_column(Text)
+
+
+class VerificationDocument(TimestampMixin, Base):
+    __tablename__ = "verification_documents"
+    __table_args__ = (
+        UniqueConstraint(
+            "case_id", "document_type", name="uq_verification_documents_case_type"
+        ),
+        CheckConstraint(
+            "document_type IN ('national_id', 'business_permit')",
+            name="valid_document_type",
+        ),
+        CheckConstraint(
+            "status IN ('uploaded', 'approved', 'rejected')",
+            name="valid_status",
+        ),
+        ForeignKeyConstraint(
+            ["case_id"], ["verification_cases.id"], ondelete="CASCADE"
+        ),
+        Index("ix_verification_documents_retention", "created_at"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    case_id: Mapped[UUID] = mapped_column(Uuid, nullable=False)
+    document_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(16), nullable=False, server_default="uploaded"
+    )
+    storage_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    original_filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    content_type: Mapped[str] = mapped_column(String(100), nullable=False)
+    size_bytes: Mapped[int] = mapped_column(nullable=False)
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    reviewer_note: Mapped[str | None] = mapped_column(Text)
+
+
+class VerificationReview(TimestampMixin, Base):
+    __tablename__ = "verification_reviews"
+    __table_args__ = (
+        CheckConstraint(
+            "decision IN ('approved', 'rejected', 'needs_more_information', 'suspended')",
+            name="valid_decision",
+        ),
+        CheckConstraint("btrim(reason) <> ''", name="nonblank_reason"),
+        ForeignKeyConstraint(
+            ["case_id"], ["verification_cases.id"], ondelete="CASCADE"
+        ),
+        ForeignKeyConstraint(["reviewer_user_id"], ["users.id"]),
+        Index("ix_verification_reviews_case", "case_id", "created_at"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    case_id: Mapped[UUID] = mapped_column(Uuid, nullable=False)
+    reviewer_user_id: Mapped[UUID] = mapped_column(Uuid, nullable=False)
+    decision: Mapped[str] = mapped_column(String(32), nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
 
 
 class Property(TimestampMixin, Base):
@@ -227,18 +325,50 @@ class LoginAttempt(Base):
     __tablename__ = "login_attempts"
     __table_args__ = (
         UniqueConstraint("key_type", "key_digest", name="uq_login_attempts_key"),
-        CheckConstraint("key_type IN ('account', 'source')", name="valid_key_type"),
+        CheckConstraint(
+            "key_type IN ('account', 'source', 'registration_account', 'registration_source')",
+            name="valid_key_type",
+        ),
         CheckConstraint("failure_count > 0", name="positive_failure_count"),
         Index("ix_login_attempts_expires_at", "expires_at"),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
-    key_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    key_type: Mapped[str] = mapped_column(String(32), nullable=False)
     key_digest: Mapped[str] = mapped_column(String(64), nullable=False)
     window_started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     failure_count: Mapped[int] = mapped_column(nullable=False)
     next_allowed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class OwnerInvitation(Base):
+    __tablename__ = "owner_invitations"
+    __table_args__ = (
+        UniqueConstraint("token_hash", name="uq_owner_invitations_token_hash"),
+        CheckConstraint("email = lower(btrim(email))", name="normalized_email"),
+        CheckConstraint("expires_at > created_at", name="valid_expiry"),
+        CheckConstraint(
+            "(consumed_at IS NULL AND consumed_by_user_id IS NULL) OR "
+            "(consumed_at IS NOT NULL AND consumed_by_user_id IS NOT NULL)",
+            name="consumption_has_user",
+        ),
+        CheckConstraint(
+            "revoked_at IS NULL OR consumed_at IS NULL", name="not_revoked_and_consumed"
+        ),
+        Index("ix_owner_invitations_retention", "expires_at", "consumed_at", "revoked_at"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    email: Mapped[str] = mapped_column(String(320), nullable=False)
+    token_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    consumed_by_user_id: Mapped[UUID | None] = mapped_column(Uuid, ForeignKey("users.id"))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Tenant(TimestampMixin, Base):

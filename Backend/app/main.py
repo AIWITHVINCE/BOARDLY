@@ -19,12 +19,15 @@ from app.core.logging_config import configure_logging
 from app.core.security import AuthenticatedOwner, get_authenticated_owner
 from app.core.settings import get_settings
 from app.db.models import AuditEvent, Property, PropertyAmenity, Room, RoomAmenity, RoomAssignment
+from app.db.queries import check_database_connection
 from app.db.session import get_db
 from app.routers.assignments import router as assignments_router
 from app.routers.auth import router as auth_router
 from app.routers.tenants import router as tenants_router
 from app.routers.rent import router as rent_router
 from app.routers.financial import router as financial_router
+from app.routers.public import router as public_router
+from app.routers.verification import router as verification_router
 
 
 configure_logging()
@@ -315,6 +318,8 @@ app.include_router(tenants_router)
 app.include_router(assignments_router)
 app.include_router(rent_router)
 app.include_router(financial_router)
+app.include_router(public_router)
+app.include_router(verification_router)
 
 
 @app.exception_handler(SQLAlchemyError)
@@ -366,6 +371,19 @@ def health_check() -> dict[str, str]:
     return {"status": "healthy", "service": "boardly-api"}
 
 
+@app.get("/ready")
+def readiness_check(db: Session = Depends(get_db)) -> dict[str, str]:
+    try:
+        check_database_connection(db)
+    except SQLAlchemyError as error:
+        logger.warning("Database readiness check failed.")
+        raise HTTPException(
+            status_code=503,
+            detail="Database is unavailable.",
+        ) from error
+    return {"status": "ready", "service": "boardly-api"}
+
+
 @app.get("/api/v1/properties")
 def list_properties(
     authenticated: AuthenticatedOwner = Depends(get_authenticated_owner),
@@ -402,6 +420,11 @@ def create_property(
     authenticated: AuthenticatedOwner = Depends(get_authenticated_owner),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
+    if payload.status == "active" and authenticated.owner.verification_status != "verified":
+        raise HTTPException(
+            status_code=403,
+            detail="Owner verification is required to publish a property.",
+        )
     values = payload.model_dump(exclude={"amenities"})
     property_record = Property(owner_id=authenticated.owner.id, **values)
     db.add(property_record)
@@ -434,6 +457,14 @@ def update_property(
     if property_record is None:
         raise HTTPException(status_code=404, detail="Property not found.")
     updates = payload.model_dump(exclude_unset=True)
+    if (
+        updates.get("status", property_record.status) == "active"
+        and authenticated.owner.verification_status != "verified"
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="Owner verification is required to publish a property.",
+        )
     amenities = updates.pop("amenities", None)
     for field, value in updates.items():
         setattr(property_record, field, value)

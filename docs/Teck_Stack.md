@@ -11,8 +11,7 @@ Technologies must be labeled accurately as implemented, planned, or not yet deci
 - `src/` — current frontend source code.
 - `public/` — public frontend assets.
 - `docs/` — project documentation.
-- `Frontend/` — currently an empty placeholder folder.
-- `Backend/` — currently an empty placeholder folder.
+- `Backend/` — FastAPI backend, SQLAlchemy models, Alembic migrations, and tests.
 - `dist/` — generated frontend production build output.
 - `node_modules/` — installed JavaScript dependencies.
 - `package.json` — frontend dependencies and available scripts.
@@ -55,18 +54,18 @@ Python will be used to develop Boardly's backend.
 | FastAPI | Exposes API endpoints and handles requests | Implemented |
 | SQLAlchemy | PostgreSQL ORM and data models | Implemented |
 | Alembic | Database migrations | Implemented |
-| REST API | Connects the frontend to backend services | Implemented for auth and property/room workflows |
-| Request validation | Checks incoming data before processing | Implemented for auth and property/room workflows |
-| Business logic | Handles rent records, payments, expenses, and financial calculations | Planned |
-| Authentication and authorization | Protects accounts and restricts access to user data | Implemented for owner auth and property/room APIs |
-| Error handling and logging | Handles failures and helps investigate problems | Implemented for generic database errors and structured operational logs |
-| Automated backend tests | Verifies API and business logic behavior | Implemented for schema, auth, CSRF, limits, and owner isolation |
+| REST API | Connects the frontend to backend services | Implemented for owner workflows and public listing reads |
+| Request validation | Checks incoming data before processing | Implemented for current API workflows |
+| Business logic | Handles rent, receipts, income, expenses, and financial summaries | Implemented and locally tested for owner finance workflows |
+| Authentication and authorization | Protects accounts and restricts access to user data | Implemented for owner sessions and owner-scoped operations |
+| Error handling and logging | Handles failures and helps investigate problems | Implemented with safe server errors and structured operational logs |
+| Automated backend tests | Verifies API and business logic behavior | Implemented for schema, auth, CSRF, limits, finance, and owner isolation |
 
-The original schema migration and two additive authentication migrations have been tested against a disposable local PostgreSQL database. Authenticated property/room API records persist in PostgreSQL; dashboard and renter preview state remain in-memory/mock.
+Core owner APIs and PostgreSQL migrations have been tested against disposable local test databases. The verification submission/reviewer workflow was added later; its complete database-backed execution remains unverified. The seeded dashboard and renter preview still contain mock state.
 
 ## 5. Database and Data Storage
 
-The dashboard and renter discovery frontend still use mock data. PostgreSQL is selected; the owner-first schema, additive auth migrations, and authenticated property/room persistence are implemented and tested locally. Tenant/financial API persistence and a production database connection are not implemented.
+The authenticated owner workspace uses PostgreSQL-backed APIs for properties, rooms, tenants, assignments, rent charges/receipts/reversals, income, expenses, and summaries. Public listing discovery can read active listings from the API in connected mode. The seeded dashboard and renter preview still contain mock data, and no production database is configured.
 
 The backend will need persistent storage for information such as:
 
@@ -132,7 +131,7 @@ Before production deployment:
 - Back up important production data and plan how to restore it.
 - Review dependencies and update vulnerable packages.
 
-These are requirements, not claims that the protections already exist.
+These are launch requirements. Several protections are implemented and locally tested, but production configuration and operational controls remain incomplete; see the implementation checklist and progress log for evidence and outstanding work.
 
 ## 9. Deployment Requirements
 
@@ -140,7 +139,7 @@ These are requirements, not claims that the protections already exist.
 
 - [x] React and TypeScript project exists.
 - [x] Vite development and build scripts are configured.
-- [ ] Production build has been verified with `npm run build`.
+- [x] Frontend build and TypeScript checks have been verified locally with `npm run build`.
 - [ ] Production environment configuration has been reviewed.
 - [ ] Frontend has been deployed to a hosting provider.
 - [ ] Production routing, assets, and API connectivity have been tested.
@@ -149,10 +148,8 @@ These are requirements, not claims that the protections already exist.
 
 - [x] Python selected as the intended backend language.
 - [x] FastAPI framework selected and installed.
-- [x] Basic FastAPI backend application implemented; current property/room API remains a demo.
-- [ ] API endpoints implemented and tested.
-- [ ] Request validation and error handling implemented.
-- [ ] Authentication and authorization implemented and tested.
+- [x] FastAPI backend implemented with authenticated owner APIs and public listing reads.
+- [x] Core API validation, error handling, authentication, and authorization implemented and locally tested.
 - [x] Backend dependencies recorded in Python dependency files.
 - [ ] Environment variables and secrets configured.
 - [ ] Backend deployed to a hosting provider.
@@ -170,19 +167,19 @@ These are requirements, not claims that the protections already exist.
 
 - [ ] Frontend connected to the deployed backend.
 - [ ] CORS and HTTPS configured.
-- [ ] Core owner and renter workflows tested end to end.
-- [ ] Financial calculations and payment status changes tested.
-- [ ] Unauthorized access tests completed.
-- [ ] Sample data clearly separated from real production data.
+- [ ] Core owner and renter workflows verified end to end in the browser.
+- [x] Financial calculations and payment/receipt status changes tested against disposable PostgreSQL.
+- [x] Backend unauthorized-access and owner-isolation tests completed for implemented owner workflows.
+- [x] Demo/sample workflows are identified as mock and separated from authenticated owner API state.
 - [ ] Deployment and rollback procedures documented.
 
 ## 10. Current Deployment Status
 
-**Current state: frontend prototype; production readiness not yet verified.**
+**Current state: partially integrated application; production readiness not yet verified.**
 
-The existing frontend can be developed locally and may be buildable for static hosting, subject to a successful production build and any necessary configuration.
+The frontend build and lint commands pass locally. Authenticated owner management and financial screens use backend APIs; connected public listing discovery can read live API data. The owner dashboard preview and many renter actions remain mock or unavailable.
 
-Boardly is not yet confirmed ready for a complete production deployment because the Python backend, persistent database, production authentication, and end-to-end integration have not been verified as implemented.
+Boardly is not ready for public production deployment. Production hosting/database configuration, account recovery and lifecycle, privacy decisions, backup/restore, monitoring, rollback, and browser-level end-to-end verification remain incomplete. The newest verification workflow also needs isolated database-backed test execution.
 
 A frontend demo deployment may be possible before those components exist, but it must not be presented as a fully functioning production service.
 

@@ -18,6 +18,7 @@ from sqlalchemy.engine import make_url
 from app.db.models import (
     BoardlySession,
     Owner,
+    OwnerInvitation,
     Property,
     RentCharge,
     Room,
@@ -104,6 +105,10 @@ def test_migration_creates_approved_tables_and_postgres_constraints(database_eng
         "properties",
         "rooms",
         "sessions",
+        "owner_invitations",
+        "verification_cases",
+        "verification_documents",
+        "verification_reviews",
         "tenants",
         "room_assignments",
         "rent_charges",
@@ -125,6 +130,14 @@ def test_migration_creates_approved_tables_and_postgres_constraints(database_eng
         and str(column["type"]).upper() == "NUMERIC(12, 2)"
         for column in inspector.get_columns("rooms")
     )
+    invitation_columns = {column["name"] for column in inspector.get_columns("owner_invitations")}
+    assert "token_hash" in invitation_columns
+    assert "token" not in invitation_columns
+    assert "consumed_by_user_id" in invitation_columns
+    owner_columns = {column["name"] for column in inspector.get_columns("owners")}
+    assert "verification_status" in owner_columns
+    user_columns = {column["name"] for column in inspector.get_columns("users")}
+    assert "platform_role" in user_columns
 
 
 def test_application_engine_connects_to_the_dedicated_test_database(database_engine):
@@ -260,6 +273,55 @@ def test_session_lifetime_columns_use_timezone_aware_timestamps(database_engine)
         "revoked_at",
     ):
         assert columns[name]["type"].timezone is True
+
+
+def test_invitation_constraints_reject_raw_shape_and_invalid_states(database_engine):
+    from sqlalchemy.exc import IntegrityError
+
+    now = datetime.now(timezone.utc)
+    with Session(database_engine) as session:
+        session.add(
+            OwnerInvitation(
+                email="NOT-NORMALIZED@example.test",
+                token_hash="a" * 64,
+                created_at=now,
+                expires_at=now + timedelta(hours=24),
+            )
+        )
+        with pytest.raises(IntegrityError):
+            session.commit()
+        session.rollback()
+        invitation = OwnerInvitation(
+            email=f"{uuid4()}@example.test",
+            token_hash="c" * 64,
+            created_at=now,
+            expires_at=now + timedelta(hours=24),
+        )
+        session.add(invitation)
+        session.commit()
+        session.add(
+            OwnerInvitation(
+                email=f"{uuid4()}@example.test",
+                token_hash="c" * 64,
+                created_at=now,
+                expires_at=now + timedelta(hours=24),
+            )
+        )
+        with pytest.raises(IntegrityError):
+            session.commit()
+        session.rollback()
+        session.add(
+            OwnerInvitation(
+                email=f"{uuid4()}@example.test",
+                token_hash="b" * 64,
+                created_at=now,
+                expires_at=now,
+                consumed_at=now,
+            )
+        )
+        with pytest.raises(IntegrityError):
+            session.commit()
+        session.rollback()
 
 
 def test_idle_session_lifetime_slides_with_last_activity(database_engine):
