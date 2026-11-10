@@ -884,7 +884,9 @@
 
 ## Public landing-page QR code — 2026-11-10
 
-- Added `public/boardly-landing-qr.svg`, a printable SVG QR code encoding `https://ubiquitous-platypus-bfb46e.netlify.app`. It uses a white quiet zone and high error correction for print readability.
-- Confirmed the destination responds with the Boardly landing-page HTML. The QR SVG is served by Vite as `/boardly-landing-qr.svg`; no runtime code or project dependency was added.
-- Updated `README.md` with the asset location, encoded destination, and a reminder to regenerate the code if the public URL changes.
-- Validation: `npm.cmd run build` **PASS** (includes TypeScript checks and copied the public SVG into the build; existing large-chunk advisory remains); `npm.cmd run lint` **PASS**. The generated SVG was inspected, but a physical phone-camera scan was not performed.
+- Initial asset `public/boardly-landing-qr.svg` encoded the public site root, which opens the landing page rather than the owner dashboard. It was generated as SVG and was not verified using a QR decoder at that time.
+- Replaced it with `public/boardly-dashboard-qr.png`, encoding `https://ubiquitous-platypus-bfb46e.netlify.app/?view=owner-dashboard`. The PNG is 1023 × 1023 with high error correction and a white quiet zone.
+- Added the `view=owner-dashboard` deep link for demo mode. It opens only the existing fictional, non-authenticated owner preview. In connected mode the query cannot bypass session authentication.
+- Updated `README.md` with the destination and sample-data limitations. The deployed Netlify site must receive the updated frontend before the deep link can open the preview directly.
+- Validation: generated PNG independently decoded to the exact URL using ZXing; frontend build/typecheck, lint, and focused Playwright tests passed. A physical phone-camera scan was not performed.
+- Broader `frontend-mode.spec.ts` run: **8 passed, 3 failed**. The two QR deep-link tests passed again in a focused run. One connected-session test passed on isolated rerun; unrelated existing landing/login selector expectations still fail (`Get started` and `Log in`) and one full-suite navigation timed out. These unrelated tests were not changed.
