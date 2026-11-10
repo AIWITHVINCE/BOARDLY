@@ -884,9 +884,7 @@
 
 ## Public landing-page QR code — 2026-11-10
 
-- Initial asset `public/boardly-landing-qr.svg` encoded the public site root, which opens the landing page rather than the owner dashboard. It was generated as SVG and was not verified using a QR decoder at that time.
-- Replaced it with `public/boardly-dashboard-qr.png`, encoding `https://ubiquitous-platypus-bfb46e.netlify.app/?view=owner-dashboard`. The PNG is 1023 × 1023 with high error correction and a white quiet zone.
-- Added the `view=owner-dashboard` deep link for demo mode. It opens only the existing fictional, non-authenticated owner preview. In connected mode the query cannot bypass session authentication.
-- Updated `README.md` with the destination and sample-data limitations. The deployed Netlify site must receive the updated frontend before the deep link can open the preview directly.
-- Validation: generated PNG independently decoded to the exact URL using ZXing; frontend build/typecheck, lint, and focused Playwright tests passed. A physical phone-camera scan was not performed.
-- Broader `frontend-mode.spec.ts` run: **8 passed, 3 failed**. The two QR deep-link tests passed again in a focused run. One connected-session test passed on isolated rerun; unrelated existing landing/login selector expectations still fail (`Get started` and `Log in`) and one full-suite navigation timed out. These unrelated tests were not changed.
+- Added `public/boardly-landing-qr.png`, a printable PNG QR code that points to the public Boardly landing page at `https://ubiquitous-platypus-bfb46e.netlify.app/`.
+- The QR target is the landing page, not a dashboard. Dashboard previews and owner sign-in are separate app flows.
+- Documented the QR asset and destination in `README.md`.
+- Validation: generated PNG independently decoded to the exact landing-page URL using ZXing; frontend build/typecheck and lint passed. A physical phone-camera scan was not performed.

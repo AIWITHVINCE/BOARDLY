@@ -32,11 +32,11 @@ The app uses sample listing data and does not have accounts, a backend, a paymen
 
 Maps are rendered with Leaflet and OpenStreetMap tiles, with attribution shown on the map. Tile loading requires an internet connection and is subject to the OpenStreetMap tile usage policy. Listing search filters the sample data; it does not geocode arbitrary addresses.
 
-## Owner dashboard preview QR code
+## Public landing-page QR code
 
-The printable PNG QR code is [public/boardly-dashboard-qr.png](./public/boardly-dashboard-qr.png). It opens `https://ubiquitous-platypus-bfb46e.netlify.app/?view=owner-dashboard`, which takes visitors directly to the owner dashboard **sample preview**. This is not a real owner account or private dashboard; it contains fictional data and is not authenticated or persistent.
+The printable PNG QR code is [public/boardly-landing-qr.png](./public/boardly-landing-qr.png). It opens the public landing page at `https://ubiquitous-platypus-bfb46e.netlify.app/`.
 
-Deploy the updated frontend before using this QR code: the `view=owner-dashboard` link requires the application change that recognizes it. Print the PNG without cropping its white border. If the public URL changes, regenerate the QR asset and update this destination.
+Print the PNG without cropping its white border. If the public URL changes, regenerate the QR asset and update this destination.
 
 ## Checks
 

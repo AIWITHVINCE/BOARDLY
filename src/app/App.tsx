@@ -426,9 +426,7 @@ function AuthenticatedOwnerWorkspace({ session, onLogout }: { session: AuthRespo
 
 function App() {
   const frontendMode = getFrontendMode()
-  const ownerPreviewLink = new URLSearchParams(window.location.search).get('view') === 'owner-dashboard'
-  const openOwnerPreviewDirectly = ownerPreviewLink && frontendMode.kind === 'demo'
-  const [dashboardVisible, setDashboardVisible] = useState(openOwnerPreviewDirectly)
+  const [dashboardVisible, setDashboardVisible] = useState(false)
   const [authenticatedSession, setAuthenticatedSession] = useState<AuthResponse | null>(null)
   const [activeNav, setActiveNav] = useState('Dashboard')
   const [dashboardData, setDashboardData] = useState(loadDashboardData)
@@ -439,9 +437,7 @@ function App() {
   const [genderPolicyDraft, setGenderPolicyDraft] = useState<GenderPolicy>(dashboardData.genderPolicy)
   const [modal, setModal] = useState<ModalState>(null)
   const [modalError, setModalError] = useState('')
-  const [notice, setNotice] = useState(openOwnerPreviewDirectly
-    ? 'Owner portal preview · sample data only · not authenticated or verified. Do not enter real personal details.'
-    : '')
+  const [notice, setNotice] = useState('')
   const [assistantOpen, setAssistantOpen] = useState(false)
   const [assistantDraft, setAssistantDraft] = useState('')
   const [assistantMessages, setAssistantMessages] = useState<AssistantMessage[]>([

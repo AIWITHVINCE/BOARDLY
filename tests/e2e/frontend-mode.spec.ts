@@ -140,36 +140,6 @@ test('missing and invalid mode use the fictional demo without API requests', asy
   }
 })
 
-test('owner dashboard QR link opens the sample preview directly in demo mode', async ({ page }) => {
-  const app = await startModeServer(undefined, undefined)
-  try {
-    const requests = await interceptRequests(page, (route) => mockApi(route, false))
-    await page.goto(`${app.baseUrl}/?view=owner-dashboard`)
-    await expect(page.getByText('Prototype demo')).toBeVisible()
-    await expect(page.getByText('Owner portal preview · sample data only · not authenticated or verified. Do not enter real personal details.')).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Dashboard' })).toBeVisible()
-    expect(requests.apiRequests).toEqual([])
-    expect(requests.externalRequests).toEqual([])
-  } finally {
-    await app.close()
-  }
-})
-
-test('owner dashboard QR link does not bypass connected-mode authentication', async ({ page }) => {
-  const app = await startModeServer('connected', apiOrigin)
-  try {
-    const requests = await interceptRequests(page, (route) => mockApi(route, false))
-    await page.goto(`${app.baseUrl}/?view=owner-dashboard`)
-    await expect(page.getByText('Prototype demo')).toHaveCount(0)
-    await expect(page.getByText('Boardly owner workspace')).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'Log in' }).first()).toBeVisible()
-    expect(requests.apiRequests).toContain('GET /api/v1/auth/session')
-    expect(requests.externalRequests).toEqual([])
-  } finally {
-    await app.close()
-  }
-})
-
 test('demo registration cannot authenticate or claim success', async ({ page }) => {
   const app = await startModeServer(undefined, apiOrigin)
   try {
