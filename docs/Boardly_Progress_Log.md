@@ -881,3 +881,10 @@
 - Verified both `BOARDLY` and `BOARDLY_TEST` report revision `ea73c4d2b961`. `alembic check` against `BOARDLY` and `BOARDLY_TEST` reported **No new upgrade operations detected**.
 - Python syntax checks for the limiter/model/migration/test files and `git diff --check` passed. No database-writing integration tests were run against `BOARDLY`; previously recorded persistent test-database fixture failures remain unresolved.
 - Production remains unconfigured and untouched.
+
+## Public landing-page QR code — 2026-11-10
+
+- Added `public/boardly-landing-qr.svg`, a printable SVG QR code encoding `https://ubiquitous-platypus-bfb46e.netlify.app`. It uses a white quiet zone and high error correction for print readability.
+- Confirmed the destination responds with the Boardly landing-page HTML. The QR SVG is served by Vite as `/boardly-landing-qr.svg`; no runtime code or project dependency was added.
+- Updated `README.md` with the asset location, encoded destination, and a reminder to regenerate the code if the public URL changes.
+- Validation: `npm.cmd run build` **PASS** (includes TypeScript checks and copied the public SVG into the build; existing large-chunk advisory remains); `npm.cmd run lint` **PASS**. The generated SVG was inspected, but a physical phone-camera scan was not performed.
