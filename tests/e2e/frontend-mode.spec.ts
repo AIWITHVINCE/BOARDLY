@@ -135,10 +135,10 @@ test('missing and invalid mode use the fictional demo without API requests', asy
       await expect(page.locator('.app-shell')).toBeVisible()
       await page.getByRole('button', { name: 'Settings' }).click()
       await expect(page.getByRole('group', { name: 'Dashboard theme' })).toBeVisible()
-      await page.getByRole('button', { name: 'Dark' }).click()
-      await expect(page.locator('.app-shell')).toHaveClass(/theme-dark/)
-      await page.getByRole('button', { name: 'Use Ruby Red accent' }).click()
-      await expect(page.locator('.app-shell')).toHaveCSS('--boardly-accent', '#E0115F')
+      await expect(page.getByRole('button', { name: 'Dark' })).toHaveCount(0)
+      await expect(page.locator('.app-shell')).toHaveClass(/theme-light/)
+      await page.getByRole('button', { name: 'Use Deep Onyx accent' }).click()
+      await expect(page.locator('.app-shell')).toHaveCSS('--boardly-accent', '#07191E')
       await expect(page.locator('.app-shell')).toHaveCSS('--boardly-accent-foreground', '#ffffff')
       await page.getByRole('button', { name: 'Log out' }).click()
       await expect(page.locator('.app-shell')).toHaveCount(0)
@@ -194,6 +194,231 @@ test('connected mode restores an authenticated session before showing the owner 
     await expect(page.getByText('Boardly owner workspace')).toBeVisible()
     await expect(page.getByText('Signed in as pilot-owner@example.test.')).toBeVisible()
     expect(requests.apiRequests).toContain('GET /api/v1/auth/session')
+    expect(requests.externalRequests).toEqual([])
+  } finally {
+    await app.close()
+  }
+})
+
+test('renter account can submit and review a stay request without exposing owner data', async ({ page }) => {
+  const app = await startModeServer('connected', apiOrigin)
+  let authenticated = false
+  try {
+    const requests = await interceptRequests(page, async (route) => {
+      const url = new URL(route.request().url())
+      if (url.pathname === '/api/v1/auth/session') {
+        await route.fulfill(authenticated
+          ? { status: 200, contentType: 'application/json', body: JSON.stringify({ email: 'renter@example.test', csrf_token: 'renter-csrf', platform_role: 'renter', verification_status: 'renter', is_verified: false }) }
+          : { status: 401, contentType: 'application/json', body: JSON.stringify({ detail: 'Authentication required.' }) })
+        return
+      }
+      if (url.pathname === '/api/v1/auth/renter/register') {
+        authenticated = true
+        await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ email: 'renter@example.test', csrf_token: 'renter-csrf', platform_role: 'renter', verification_status: 'renter', is_verified: false }) })
+        return
+      }
+      if (url.pathname === '/api/v1/public/listings') {
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [{ id: 'property-1', name: 'Sample House', address_line1: '1 Test Street', barangay: 'Test Barangay', city: 'Test City', province: 'Test Province', postal_code: '8000', description: 'A live listing.', amenities: [], available_rooms: 1, rooms: [{ id: 'room-1', name: 'Room 01', room_type: 'single', monthly_rent: '6500.00', availability_status: 'available', amenities: [] }] }] }) })
+        return
+      }
+      if (url.pathname === '/api/v1/renter/stay-requests' && route.request().method() === 'GET') {
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [] }) })
+        return
+      }
+      if (url.pathname === '/api/v1/public/stay-requests' && route.request().method() === 'POST') {
+        await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ id: 'request-1', property_name: 'Sample House', room_name: 'Room 01', status: 'pending', owner_response: null, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' }) })
+        return
+      }
+      if (url.pathname === '/api/v1/auth/logout') {
+        await route.fulfill({ status: 204 })
+        return
+      }
+      await mockApi(route, false)
+    })
+
+    await page.goto(app.baseUrl)
+    await page.getByRole('button', { name: 'Log in' }).first().click()
+    await page.getByRole('button', { name: 'Create a renter account' }).click()
+    await page.getByLabel('Nickname').fill('Renter One')
+    await page.getByLabel('Email').fill('renter@example.test')
+    await page.locator('input[name="password"]').fill('renter-password-123')
+    await page.locator('input[name="confirmPassword"]').fill('renter-password-123')
+    await page.getByRole('button', { name: 'Continue to room finder' }).click()
+    await expect(page.getByRole('heading', { name: 'Find your next room' })).toBeVisible()
+    await page.getByLabel('Your name').fill('Renter One')
+    await page.getByLabel('Phone number').fill('+639171234567')
+    await page.getByLabel('Message (optional)').fill('I would like to view this room.')
+    await page.getByRole('button', { name: 'Send stay request' }).click()
+    await expect(page.getByText('Stay request sent. The owner will review it from their workspace.')).toBeVisible()
+    expect(requests.apiRequests).toContain('POST /api/v1/auth/renter/register')
+    expect(requests.apiRequests).toContain('POST /api/v1/public/stay-requests')
+    expect(requests.externalRequests).toEqual([])
+  } finally {
+    await app.close()
+  }
+})
+
+test('authenticated owner dashboard loads live summary and property records', async ({ page }) => {
+  const app = await startModeServer('connected', apiOrigin)
+  try {
+    const requests = await interceptRequests(page, (route) => mockApi(route, true))
+    await page.goto(app.baseUrl)
+    await expect(page.getByRole('heading', { name: 'Your real dashboard' })).toBeVisible()
+    await expect(page.getByText('These figures come from your authenticated Boardly records.')).toBeVisible()
+    await expect(page.getByText('Financial snapshot')).toBeVisible()
+    expect(requests.apiRequests).toContain('GET /api/v1/auth/session')
+    expect(requests.apiRequests).toContain('GET /api/v1/dashboard/summary')
+    expect(requests.apiRequests).toContain('GET /api/v1/properties')
+    expect(requests.externalRequests).toEqual([])
+  } finally {
+    await app.close()
+  }
+})
+
+test('owner dashboard refreshes after a property is created and logout returns to sign-in', async ({ page }) => {
+  const app = await startModeServer('connected', apiOrigin)
+  const properties: Record<string, unknown>[] = []
+  let summaryRequests = 0
+  let sessionReads = 0
+  try {
+    const requests = await interceptRequests(page, async (route) => {
+      const url = new URL(route.request().url())
+      if (url.pathname === '/api/v1/auth/session') {
+        sessionReads += 1
+        await route.fulfill(sessionReads === 1
+          ? {
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify({
+              email: 'pilot-owner@example.test',
+              csrf_token: 'synthetic-csrf-token',
+              platform_role: 'owner',
+              verification_status: 'verified',
+              is_verified: true,
+            }),
+          }
+          : { status: 401, contentType: 'application/json', body: JSON.stringify({ detail: 'Authentication required.' }) })
+        return
+      }
+      if (url.pathname === '/api/v1/dashboard/summary') {
+        summaryRequests += 1
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            period: { from: '2026-01-01', to: '2026-01-31' },
+            basis: 'cash', currency: 'PHP',
+            rooms: { total: properties.reduce((total, property) => total + ((property.rooms as unknown[] | undefined)?.length ?? 0), 0), occupied: 0 },
+            rent_charges_due: '0.00', rent_received_net: '0.00', other_income_received: '0.00',
+            expenses_paid: '0.00', outstanding_as_of_end: '0.00', overdue_as_of_end: '0.00', net_cash_result: '0.00',
+          }),
+        })
+        return
+      }
+      if (url.pathname === '/api/v1/properties' && route.request().method() === 'GET') {
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: properties }) })
+        return
+      }
+      if (url.pathname === '/api/v1/properties' && route.request().method() === 'POST') {
+        const property = {
+          id: 'synthetic-property-1',
+          ...route.request().postDataJSON(),
+          amenities: [],
+          rooms: [],
+          created_at: '2026-01-01T00:00:00Z',
+          updated_at: '2026-01-01T00:00:00Z',
+        }
+        properties.push(property)
+        await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(property) })
+        return
+      }
+      const roomMatch = url.pathname.match(/^\/api\/v1\/properties\/([^/]+)\/rooms$/)
+      if (roomMatch && route.request().method() === 'POST') {
+        const property = properties.find((item) => item.id === roomMatch[1])
+        if (!property) {
+          await route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ detail: 'Property not found.' }) })
+          return
+        }
+        const room = {
+          id: 'synthetic-room-1',
+          property_id: roomMatch[1],
+          ...route.request().postDataJSON(),
+          availability_status: route.request().postDataJSON().status,
+          created_at: '2026-01-01T00:00:00Z',
+          updated_at: '2026-01-01T00:00:00Z',
+        }
+        property.rooms = [...((property.rooms as unknown[]) ?? []), room]
+        await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(room) })
+        return
+      }
+      if (url.pathname === '/api/v1/auth/logout') {
+        await route.fulfill({ status: 204 })
+        return
+      }
+      await mockApi(route, true)
+    })
+
+    await page.goto(app.baseUrl)
+    await expect(page.getByRole('heading', { name: 'Your real dashboard' })).toBeVisible()
+    await page.getByRole('button', { name: 'Properties & rooms' }).click()
+    await expect(page.getByRole('heading', { name: 'Owner property setup' })).toBeVisible()
+    await page.getByPlaceholder('Property name').fill('Synthetic House')
+    await page.getByPlaceholder('Address line 1').fill('1 Test Street')
+    await page.getByPlaceholder('Barangay').fill('Test Barangay')
+    await page.getByPlaceholder('City').fill('Test City')
+    await page.getByPlaceholder('Province').fill('Test Province')
+    await page.getByPlaceholder('Postal code').fill('8000')
+    await page.getByRole('button', { name: 'Create property' }).click()
+    await expect(page.getByText('Property created: Synthetic House')).toBeVisible()
+    await page.getByPlaceholder('Room name').fill('Room 01')
+    await page.getByPlaceholder('Rent amount').fill('6500')
+    await page.getByRole('button', { name: 'Add room' }).click()
+    await expect(page.getByText('Room created: Room 01')).toBeVisible()
+    await page.getByRole('button', { name: 'Dashboard' }).click()
+    await expect(page.getByRole('heading', { name: 'Your real dashboard' })).toBeVisible()
+    await page.getByRole('button', { name: 'Refresh data' }).click()
+    await expect(page.getByText('Synthetic House').first()).toBeVisible()
+    await expect(page.getByText('1 room · 0 occupied')).toBeVisible()
+    expect(summaryRequests).toBeGreaterThanOrEqual(2)
+    await page.getByRole('button', { name: 'Log out' }).click()
+    await expect(page.getByRole('button', { name: 'Log in' }).first()).toBeVisible()
+    expect(requests.apiRequests).toContain('POST /api/v1/properties')
+    expect(requests.apiRequests).toContain('POST /api/v1/auth/logout')
+    expect(requests.externalRequests).toEqual([])
+  } finally {
+    await app.close()
+  }
+})
+
+test('authenticated owner workspace navigates between real sections and settings', async ({ page }) => {
+  const app = await startModeServer('connected', apiOrigin)
+  try {
+    const requests = await interceptRequests(page, (route) => mockApi(route, true))
+    await page.goto(app.baseUrl)
+    await expect(page.getByRole('heading', { name: 'Your real dashboard' })).toBeVisible()
+
+    await page.getByRole('button', { name: 'Properties & rooms' }).click()
+    await expect(page.getByRole('heading', { name: 'Owner property setup' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Your real dashboard' })).toHaveCount(0)
+
+    await page.getByRole('button', { name: 'Tenants' }).click()
+    await expect(page.getByRole('heading', { name: 'Tenants and room assignments' })).toBeVisible()
+
+    await page.getByRole('button', { name: 'Stay requests' }).click()
+    await expect(page.getByRole('heading', { name: 'Stay requests' })).toBeVisible()
+
+    await page.getByRole('button', { name: 'Finance' }).click()
+    await expect(page.getByRole('heading', { name: 'Owner finances' })).toBeVisible()
+
+    await page.getByRole('button', { name: 'Verification' }).click()
+    await expect(page.getByRole('heading', { name: 'Owner verification' })).toBeVisible()
+
+    await page.getByRole('button', { name: 'Settings' }).click()
+    await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Dark' })).toHaveCount(0)
+    await expect(page.locator('.connected-owner-shell')).toHaveClass(/theme-light/)
+    await page.getByRole('button', { name: 'Use Deep Onyx accent' }).click()
+    await expect(page.locator('.connected-owner-shell')).toHaveCSS('--boardly-accent', '#07191E')
     expect(requests.externalRequests).toEqual([])
   } finally {
     await app.close()

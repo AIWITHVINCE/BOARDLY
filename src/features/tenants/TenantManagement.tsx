@@ -108,11 +108,11 @@ export default function TenantManagement() {
 
   return <section aria-labelledby="tenant-management-title" style={{ marginTop: '1.5rem', border: '1px solid #dbe3ee', borderRadius: 16, padding: '1.25rem' }}>
     <h2 id="tenant-management-title" style={{ marginTop: 0 }}>Tenants and room assignments</h2>
-    <div role="note" style={{ padding: '0.9rem 1rem', borderRadius: 10, background: '#fff7e6', color: '#704c00', marginBottom: '1rem' }}>
+    <div className="owner-warning-card" role="note" style={{ padding: '0.9rem 1rem', borderRadius: 10, marginBottom: '1rem' }}>
       Use fictional tenant records only. Boardly’s privacy notice and retention schedule must be finalized before real tenant information is entered. The checkbox below confirms that you communicated your tenant privacy notice; it is not tenant consent.
     </div>
     {message && <p role="status">{message}</p>}
-    {error && <p role="alert" style={{ color: '#b42318' }}>{error}</p>}
+    {error && <p className="owner-error-copy" role="alert">{error}</p>}
 
     <div style={{ display: 'grid', gap: '1.25rem', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))' }}>
       <form onSubmit={(event) => void submitTenant(event)} style={{ display: 'grid', gap: '.65rem' }}>
@@ -148,8 +148,8 @@ export default function TenantManagement() {
         <ul style={{ listStyle: 'none', padding: 0, display: 'grid', gap: '.75rem' }}>
           {tenants.map((tenant) => {
             const active = assignments.some((assignment) => assignment.tenant_id === tenant.id && assignment.state === 'active')
-            return <li key={tenant.id} style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: '.8rem', display: 'flex', gap: '1rem', justifyContent: 'space-between', flexWrap: 'wrap' }}>
-              <div><strong>{tenant.full_name}</strong><div style={{ color: '#64748b', fontSize: '.9rem' }}>{tenant.phone_number || 'No phone'} · {active ? 'Active assignment' : tenant.anonymized_at ? 'Identifiers removed' : tenant.archived_at ? 'Archived' : 'No active assignment'}</div></div>
+            return <li key={tenant.id} className="owner-record-card" style={{ borderRadius: 10, padding: '.8rem', display: 'flex', gap: '1rem', justifyContent: 'space-between', flexWrap: 'wrap' }}>
+              <div><strong>{tenant.full_name}</strong><div className="owner-muted-copy" style={{ fontSize: '.9rem' }}>{tenant.phone_number || 'No phone'} · {active ? 'Active assignment' : tenant.anonymized_at ? 'Identifiers removed' : tenant.archived_at ? 'Archived' : 'No active assignment'}</div></div>
               <div style={{ display: 'flex', gap: '.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
                 {!tenant.anonymized_at && !active && tenant.archived_at === null && <button className="button button-secondary" type="button" onClick={() => void runAction(() => tenantAction(tenant.id, 'archive'), 'Tenant archived.')}>Archive</button>}
                 {!tenant.anonymized_at && tenant.archived_at !== null && <button className="button button-secondary" type="button" onClick={() => void runAction(() => tenantAction(tenant.id, 'restore'), 'Tenant restored.')}>Restore</button>}
@@ -170,8 +170,8 @@ export default function TenantManagement() {
       {assignments.length === 0 ? <p>No assignments yet.</p> : <ul style={{ listStyle: 'none', padding: 0, display: 'grid', gap: '.75rem' }}>
         {assignments.map((assignment) => {
           const destinations = assignableRooms.filter((room) => room.id !== assignment.room_id)
-          return <li key={assignment.id} style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: '.8rem', display: 'flex', gap: '1rem', justifyContent: 'space-between', flexWrap: 'wrap' }}>
-            <div><strong>{assignment.tenant_name}</strong><div style={{ color: '#64748b', fontSize: '.9rem' }}>{assignment.room_name || 'Room'} · {assignment.state} · {assignment.start_date}{assignment.end_date ? ` to ${assignment.end_date}` : ''} · ₱{Number(assignment.agreed_rent).toLocaleString('en-PH')}</div></div>
+          return <li key={assignment.id} className="owner-record-card" style={{ borderRadius: 10, padding: '.8rem', display: 'flex', gap: '1rem', justifyContent: 'space-between', flexWrap: 'wrap' }}>
+            <div><strong>{assignment.tenant_name}</strong><div className="owner-muted-copy" style={{ fontSize: '.9rem' }}>{assignment.room_name || 'Room'} · {assignment.state} · {assignment.start_date}{assignment.end_date ? ` to ${assignment.end_date}` : ''} · ₱{Number(assignment.agreed_rent).toLocaleString('en-PH')}</div></div>
             {assignment.state === 'active' && <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
               <button className="button button-secondary" type="button" onClick={() => void runAction(() => endRoomAssignment(assignment.id, today), 'Assignment ended.')}>End today</button>
               {destinations.length > 0 && <>

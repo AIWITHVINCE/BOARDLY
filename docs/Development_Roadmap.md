@@ -87,12 +87,14 @@ This roadmap organizes Boardly's development into phases. Each phase should be t
 - [ ] Replace remaining mock-data operations with API calls where an approved backend contract exists.
 - [x] Add loading, success, empty, and error states to the connected workflows.
 - [x] Show specific actionable API validation/conflict messages while hiding unexpected development/server details from users.
-- [ ] Test owner and renter workflows end to end.
+- [x] Test the connected owner property, room, tenant, assignment, and finance workflows end to end in `tests/e2e/owner-workflow.spec.ts`.
 - [x] Verify backend owner-scope and unauthorized-access behavior through backend integration tests.
-- [ ] Verify connected frontend data persists after refreshing or signing out in browser E2E tests.
-- [ ] Implement renter stay requests and owner responses; the API contract and required renter-data handling are not yet approved/implemented.
+- [x] Verify connected owner data persists after browser refresh and backend restart in the owner workflow E2E coverage.
+- [x] Test the authenticated renter account and stay-request submission flow in connected frontend E2E coverage.
+- [x] Implement the approved renter account, stay-request submission, renter request history, and owner-scoped accept/decline API contract.
+- [x] Define the approved renter-account and stay-request contract: authenticated renter accounts, owner-scoped request visibility, room/property validation, and stored renter contact details.
 
-**Current limitation:** The seeded owner dashboard and renter preview still contain mock data. The authenticated owner workspace uses the backend APIs. Public listing browsing can load live API data, but renter accounts, stay requests, and messaging are not connected workflows.
+**Current limitation:** The seeded owner dashboard and renter preview still contain mock data. The authenticated owner workspace and authenticated renter stay-request workflow use backend APIs. Public listing browsing can load live API data. Renter messaging, retention automation, spam protection, and production privacy-policy decisions remain incomplete.
 
 **Completion goal:** The frontend uses real backend data for implemented features.
 

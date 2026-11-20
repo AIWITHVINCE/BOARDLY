@@ -29,6 +29,7 @@ from app.routers.financial import router as financial_router
 from app.routers.public import router as public_router
 from app.routers.profile import router as profile_router
 from app.routers.verification import router as verification_router
+from app.routers.stay_requests import router as stay_requests_router
 
 
 configure_logging()
@@ -369,6 +370,7 @@ app.include_router(financial_router)
 app.include_router(public_router)
 app.include_router(profile_router)
 app.include_router(verification_router)
+app.include_router(stay_requests_router)
 
 
 @app.exception_handler(SQLAlchemyError)

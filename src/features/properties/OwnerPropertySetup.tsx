@@ -313,7 +313,7 @@ export default function OwnerPropertySetup() {
       <div className="panel-header">
         <div>
           <h2>Owner property setup</h2>
-          <p style={{ margin: '0.25rem 0 0', color: '#64748b' }}>Create and manage your persistent property and room records.</p>
+          <p className="owner-muted-copy" style={{ margin: '0.25rem 0 0' }}>Create and manage your persistent property and room records.</p>
         </div>
       </div>
 
@@ -372,19 +372,19 @@ export default function OwnerPropertySetup() {
       <div style={{ marginTop: '1.25rem' }}>
         <h3 style={{ margin: '0 0 0.75rem' }}>Current property list</h3>
         {loading ? (
-          <p role="status" style={{ color: '#64748b' }}>Loading properties…</p>
+          <p className="owner-muted-copy" role="status">Loading properties…</p>
         ) : propertyLoadError ? (
-          <p role="alert" style={{ color: '#b42318' }}>Unable to load properties: {propertyLoadError}</p>
+          <p className="owner-error-copy" role="alert">Unable to load properties: {propertyLoadError}</p>
         ) : properties.length === 0 ? (
-          <p style={{ color: '#64748b' }}>No properties created yet.</p>
+          <p className="owner-muted-copy">No properties created yet.</p>
         ) : (
           <div style={{ display: 'grid', gap: '0.75rem' }}>
             {properties.map((property) => (
-              <div key={property.id} style={{ border: '1px solid #e2e8f0', borderRadius: '12px', padding: '0.75rem', background: '#f8fafc' }}>
+              <div key={property.id} className="owner-record-card" style={{ borderRadius: '12px', padding: '0.75rem' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', alignItems: 'center' }}>
                   <strong>{property.name}</strong>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                    <span style={{ fontSize: '0.8rem', color: '#475569' }}>{property.status}</span>
+                    <span className="owner-muted-copy" style={{ fontSize: '0.8rem' }}>{property.status}</span>
                     <button type="button" className="button button-secondary" aria-label={`Edit property ${property.name}`} onClick={() => {
                       setPropertyEditForm({
                         name: property.name,
@@ -402,10 +402,10 @@ export default function OwnerPropertySetup() {
                     }}>Edit</button>
                   </div>
                 </div>
-                <div style={{ color: '#475569', marginTop: '0.25rem' }}>
+                <div className="owner-muted-copy" style={{ marginTop: '0.25rem' }}>
                   {property.address_line1}, {property.barangay}, {property.city}, {property.province} {property.postal_code}
                 </div>
-                <p style={{ color: '#475569', margin: '0.5rem 0' }} aria-label="Saved property amenities">
+                <p className="owner-muted-copy" style={{ margin: '0.5rem 0' }} aria-label="Saved property amenities">
                   Property amenities: {property.amenities.length ? property.amenities.map((key) => propertyAmenityLabels[key] ?? key).join(' · ') : 'None'}
                 </p>
                 {editingPropertyId === property.id && (
@@ -425,12 +425,12 @@ export default function OwnerPropertySetup() {
                       <button type="submit" className="button button-primary" disabled={savingEdit}>Save property changes</button>
                       <button type="button" className="button button-secondary" disabled={savingEdit} onClick={() => setEditingPropertyId(null)}>Cancel</button>
                     </div>
-                    {propertyEditError && <p role="alert" style={{ color: '#b42318' }}>{propertyEditError}</p>}
+                    {propertyEditError && <p className="owner-error-copy" role="alert">{propertyEditError}</p>}
                   </form>
                 )}
                 <div style={{ marginTop: '0.5rem', display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
                   {(property.rooms ?? []).map((room) => (
-                    <article key={room.id} style={{ display: 'grid', gap: '0.35rem', background: '#dbeafe', color: '#1d4ed8', borderRadius: '10px', padding: '0.65rem', fontSize: '0.8rem' }}>
+                    <article key={room.id} className="owner-info-card" style={{ display: 'grid', gap: '0.35rem', borderRadius: '10px', padding: '0.65rem', fontSize: '0.8rem' }}>
                       <strong>{room.name} · {room.room_type} · ₱{room.rent_amount.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
                       <span>{room.status === 'occupied' ? 'Occupied · active assignment' : room.availability_status}</span>
                       <span aria-label={`Saved room amenities for ${room.name}`}>
@@ -451,7 +451,7 @@ export default function OwnerPropertySetup() {
                             <button type="submit" className="button button-primary" disabled={savingEdit}>Save room changes</button>
                             <button type="button" className="button button-secondary" disabled={savingEdit} onClick={() => setEditingRoomId(null)}>Cancel</button>
                           </div>
-                          {roomEditError && <p role="alert" style={{ color: '#b42318' }}>{roomEditError}</p>}
+                          {roomEditError && <p className="owner-error-copy" role="alert">{roomEditError}</p>}
                         </form>
                       ) : (
                         <button type="button" className="button button-secondary" aria-label={`Edit room ${room.name}`} onClick={() => {
@@ -472,7 +472,7 @@ export default function OwnerPropertySetup() {
       {selectedProperty && (
         <div style={{ marginTop: '1rem', borderTop: '1px solid #e2e8f0', paddingTop: '1rem' }}>
           <h4 style={{ margin: 0 }}>Selected property: {selectedProperty.name}</h4>
-          <p style={{ color: '#475569', margin: '0.5rem 0 0' }}>
+          <p className="owner-muted-copy" style={{ margin: '0.5rem 0 0' }}>
             {selectedProperty.rooms.length} room{selectedProperty.rooms.length === 1 ? '' : 's'} currently linked.
           </p>
         </div>

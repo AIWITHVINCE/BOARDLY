@@ -57,7 +57,7 @@ export default function VerificationManagement() {
   return <section aria-labelledby="verification-title" style={{ margin: '1.5rem 0', padding: '1.25rem', border: '1px solid #dbe5ef', borderRadius: '.75rem' }}>
     <h2 id="verification-title" style={{ marginTop: 0 }}>Owner verification</h2>
     <p>Status: <strong>{statusSummary}</strong></p>
-    {verification?.reviewer_note && <p role="alert" style={{ color: '#a11d1d', fontWeight: 600 }}>Review feedback: {verification.reviewer_note}</p>}
+    {verification?.reviewer_note && <p className="owner-error-copy" role="alert" style={{ fontWeight: 600 }}>Review feedback: {verification.reviewer_note}</p>}
     {verification?.status === 'needs_more_information' && <p>Upload the missing or corrected documents, then submit again for another review.</p>}
     {verification?.status === 'rejected' && <p>Your documents were not approved. Upload replacement documents and resubmit for review.</p>}
     {verification?.status === 'suspended' && <p>This account is suspended. Please contact Boardly staff for the next steps.</p>}
@@ -66,10 +66,10 @@ export default function VerificationManagement() {
       const document = documents.get(type)
       return <div key={type} style={{ margin: '.75rem 0' }}>
         <strong>{labels[type]}</strong>
-        <div style={{ color: '#475467', fontSize: '.92rem', marginTop: '.2rem' }}>
+        <div className="owner-muted-copy" style={{ fontSize: '.92rem', marginTop: '.2rem' }}>
           {document ? `Uploaded: ${document.filename} (${document.status})` : 'Not uploaded'}
         </div>
-        {document && <div style={{ color: '#64748b', fontSize: '.83rem' }}>Stored {new Date(document.uploaded_at).toLocaleString('en-PH')}</div>}
+        {document && <div className="owner-muted-copy" style={{ fontSize: '.83rem' }}>Stored {new Date(document.uploaded_at).toLocaleString('en-PH')}</div>}
         <label style={{ display: 'block', marginTop: '.4rem' }}>
           <span className="sr-only">Upload {labels[type]}</span>
           <input type="file" accept="application/pdf,image/jpeg,image/png" disabled={busy || verification?.status === 'verified'} onChange={(event) => { const file = event.target.files?.[0]; if (file) void upload(type, file); event.currentTarget.value = '' }} />

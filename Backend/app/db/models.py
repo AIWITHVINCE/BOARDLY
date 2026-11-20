@@ -43,7 +43,7 @@ class User(TimestampMixin, Base):
     __table_args__ = (
         CheckConstraint("email = lower(btrim(email))", name="normalized_email"),
         CheckConstraint(
-            "platform_role IN ('owner', 'verification_reviewer', 'verification_admin')",
+            "platform_role IN ('owner', 'renter', 'verification_reviewer', 'verification_admin')",
             name="valid_platform_role",
         ),
         UniqueConstraint("email", name="email"),
@@ -350,6 +350,63 @@ class Room(TimestampMixin, Base):
     availability_status: Mapped[str] = mapped_column(
         String(16), nullable=False, server_default="available"
     )
+
+
+class StayRequest(TimestampMixin, Base):
+    __tablename__ = "stay_requests"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["property_id", "owner_id"],
+            ["properties.id", "properties.owner_id"],
+            name="fk_stay_requests_property_owner",
+        ),
+        ForeignKeyConstraint(
+            ["room_id", "owner_id"],
+            ["rooms.id", "rooms.owner_id"],
+            name="fk_stay_requests_room_owner",
+        ),
+        ForeignKeyConstraint(["renter_user_id"], ["users.id"], ondelete="CASCADE"),
+        CheckConstraint(
+            "status IN ('pending', 'accepted', 'declined', 'cancelled')",
+            name="valid_stay_request_status",
+        ),
+        CheckConstraint(
+            "length(btrim(renter_name)) BETWEEN 1 AND 200",
+            name="valid_stay_request_name",
+        ),
+        CheckConstraint(
+            "renter_name !~ '[[:cntrl:]]'",
+            name="stay_request_name_without_control_characters",
+        ),
+        CheckConstraint(
+            "renter_phone ~ '^\\+[1-9][0-9]{1,14}$'",
+            name="valid_stay_request_phone",
+        ),
+        CheckConstraint(
+            "message IS NULL OR length(message) <= 2000",
+            name="valid_stay_request_message_length",
+        ),
+        Index("ix_stay_requests_owner_status", "owner_id", "status", "created_at"),
+        Index("ix_stay_requests_renter_created", "renter_user_id", "created_at"),
+        Index(
+            "uq_stay_requests_active_renter_room",
+            "renter_user_id",
+            "room_id",
+            unique=True,
+            postgresql_where=text("status IN ('pending', 'accepted')"),
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    renter_user_id: Mapped[UUID] = mapped_column(Uuid, nullable=False)
+    owner_id: Mapped[UUID] = mapped_column(Uuid, nullable=False)
+    property_id: Mapped[UUID] = mapped_column(Uuid, nullable=False)
+    room_id: Mapped[UUID] = mapped_column(Uuid, nullable=False)
+    renter_name: Mapped[str] = mapped_column(Text, nullable=False)
+    renter_phone: Mapped[str] = mapped_column(String(16), nullable=False)
+    message: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, server_default="pending")
+    owner_response: Mapped[str | None] = mapped_column(Text)
 
 
 class PropertyAmenity(Base):

@@ -39,7 +39,7 @@ The frontend lives at the repository root in `src/`; the implemented FastAPI bac
 
 ## 4. Current System Boundaries
 
-The React frontend and FastAPI backend are implemented. Email/password owner registration, database-backed server-side sessions, CSRF protection, shared login throttling, authenticated property/room/tenant/assignment persistence, rent-charge/manual receipt/reversal APIs, income/expense APIs, cash-basis dashboard summaries, and owner-scoped authorization are implemented and locally tested. The authenticated owner property, tenant, and finance screens use APIs. Public listing reads are available to connected renter discovery. Production hosting/database configuration, password recovery, renter stay requests and messaging, and connected AI are not implemented. Verification UI/API exists, but its latest workflow needs isolated database-backed execution.
+The React frontend and FastAPI backend are implemented. Email/password owner and renter registration, database-backed server-side sessions, CSRF protection, shared login throttling, authenticated property/room/tenant/assignment persistence, renter stay requests, owner-scoped request decisions, rent-charge/manual receipt/reversal APIs, income/expense APIs, cash-basis dashboard summaries, and owner-scoped authorization are implemented. The authenticated owner property, tenant, finance, and renter request screens use APIs, and the frontend browser tests cover renter request submission and owner workspace navigation. The new stay-request backend tests still require a successful isolated PostgreSQL run. Public listing reads are available to connected renter discovery. Production hosting/database configuration, password recovery, renter messaging, automated retention, spam protection, and connected AI are not implemented. Verification UI/API exists, but its latest workflow needs isolated database-backed execution.
 
 
 ### Frontend
@@ -81,7 +81,7 @@ Update this document whenever the actual project structure or system design chan
 
 ### Current Data Flow
 
-The authenticated owner workspace uses the shared session-cookie/CSRF client to access backend APIs for persistent owner records and financial summaries. Connected public listing discovery reads public listing data from the backend. The seeded owner dashboard preview remains in-memory mock state, and renter stay requests/messages are not connected. Browser-level end-to-end verification of the currently connected screens remains pending.
+The authenticated owner workspace and authenticated renter request screen use the shared session-cookie/CSRF client to access backend APIs. Connected public listing discovery reads public listing data from the backend. The seeded owner dashboard preview remains in-memory mock state, and renter messaging is not connected. Backend PostgreSQL verification for the new stay-request migration and owner/renter authorization is still pending.
 
 1. Initial sample records are defined in `App.tsx`, including tenants, rooms, expenses, property location, and example listings.
 2. `loadDashboardData()` combines the initial data into the dashboard state.

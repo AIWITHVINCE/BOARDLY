@@ -7,9 +7,13 @@ import '../styles/App.css'
 import OwnerPropertySetup from '../features/properties/OwnerPropertySetup'
 import TenantManagement from '../features/tenants/TenantManagement'
 import FinanceManagement from '../features/finances/FinanceManagement'
-import { formatUserError, getFrontendMode, logoutSession } from '../features/auth/api'
+import { authRequest, formatUserError, getFrontendMode, logoutSession } from '../features/auth/api'
 import type { AuthResponse } from '../features/auth/api'
 import { fetchPublicListings } from '../features/listings/api'
+import type { PublicListing } from '../features/listings/api'
+import { getSummary, listFinanceProperties } from '../features/finances/api'
+import type { DashboardSummary } from '../features/finances/api'
+import type { PropertyOption } from '../features/tenants/api'
 import VerificationManagement from '../features/verification/VerificationManagement'
 import ReviewerDashboard from '../features/verification/ReviewerDashboard'
 
@@ -81,25 +85,22 @@ type PropertyLocation = {
 
 type GenderPolicy = 'All genders' | 'Men only' | 'Women only' | 'Separate rooms for men and women'
 
-type AppearanceTheme = 'light' | 'dark'
+type AppearanceTheme = 'light'
 
 type AccentOption = { name: string; hex: string }
 
+const lightAccentPalette: readonly AccentOption[] = [
+  { name: 'Deep Onyx', hex: '#07191E' },
+  { name: 'Sand', hex: '#FFCC99' },
+  { name: 'Oxford Blue', hex: '#FDBF2D' },
+]
+
 const accentPalettes: Record<AppearanceTheme, readonly AccentOption[]> = {
-  dark: [
-    { name: 'Spring Green', hex: '#00FF7F' },
-    { name: 'Soft Blue', hex: '#87CEEB' },
-    { name: 'Ruby Red', hex: '#E0115F' },
-    { name: 'Dark Azure', hex: '#0B3D91' },
-  ],
-  light: [
-    { name: 'Deep Onyx', hex: '#07191E' },
-    { name: 'Sand', hex: '#FFCC99' },
-    { name: 'Oxford Blue', hex: '#FDBF2D' },
-  ],
+  light: lightAccentPalette,
 }
 
 const defaultAccentColor = accentPalettes.light[0].hex
+const removedDarkAccentColors = new Set(['#00FF7F', '#87CEEB', '#E0115F', '#0B3D91'])
 
 function getReadableAccentText(hexColor: string): string {
   const red = Number.parseInt(hexColor.slice(1, 3), 16) / 255
@@ -113,11 +114,10 @@ function getReadableAccentText(hexColor: string): string {
 
 function loadAppearancePreference(): { theme: AppearanceTheme; accentColor: string } {
   try {
-    const theme = window.localStorage.getItem('boardly-owner-theme')
     const accentColor = window.localStorage.getItem('boardly-owner-accent')
     return {
-      theme: theme === 'dark' ? 'dark' : 'light',
-      accentColor: accentColor && /^#[0-9a-f]{6}$/i.test(accentColor) ? accentColor : defaultAccentColor,
+      theme: 'light',
+      accentColor: accentColor && /^#[0-9a-f]{6}$/i.test(accentColor) && !removedDarkAccentColors.has(accentColor.toUpperCase()) ? accentColor : defaultAccentColor,
     }
   } catch {
     return { theme: 'light', accentColor: defaultAccentColor }
@@ -423,6 +423,15 @@ function nextRentDueDate() {
   return date.toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' })
 }
 
+function localDate() {
+  const date = new Date()
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+
+function currentMonthStart() {
+  return `${localDate().slice(0, 7)}-01`
+}
+
 function isGenderPolicy(value: string): value is GenderPolicy {
   return value === 'All genders'
     || value === 'Men only'
@@ -441,8 +450,238 @@ function isReadOnlyDemo(): boolean {
   return getFrontendMode().kind === 'demo'
 }
 
-function AuthenticatedOwnerWorkspace({ session, onLogout }: { session: AuthResponse; onLogout: () => void }) {
+function ConnectedOwnerDashboard() {
+  const [summary, setSummary] = useState<DashboardSummary | null>(null)
+  const [properties, setProperties] = useState<PropertyOption[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  const loadDashboard = useCallback(async () => {
+    setLoading(true)
+    setError('')
+    try {
+      const [summaryResult, propertyResult] = await Promise.all([
+        getSummary(currentMonthStart(), localDate()),
+        listFinanceProperties(),
+      ])
+      setSummary(summaryResult)
+      setProperties(propertyResult.items)
+    } catch (loadError) {
+      setError(formatUserError(loadError, 'Could not load your dashboard. Please try again.'))
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => void loadDashboard(), 0)
+    const refresh = () => { void loadDashboard() }
+    window.addEventListener('boardly:owner-data-changed', refresh)
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('boardly:owner-data-changed', refresh)
+    }
+  }, [loadDashboard])
+
+  if (loading) {
+    return <section className="panel" aria-live="polite"><strong>Loading your dashboard…</strong><p>Getting your current property and financial records.</p></section>
+  }
+
+  if (error) {
+    return <section className="panel" role="alert"><strong>Dashboard unavailable</strong><p>{error}</p><button className="button button-primary" type="button" onClick={() => void loadDashboard()}>Try again</button></section>
+  }
+
+  const rooms = properties.flatMap((property) => property.rooms)
+  const occupiedRooms = summary?.rooms.occupied ?? rooms.filter((room) => room.status === 'occupied').length
+  const totalRooms = summary?.rooms.total ?? rooms.length
+  const occupancy = totalRooms > 0 ? Math.round((occupiedRooms / totalRooms) * 100) : 0
+  const money = (value: string | undefined) => formatPeso(Number(value ?? 0))
+
+  return <section aria-labelledby="connected-dashboard-title">
+    <div className="welcome-row page-heading">
+      <div>
+        <div className="eyebrow">OWNER OVERVIEW · {summary?.period.from} TO {summary?.period.to}</div>
+        <h1 id="connected-dashboard-title">Your real dashboard</h1>
+        <p className="welcome-copy">These figures come from your authenticated Boardly records.</p>
+      </div>
+      <div className="header-buttons"><button className="button button-secondary" type="button" onClick={() => void loadDashboard()}>Refresh data</button></div>
+    </div>
+
+    <section className="stats-grid" aria-label="Live property summary">
+      <article className="stat-card"><div className="stat-heading"><span>Occupancy</span><span className="stat-icon icon-lilac"><Icon name="door" size={17} /></span></div><div className="stat-value">{occupancy}<span className="stat-unit">%</span></div><div className="stat-foot"><span>{occupiedRooms} occupied</span><span className="stat-foot-end">{totalRooms} total rooms</span></div></article>
+      <article className="stat-card"><div className="stat-heading"><span>Rent received</span><span className="stat-icon icon-green"><Icon name="receipt" size={17} /></span></div><div className="stat-value money">{money(summary?.rent_received_net)}</div><div className="stat-foot"><span>Cash basis</span><span className="stat-foot-end">This period</span></div></article>
+      <article className="stat-card"><div className="stat-heading"><span>Outstanding</span><span className="stat-icon icon-amber"><Icon name="clock" size={17} /></span></div><div className="stat-value money">{money(summary?.outstanding_as_of_end)}</div><div className="stat-foot"><span>{money(summary?.overdue_as_of_end)} overdue</span><span className="stat-foot-end">Needs follow-up</span></div></article>
+      <article className="stat-card"><div className="stat-heading"><span>Net cash result</span><span className="stat-icon icon-green"><Icon name="chart" size={17} /></span></div><div className="stat-value money">{money(summary?.net_cash_result)}</div><div className="stat-foot"><span>{money(summary?.expenses_paid)} expenses</span><span className="stat-foot-end">This period</span></div></article>
+    </section>
+
+    <div className="connected-dashboard-grid">
+      <section className="panel"><div className="panel-heading"><div><h2>Your properties</h2><p>Properties and rooms saved to your account.</p></div><span className="request-status status-accepted">{properties.length} {properties.length === 1 ? 'property' : 'properties'}</span></div>
+        {properties.length === 0 ? <div className="empty-state"><strong>No properties yet</strong><p>Use the property setup section below to create your first property.</p></div> : <div className="connected-property-list">{properties.map((property) => { const propertyRooms = property.rooms ?? []; const propertyOccupied = propertyRooms.filter((room) => room.status === 'occupied').length; return <article className="connected-property-card" key={property.id}><div><strong>{property.name}</strong><p>{propertyRooms.length} {propertyRooms.length === 1 ? 'room' : 'rooms'} · {propertyOccupied} occupied</p></div><span>{propertyRooms.length - propertyOccupied} available</span></article> })}</div>}
+      </section>
+      <section className="panel"><div className="panel-heading"><div><h2>Financial snapshot</h2><p>Deterministic backend totals for the selected period.</p></div></div><dl className="connected-financial-list"><div><dt>Rent charges due</dt><dd>{money(summary?.rent_charges_due)}</dd></div><div><dt>Other income</dt><dd>{money(summary?.other_income_received)}</dd></div><div><dt>Expenses paid</dt><dd>{money(summary?.expenses_paid)}</dd></div><div><dt>Calculation basis</dt><dd>{summary?.basis ?? 'Cash'}</dd></div></dl></section>
+    </div>
+  </section>
+}
+
+type ConnectedRenterRequest = {
+  id: string
+  renter_name: string
+  renter_phone: string
+  message: string | null
+  property_name: string
+  room_name: string
+  status: string
+  owner_response: string | null
+  created_at: string
+}
+
+function AuthenticatedRenterWorkspace({ session, onLogout }: { session: AuthResponse; onLogout: () => void }) {
+  const [listings, setListings] = useState<PublicListing[]>([])
+  const [requests, setRequests] = useState<ConnectedRenterRequest[]>([])
+  const [selectedPropertyId, setSelectedPropertyId] = useState('')
+  const [selectedRoomId, setSelectedRoomId] = useState('')
+  const [renterName, setRenterName] = useState('')
+  const [renterPhone, setRenterPhone] = useState('')
+  const [message, setMessage] = useState('')
+  const [notice, setNotice] = useState('')
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(true)
+  const selectedProperty = listings.find((item) => item.id === selectedPropertyId) ?? listings[0]
+  const selectedRoom = selectedProperty?.rooms.find((room) => room.id === selectedRoomId) ?? selectedProperty?.rooms[0]
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    setError('')
+    try {
+      const [listingResult, requestResult] = await Promise.all([
+        fetchPublicListings(),
+        authRequest<{ items: ConnectedRenterRequest[] }>('/api/v1/renter/stay-requests'),
+      ])
+      setListings(listingResult)
+      setRequests(requestResult.items)
+      setSelectedPropertyId((current) => current || listingResult[0]?.id || '')
+      setSelectedRoomId((current) => current || listingResult[0]?.rooms[0]?.id || '')
+    } catch (loadError) {
+      setError(formatUserError(loadError, 'Could not load the renter workspace. Please try again.'))
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => { void load() }, [load])
+
+  const handleLogout = async () => {
+    try {
+      await logoutSession()
+      onLogout()
+    } catch (logoutError) {
+      setError(formatUserError(logoutError, 'Unable to sign out. Please try again.'))
+    }
+  }
+
+  const submitRequest = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    setNotice('')
+    setError('')
+    if (!selectedProperty || !selectedRoom) return
+    try {
+      await authRequest('/api/v1/public/stay-requests', {
+        method: 'POST',
+        body: JSON.stringify({
+          property_id: selectedProperty.id,
+          room_id: selectedRoom.id,
+          renter_name: renterName,
+          renter_phone: renterPhone,
+          message,
+        }),
+      })
+      setNotice('Stay request sent. The owner will review it from their workspace.')
+      setMessage('')
+      await load()
+    } catch (requestError) {
+      setError(formatUserError(requestError, 'Could not send your stay request. Please try again.'))
+    }
+  }
+
+  return <div className="connected-renter-shell">
+    <header className="connected-renter-header"><div><span className="eyebrow">AUTHENTICATED RENTER WORKSPACE</span><h1>Find your next room</h1><p>Signed in as {session.email}. Submit requests using live available listings.</p></div><button className="button button-secondary" type="button" onClick={() => void handleLogout()}>Log out</button></header>
+    {error && <p role="alert" className="connected-owner-alert">{error}</p>}
+    {notice && <p role="status" className="storage-notice">{notice}</p>}
+    {loading ? <p role="status">Loading available rooms…</p> : <div className="connected-renter-grid">
+      <section className="panel"><h2>Request a room</h2><form className="connected-renter-form" onSubmit={(event) => void submitRequest(event)}>
+        <label>Property<select value={selectedProperty?.id ?? ''} onChange={(event) => { setSelectedPropertyId(event.target.value); setSelectedRoomId('') }} required><option value="">Select a property</option>{listings.map((listing) => <option key={listing.id} value={listing.id}>{listing.name}</option>)}</select></label>
+        <label>Available room<select value={selectedRoom?.id ?? ''} onChange={(event) => setSelectedRoomId(event.target.value)} required><option value="">Select a room</option>{(selectedProperty?.rooms ?? []).map((room) => <option key={room.id} value={room.id}>{room.name} · ₱{Number(room.monthly_rent).toLocaleString('en-PH')}</option>)}</select></label>
+        <label>Your name<input value={renterName} onChange={(event) => setRenterName(event.target.value)} required maxLength={200} /></label>
+        <label>Phone number<input value={renterPhone} onChange={(event) => setRenterPhone(event.target.value)} placeholder="+639171234567" required /></label>
+        <label>Message (optional)<textarea value={message} onChange={(event) => setMessage(event.target.value)} maxLength={2000} rows={4} /></label>
+        <button className="button button-primary" type="submit" disabled={!selectedRoom}>Send stay request</button>
+      </form></section>
+      <section className="panel"><h2>My requests</h2>{requests.length === 0 ? <p>No stay requests yet.</p> : <div className="connected-renter-requests">{requests.map((request) => <article key={request.id}><strong>{request.property_name} · {request.room_name}</strong><span>{request.status}</span>{request.owner_response && <p>{request.owner_response}</p>}</article>)}</div>}</section>
+    </div>}
+    <p className="auth-demo-disclaimer">Only your requests are visible here. Owners can see requests for their own properties only.</p>
+  </div>
+}
+
+function OwnerStayRequests() {
+  const [requests, setRequests] = useState<ConnectedRenterRequest[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    setError('')
+    try {
+      const result = await authRequest<{ items: ConnectedRenterRequest[] }>('/api/v1/owner/stay-requests')
+      setRequests(result.items)
+    } catch (loadError) {
+      setError(formatUserError(loadError, 'Could not load stay requests. Please try again.'))
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => { void load() }, [load])
+
+  const decide = async (request: ConnectedRenterRequest, decision: 'accept' | 'decline') => {
+    setError('')
+    setNotice('')
+    try {
+      await authRequest(`/api/v1/owner/stay-requests/${request.id}/${decision}`, {
+        method: 'POST',
+        body: JSON.stringify({ owner_response: decision === 'accept' ? 'Your stay request was approved.' : 'The owner declined this request.' }),
+      })
+      setNotice(`Stay request ${decision === 'accept' ? 'accepted' : 'declined'}.`)
+      await load()
+      window.dispatchEvent(new Event('boardly:owner-data-changed'))
+    } catch (actionError) {
+      setError(formatUserError(actionError, 'Could not update this stay request. Please try again.'))
+    }
+  }
+
+  return <section className="panel connected-owner-requests">
+    <div className="page-heading"><div><span className="eyebrow">RENTER INQUIRIES</span><h1>Stay requests</h1><p className="welcome-copy">Review requests for rooms in your properties. Only your property requests appear here.</p></div><button className="button button-secondary" type="button" onClick={() => void load()}>Refresh</button></div>
+    {error && <p role="alert" className="connected-owner-alert">{error}</p>}
+    {notice && <p role="status" className="storage-notice">{notice}</p>}
+    {loading ? <p role="status">Loading stay requests…</p> : requests.length === 0 ? <p>No renter stay requests yet.</p> : <div className="connected-owner-request-list">{requests.map((request) => <article key={request.id}><div><strong>{request.property_name} · {request.room_name}</strong><p>{request.renter_name} · {request.renter_phone}</p>{request.message && <p>{request.message}</p>}<span>{request.status}</span></div>{request.status === 'pending' && <div className="connected-owner-request-actions"><button className="button button-primary" type="button" onClick={() => void decide(request, 'accept')}>Accept</button><button className="button button-secondary" type="button" onClick={() => void decide(request, 'decline')}>Decline</button></div>}</article>)}</div>}
+  </section>
+}
+
+type ConnectedOwnerSection = 'Dashboard' | 'Properties & rooms' | 'Tenants' | 'Stay requests' | 'Finance' | 'Verification' | 'Settings'
+
+function AuthenticatedOwnerWorkspace({
+  session,
+  onLogout,
+  appearance,
+  onAppearanceChange,
+}: {
+  session: AuthResponse
+  onLogout: () => void
+  appearance: { theme: AppearanceTheme; accentColor: string }
+  onAppearanceChange: (appearance: { theme: AppearanceTheme; accentColor: string }) => void
+}) {
   const [logoutError, setLogoutError] = useState('')
+  const [activeSection, setActiveSection] = useState<ConnectedOwnerSection>('Dashboard')
   const handleLogout = async () => {
     setLogoutError('')
     try {
@@ -453,18 +692,49 @@ function AuthenticatedOwnerWorkspace({ session, onLogout }: { session: AuthRespo
     }
   }
 
-  return <main style={{ maxWidth: 1100, margin: '0 auto', padding: '2rem 1.5rem' }}>
-    <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', marginBottom: '1.5rem' }}>
-      <div><strong>Boardly owner workspace</strong><p style={{ margin: '.25rem 0', color: '#64748b' }}>Signed in as {session.email}. Property records below are loaded from the authenticated API.</p><p style={{ margin: '.25rem 0', color: '#64748b' }}><strong>{session.is_verified ? 'Verified Owner' : 'Unverified Owner'}</strong> · {session.is_verified ? 'Public owner features are available.' : 'Private workspace access is available; public owner features require verification.'}</p></div>
-      <button className="button button-secondary" type="button" onClick={() => void handleLogout()}>Log out</button>
-    </header>
-    {logoutError && <p role="alert">{logoutError}</p>}
-    <VerificationManagement />
-    <OwnerPropertySetup />
-    <TenantManagement />
-    <FinanceManagement />
-    <p className="auth-demo-disclaimer">Use synthetic records only in local development until Boardly's tenant privacy notice and retention schedule are finalized. Manual rent receipts are owner-recorded and are not electronically verified. The separate preview dashboard uses sample data and is not persistent.</p>
-  </main>
+  const accentTextColor = getReadableAccentText(appearance.accentColor)
+  const navigation: { label: ConnectedOwnerSection; icon: IconName }[] = [
+    { label: 'Dashboard', icon: 'grid' },
+    { label: 'Properties & rooms', icon: 'building' },
+    { label: 'Tenants', icon: 'users' },
+    { label: 'Stay requests', icon: 'clock' },
+    { label: 'Finance', icon: 'chart' },
+    { label: 'Verification', icon: 'shield' },
+    { label: 'Settings', icon: 'settings' },
+  ]
+
+  return <div
+    className={`connected-owner-shell theme-${appearance.theme}`}
+    style={{ '--boardly-accent': appearance.accentColor, '--boardly-accent-foreground': accentTextColor } as CSSProperties}
+  >
+    <aside className="connected-owner-sidebar">
+      <a className="connected-owner-brand" href="#connected-dashboard" onClick={() => setActiveSection('Dashboard')}><img src={boardlyLogo} alt="Boardly" /></a>
+      <span className="connected-owner-label">OWNER WORKSPACE</span>
+      <nav aria-label="Owner workspace navigation" className="connected-owner-nav">
+        {navigation.map((item) => <button key={item.label} type="button" className={activeSection === item.label ? 'active' : ''} aria-current={activeSection === item.label ? 'page' : undefined} onClick={() => setActiveSection(item.label)}><Icon name={item.icon} size={17} /><span>{item.label}</span></button>)}
+      </nav>
+      <div className="connected-owner-sidebar-spacer" />
+      <div className="connected-owner-identity"><div className="avatar owner-avatar">{session.email.slice(0, 2).toUpperCase()}</div><div><strong>{session.email}</strong><span>{session.is_verified ? 'Verified owner' : 'Owner account'}</span></div></div>
+      <button className="connected-owner-logout" type="button" onClick={() => void handleLogout()}>Log out</button>
+    </aside>
+    <main className="connected-owner-main" id="connected-dashboard">
+      <header className="connected-owner-header"><div><span className="eyebrow">AUTHENTICATED OWNER WORKSPACE</span><strong>Boardly owner workspace</strong><span className="connected-owner-section-title">{activeSection}</span><span className="connected-owner-session-copy">Signed in as {session.email}.</span></div><span className="connected-owner-status">{session.is_verified ? 'Verified owner' : 'Unverified owner'}</span></header>
+      {logoutError && <p role="alert" className="connected-owner-alert">{logoutError}</p>}
+      {activeSection === 'Dashboard' && <ConnectedOwnerDashboard />}
+      {activeSection === 'Properties & rooms' && <OwnerPropertySetup />}
+      {activeSection === 'Tenants' && <TenantManagement />}
+      {activeSection === 'Stay requests' && <OwnerStayRequests />}
+      {activeSection === 'Finance' && <FinanceManagement />}
+      {activeSection === 'Verification' && <VerificationManagement />}
+      {activeSection === 'Settings' && <section className="connected-owner-settings panel">
+        <div className="page-heading"><div><span className="eyebrow">WORKSPACE PREFERENCES</span><h1>Settings</h1><p className="welcome-copy">Manage the appearance of your authenticated owner workspace.</p></div></div>
+        <div className="connected-owner-setting-row"><div><strong>Dashboard theme</strong><p>Boardly uses a clear light theme for consistent visibility.</p></div><div className="connected-owner-setting-actions"><button type="button" className="selected" aria-pressed="true" onClick={() => onAppearanceChange({ theme: 'light', accentColor: accentPalettes.light[0].hex })}>Light</button></div></div>
+        <div className="connected-owner-setting-row"><div><strong>Accent color</strong><p>Choose a readable accent for buttons and highlights.</p></div><div className="connected-owner-accent-options">{accentPalettes.light.map((option) => <button key={option.hex} type="button" aria-label={`Use ${option.name} accent`} aria-pressed={appearance.accentColor === option.hex} className={appearance.accentColor === option.hex ? 'selected' : ''} style={{ '--accent-option': option.hex } as CSSProperties} onClick={() => onAppearanceChange({ theme: appearance.theme, accentColor: option.hex })}><span />{option.name}</button>)}</div></div>
+        <div className="connected-owner-setting-row"><div><strong>Account access</strong><p>Signed in as {session.email}. {session.is_verified ? 'Public owner features are available.' : 'Public owner features require verification.'}</p></div><button className="button button-secondary" type="button" onClick={() => void handleLogout()}>Log out</button></div>
+      </section>}
+      <p className="auth-demo-disclaimer">Use synthetic records only in local development until Boardly's tenant privacy notice and retention schedule are finalized. Manual rent receipts are owner-recorded and are not electronically verified.</p>
+    </main>
+  </div>
 }
 
 function App() {
@@ -513,7 +783,7 @@ function App() {
   const accentOptions = accentPalettes[appearance.theme]
 
   const selectTheme = (theme: AppearanceTheme) => {
-    setAppearance({ theme, accentColor: accentPalettes[theme][0].hex })
+    setAppearance({ theme, accentColor: defaultAccentColor })
   }
 
   useEffect(() => {
@@ -1157,11 +1427,19 @@ function App() {
     if (authenticatedSession.platform_role === 'verification_reviewer' || authenticatedSession.platform_role === 'verification_admin') {
       return <ReviewerDashboard onLogout={() => setAuthenticatedSession(null)} />
     }
-    return <AuthenticatedOwnerWorkspace session={authenticatedSession} onLogout={() => setAuthenticatedSession(null)} />
+    if (authenticatedSession.platform_role === 'renter') {
+      return <AuthenticatedRenterWorkspace session={authenticatedSession} onLogout={() => setAuthenticatedSession(null)} />
+    }
+    return <AuthenticatedOwnerWorkspace
+      session={authenticatedSession}
+      onLogout={() => setAuthenticatedSession(null)}
+      appearance={appearance}
+      onAppearanceChange={setAppearance}
+    />
   }
 
   if (!dashboardVisible) {
-    return <>{frontendMode.kind === 'demo' && <PrototypeNotice />}<div className="prototype-page"><Suspense fallback={<div className="auth-loading">Loading Boardly…</div>}><AuthExperience onEnterRenter={enterRenterPreview} onPreviewOwner={previewOwnerDashboard} onOwnerAuthenticated={acceptOwnerSession} /></Suspense></div></>
+    return <>{frontendMode.kind === 'demo' && <PrototypeNotice />}<div className="prototype-page"><Suspense fallback={<div className="auth-loading">Loading Boardly…</div>}><AuthExperience onEnterRenter={enterRenterPreview} onPreviewOwner={previewOwnerDashboard} onOwnerAuthenticated={acceptOwnerSession} onRenterAuthenticated={setAuthenticatedSession} /></Suspense></div></>
   }
 
   return (
@@ -1579,8 +1857,8 @@ function App() {
           </> : activeNav === 'Settings' ? <>
             <PageHeading eyebrow="WORKSPACE PREFERENCES" title="Settings" description="Manage simple preferences for this local owner preview." />
             <section className="panel settings-preview-card">
-              <div className="settings-preview-row"><span><strong>Appearance</strong><small>Choose how the owner dashboard looks for you.</small></span><div className="appearance-choice-group" role="group" aria-label="Dashboard theme"><button className={`appearance-choice${appearance.theme === 'light' ? ' selected' : ''}`} type="button" aria-pressed={appearance.theme === 'light'} onClick={() => selectTheme('light')}>Light</button><button className={`appearance-choice${appearance.theme === 'dark' ? ' selected' : ''}`} type="button" aria-pressed={appearance.theme === 'dark'} onClick={() => selectTheme('dark')}>Dark</button></div></div>
-              <div className="settings-preview-row"><span><strong>Accent color</strong><small>{appearance.theme === 'dark' ? 'Dark palette: spring green, soft blue, ruby red, or dark azure.' : 'Light palette: deep onyx, sand, or the selected gold accent.'}</small></span><div className="accent-picker"><div className="accent-swatches" aria-label={`${appearance.theme} accent color presets`}>{accentOptions.map((option) => <button key={option.hex} className={`accent-swatch${appearance.accentColor === option.hex ? ' selected' : ''}`} type="button" aria-label={`Use ${option.name} accent`} title={option.name} aria-pressed={appearance.accentColor === option.hex} style={{ backgroundColor: option.hex }} onClick={() => setAppearance({ ...appearance, accentColor: option.hex })} />)}</div><label className="accent-custom"><span>Custom</span><input aria-label="Custom accent color" type="color" value={appearance.accentColor} onChange={(event) => setAppearance({ ...appearance, accentColor: event.target.value })} /></label></div></div>
+              <div className="settings-preview-row"><span><strong>Appearance</strong><small>Boardly uses a clear light theme for consistent visibility.</small></span><div className="appearance-choice-group" role="group" aria-label="Dashboard theme"><button className="appearance-choice selected" type="button" aria-pressed="true" onClick={() => selectTheme('light')}>Light</button></div></div>
+              <div className="settings-preview-row"><span><strong>Accent color</strong><small>Available in every theme: deep onyx, sand, or oxford blue.</small></span><div className="accent-picker"><div className="accent-swatches" aria-label="Accent color presets">{accentOptions.map((option) => <button key={option.hex} className={`accent-swatch${appearance.accentColor === option.hex ? ' selected' : ''}`} type="button" aria-label={`Use ${option.name} accent`} title={option.name} aria-pressed={appearance.accentColor === option.hex} style={{ backgroundColor: option.hex }} onClick={() => setAppearance({ ...appearance, accentColor: option.hex })} />)}</div><label className="accent-custom"><span>Custom</span><input aria-label="Custom accent color" type="color" value={appearance.accentColor} onChange={(event) => setAppearance({ ...appearance, accentColor: event.target.value })} /></label></div></div>
               <div className="settings-preview-row"><span><strong>Demo data</strong><small>Edits remain in this page session and are cleared when you leave.</small></span><span className="request-status status-accepted">In memory only</span></div><div className="settings-preview-row"><span><strong>Owner access</strong><small>There is no authentication or authorization in this frontend prototype.</small></span><span className="request-status status-declined">Not secured</span></div><div className="settings-preview-row"><span><strong>Property profile</strong><small>Manage public address and house rules for this preview.</small></span><button className="text-link" type="button" onClick={() => setActiveNav('Property location')}>Edit details →</button></div><button className="button button-secondary" type="button" onClick={exitOwnerPreview}>Exit owner preview</button>
             </section>
           </> : activeNav === 'Property location' ? <>

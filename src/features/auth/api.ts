@@ -169,7 +169,7 @@ export async function authRequest<T>(path: string, options: RequestInit = {}): P
   return responseData<T>(response)
 }
 
-export async function establishSession(path: '/api/v1/auth/login' | '/api/v1/auth/register', email: string, password: string) {
+export async function establishSession(path: '/api/v1/auth/login' | '/api/v1/auth/register' | '/api/v1/auth/renter/register', email: string, password: string) {
   // This client guard is a UI boundary only; the backend must enforce invitations before deployment.
   if (frontendMode.kind === 'connected' && path === '/api/v1/auth/register') {
     throw new UserFacingError(INVITATION_ONLY_MESSAGE)

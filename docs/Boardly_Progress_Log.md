@@ -888,3 +888,12 @@
 - The QR target is the landing page, not a dashboard. Dashboard previews and owner sign-in are separate app flows.
 - Documented the QR asset and destination in `README.md`.
 - Validation: generated PNG independently decoded to the exact landing-page URL using ZXing; frontend build/typecheck and lint passed. A physical phone-camera scan was not performed.
+
+## Authenticated renter stay requests — 2026-11-20
+
+- Owner-approved design: renters require accounts; requests store renter name, E.164 phone, selected property/room, optional message, status, and owner response. Owners can only view or decide requests for their own properties; renters can only view or cancel their own pending requests.
+- Added renter-role sessions and registration, the `stay_requests` model/migration, room/property availability validation, renter request history, owner accept/decline endpoints, and room reservation when an owner accepts.
+- Connected the renter workspace to live listings and request APIs. Added the authenticated owner Stay requests section with refresh, accept, and decline actions.
+- Added frontend E2E coverage for renter registration and request submission, plus backend authorization/availability tests. Frontend build, diagnostics, TypeScript/Python compilation, and the focused renter E2E test passed.
+- Backend PostgreSQL test execution was attempted from the correct Backend directory but hung during database setup, so the new migration/API tests are not claimed as passed. The process was stopped safely. A fresh isolated test database run remains required.
+- Remaining before production: owner response UX refinement, renter messaging, request spam protection, retention/deletion rules, privacy-policy review, and full backend PostgreSQL validation.

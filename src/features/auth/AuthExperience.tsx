@@ -11,6 +11,7 @@ type Props = {
   onEnterRenter: (nickname: string, notice: string) => void
   onPreviewOwner: () => void
   onOwnerAuthenticated: (session: AuthResponse) => void
+  onRenterAuthenticated: (session: AuthResponse) => void
 }
 
 type Screen = 'landing' | 'login' | 'register' | 'owner-register' | 'forgot' | 'pending' | 'owner-access'
@@ -130,7 +131,7 @@ function formatFileSize(size: number) {
     : `${Math.max(1, Math.round(size / 1024))} KB`
 }
 
-function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated }: Props) {
+function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated, onRenterAuthenticated }: Props) {
   const connected = getFrontendMode().kind === 'connected'
   const [screen, setScreen] = useState<Screen>('landing')
   const [signupRole, setSignupRole] = useState<SignupRole>('renter')
@@ -179,14 +180,17 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated }:
     sessionRestorePromise.current ??= restoreSession()
     void sessionRestorePromise.current
       .then((session) => {
-        if (mounted) onOwnerAuthenticated(session)
+        if (mounted) {
+          if (session.platform_role === 'renter') onRenterAuthenticated(session)
+          else onOwnerAuthenticated(session)
+        }
       })
       .catch(() => undefined)
       .finally(() => {
         if (mounted) setSessionRestored(true)
       })
     return () => { mounted = false }
-  }, [connected, onOwnerAuthenticated])
+  }, [connected, onOwnerAuthenticated, onRenterAuthenticated])
 
   const resetMessages = () => {
     setFieldErrors({})
@@ -255,7 +259,13 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated }:
     validatePassword(values, errors)
     setFieldErrors(errors)
     if (Object.keys(errors).length) return
-    onEnterRenter('', 'Renter sample preview opened. No account was created or information stored.')
+    if (!connected) {
+      onEnterRenter('', 'Renter sample preview opened. No account was created or information stored.')
+      return
+    }
+    void establishSession('/api/v1/auth/renter/register', email, String(values.get('password') ?? ''))
+      .then(onRenterAuthenticated)
+      .catch((error) => setFormMessage(formatUserError(error, 'Unable to create your renter account. Please try again.')))
   }
 
   const continueOwnerAccount = (event: FormEvent<HTMLFormElement>) => {
@@ -368,7 +378,8 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated }:
     setFormMessage('')
     try {
       const result = await establishSession('/api/v1/auth/login', email, password)
-      onOwnerAuthenticated(result)
+      if (result.platform_role === 'renter') onRenterAuthenticated(result)
+      else onOwnerAuthenticated(result)
     } catch (error) {
       setFormMessage(formatUserError(error, 'Unable to sign in. Please check your connection and try again.'))
     }
@@ -401,7 +412,8 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated }:
 
   const selectLoginExperience = (role: SignupRole) => {
     if (role === 'renter') {
-      onEnterRenter('', 'You are viewing the renter preview. No account was authenticated.')
+      if (connected) setScreen('register')
+      else onEnterRenter('', 'You are viewing the renter preview. No account was authenticated.')
       return
     }
     setScreen('owner-access')
@@ -598,7 +610,7 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated }:
   if (screen === 'login') return <div className="auth-shell">
     <header className="auth-topbar"><button className="auth-back-home" type="button" onClick={() => { resetMessages(); setScreen('landing') }}>← Back to home</button><img src={boardlyLogo} alt="Boardly" /></header>
     <main className="auth-card">
-      <span className="auth-kicker">WELCOME TO BOARDLY</span><h1>Log in to your account</h1><p className="prototype-unavailable" role="note">{connected ? 'Sign in with your invited pilot owner account.' : 'Owner sign-in is unavailable because this static demo has no backend. Use the sample owner preview below.'}</p>
+      <span className="auth-kicker">WELCOME TO BOARDLY</span><h1>Log in to your account</h1><p className="prototype-unavailable" role="note">{connected ? 'Sign in with your Boardly owner or renter account.' : 'Owner sign-in is unavailable because this static demo has no backend. Use the sample owner preview below.'}</p>
       <form className="auth-form" onSubmit={submitLogin} noValidate>
         <label className="auth-label">Email<input name="email" type="email" autoComplete="email" required />{renderError('email')}</label>
         {passwordFields(false)}
@@ -608,7 +620,7 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated }:
         {formMessage && <div className="auth-inline-notice" role="status">{formMessage}</div>}
         <button className="public-register-button auth-full-button" type="submit">Log in</button>
       </form>
-      <p className="auth-switch">Looking around first? <button type="button" onClick={() => selectLoginExperience('renter')}>Open renter mock preview</button></p>
+      <p className="auth-switch">Looking around first? <button type="button" onClick={() => selectLoginExperience('renter')}>{connected ? 'Create a renter account' : 'Open renter mock preview'}</button></p>
       {!connected && <p className="auth-switch">New to Boardly? <button type="button" onClick={startOwnerRegistration}>Create an owner account</button></p>}
     </main>
   </div>

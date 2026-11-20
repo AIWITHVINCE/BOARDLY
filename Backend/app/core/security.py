@@ -107,6 +107,12 @@ class AuthenticatedOwner:
         self.session = session
 
 
+class AuthenticatedRenter:
+    def __init__(self, user: User, session: BoardlySession):
+        self.user = user
+        self.session = session
+
+
 class AuthenticatedUser:
     def __init__(self, user: User, session: BoardlySession):
         self.user = user
@@ -168,6 +174,14 @@ def get_authenticated_owner(
     if owner is None:
         raise HTTPException(status_code=403, detail="Owner access is unavailable.")
     return AuthenticatedOwner(authenticated.user, owner, authenticated.session)
+
+
+def get_authenticated_renter(
+    authenticated: AuthenticatedUser = Depends(get_authenticated_user),
+) -> AuthenticatedRenter:
+    if authenticated.user.platform_role != "renter":
+        raise HTTPException(status_code=403, detail="Renter access is unavailable.")
+    return AuthenticatedRenter(authenticated.user, authenticated.session)
 
 
 def get_authenticated_reviewer(

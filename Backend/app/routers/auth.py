@@ -71,6 +71,10 @@ class RegistrationCredentials(Credentials):
     ]
 
 
+class RenterRegistrationCredentials(Credentials):
+    pass
+
+
 class PasswordChange(BaseModel):
     current_password: Annotated[str, Field(min_length=1, max_length=128)]
     new_password: Password
@@ -96,7 +100,7 @@ def _session_response(db: Session, user: User, response: Response) -> SessionRes
         email=user.email,
         csrf_token=raw_csrf,
         platform_role=user.platform_role,
-        verification_status=owner.verification_status if owner else "staff",
+        verification_status=owner.verification_status if owner else ("renter" if user.platform_role == "renter" else "staff"),
         is_verified=owner is not None and owner.verification_status == "verified",
     )
 
@@ -174,6 +178,48 @@ def register(
     return result
 
 
+@router.post("/renter/register", status_code=201, response_model=SessionResponse)
+def register_renter(
+    credentials: RenterRegistrationCredentials,
+    response: Response,
+    request: Request,
+    db: Session = Depends(get_db),
+) -> SessionResponse:
+    request.state.event_category = "renter_registration"
+    require_trusted_origin(request)
+    account_digest = registration_account_key(credentials.email)
+    source = request.client.host if request.client is not None else "unknown"
+    source_digest = registration_source_key(source)
+    now = utc_now()
+    try:
+        check_login_allowed(db, account_digest, source_digest, now, registration=True)
+        record_login_failure(db, account_digest, source_digest, now, registration=True)
+        db.commit()
+    except HTTPException:
+        db.rollback()
+        raise
+
+    user = User(
+        email=credentials.email,
+        password_hash=password_hash.hash(credentials.password),
+        platform_role="renter",
+    )
+    db.add(user)
+    try:
+        db.flush()
+        result = _session_response(db, user, response)
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        request.state.outcome = "failure"
+        raise HTTPException(
+            status_code=409,
+            detail="Unable to create an account with these details. Try logging in.",
+        ) from None
+    request.state.outcome = "success"
+    return result
+
+
 @router.post("/login", response_model=SessionResponse)
 def login(
     credentials: Credentials,
@@ -238,7 +284,7 @@ def current_session(
         email=authenticated.user.email,
         csrf_token=raw_csrf,
         platform_role=authenticated.user.platform_role,
-        verification_status=owner.verification_status if owner else "staff",
+        verification_status=owner.verification_status if owner else ("renter" if authenticated.user.platform_role == "renter" else "staff"),
         is_verified=owner is not None and owner.verification_status == "verified",
     )
 
