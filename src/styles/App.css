@@ -3355,6 +3355,126 @@ h1 { color: #111d31; font-size: clamp(28px, 2.4vw, 36px); }
 .settings-preview-row small { color: #63748b; }
 .settings-preview-card > .button { justify-self: start; margin-top: 22px; }
 
+.app-shell {
+  --brand-blue: var(--boardly-accent, #287fff);
+  --brand-blue-dark: var(--boardly-accent, #1264dc);
+  --accent-foreground: var(--boardly-accent-foreground, #ffffff);
+}
+
+.appearance-choice-group,
+.accent-picker,
+.accent-swatches {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.appearance-choice {
+  min-width: 72px;
+  padding: 8px 13px;
+  border: 1px solid #d8e1ec;
+  border-radius: 8px;
+  background: #fff;
+  color: #53647a;
+  cursor: pointer;
+}
+
+.appearance-choice.selected {
+  border-color: var(--brand-blue);
+  background: color-mix(in srgb, var(--brand-blue) 12%, white);
+  color: var(--brand-blue-dark);
+  font-weight: 700;
+}
+
+.accent-picker { flex-wrap: wrap; justify-content: flex-end; }
+.accent-swatch {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.accent-swatch.selected { border-color: #17263b; box-shadow: 0 0 0 2px #fff, 0 0 0 4px currentColor; }
+.accent-custom { display: inline-flex; align-items: center; gap: 6px; color: #63748b; }
+.accent-custom input { width: 34px; height: 30px; padding: 2px; cursor: pointer; }
+
+.app-shell .button-primary,
+.app-shell .nav-link.active::before,
+.app-shell .property-dot { background: var(--brand-blue); }
+.app-shell .button-primary { color: var(--accent-foreground); }
+.app-shell .button-primary:hover { background: var(--brand-blue-dark); }
+.app-shell .nav-link.active { color: var(--brand-blue); }
+.app-shell .nav-link.active::before { box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-blue) 22%, transparent); }
+
+.app-shell.theme-dark {
+  background: #0d1726;
+  color: #e6edf7;
+}
+.app-shell.theme-dark .main-area { background: #0d1726; }
+.app-shell.theme-dark .topbar { border-color: #26364d; background: rgba(17, 29, 46, .94); }
+.app-shell.theme-dark .breadcrumb { color: #9aabc1; }
+.app-shell.theme-dark .breadcrumb strong,
+.app-shell.theme-dark h1,
+.app-shell.theme-dark .panel-header h2,
+.app-shell.theme-dark .section-panel-header h2,
+.app-shell.theme-dark .stat-value,
+.app-shell.theme-dark .settings-preview-row strong { color: #edf4ff; }
+.app-shell.theme-dark .welcome-copy,
+.app-shell.theme-dark .panel-header p,
+.app-shell.theme-dark .section-panel-header p,
+.app-shell.theme-dark p,
+.app-shell.theme-dark .stat-foot,
+.app-shell.theme-dark .empty-state,
+.app-shell.theme-dark .settings-preview-row small { color: #a8b8cc; }
+.app-shell.theme-dark .stat-heading,
+.app-shell.theme-dark .table-heading,
+.app-shell.theme-dark th,
+.app-shell.theme-dark td,
+.app-shell.theme-dark .form-hint,
+.app-shell.theme-dark .detail-eyebrow,
+.app-shell.theme-dark .listing-card-meta,
+.app-shell.theme-dark .listing-location-line,
+.app-shell.theme-dark .listing-description,
+.app-shell.theme-dark .request-rent,
+.app-shell.theme-dark .request-note,
+.app-shell.theme-dark .notification-row small,
+.app-shell.theme-dark .accent-custom { color: #b7c5d8; }
+.app-shell.theme-dark h2,
+.app-shell.theme-dark h3,
+.app-shell.theme-dark strong,
+.app-shell.theme-dark .listing-card-title strong,
+.app-shell.theme-dark .request-card-title h2,
+.app-shell.theme-dark .conversation-list-heading,
+.app-shell.theme-dark .thread-heading strong { color: #edf4ff; }
+.app-shell.theme-dark .stat-card,
+.app-shell.theme-dark .panel { border-color: #26364d; background: #142238; box-shadow: 0 8px 24px #050b1426; }
+.app-shell.theme-dark .stat-card:hover,
+.app-shell.theme-dark .panel:hover { border-color: #3b5a7d; }
+.app-shell.theme-dark .button-secondary,
+.app-shell.theme-dark .appearance-choice { border-color: #40536c; background: #1b2b42; color: #dbe7f5; }
+.app-shell.theme-dark .property-select,
+.app-shell.theme-dark .filter-select,
+.app-shell.theme-dark .search-field { border-color: #40536c; background: #17263b; color: #dbe7f5; }
+.app-shell.theme-dark .app-shell input,
+.app-shell.theme-dark .app-shell select,
+.app-shell.theme-dark .app-shell textarea { border-color: #40536c; background: #17263b; color: #e6edf7; }
+.app-shell.theme-dark .settings-preview-row,
+.app-shell.theme-dark .notification-row,
+.app-shell.theme-dark tbody tr { border-color: #2b3d55; }
+.app-shell.theme-dark .appearance-choice.selected { background: color-mix(in srgb, var(--brand-blue) 22%, #17263b); color: #dbeaff; }
+.app-shell.theme-dark .accent-swatch.selected { border-color: #fff; box-shadow: 0 0 0 2px #142238, 0 0 0 4px currentColor; }
+.app-shell.theme-dark .status-pending { background: #4d3b1f; color: #ffd58a; }
+.app-shell.theme-dark .status-accepted { background: #173d32; color: #9fe4c6; }
+.app-shell.theme-dark .status-declined { background: #482a32; color: #ffb4c0; }
+.app-shell.theme-dark .storage-notice { border-color: #315c8f; background: #163252; color: #c7e0ff; }
+.app-shell.theme-dark .request-note,
+.app-shell.theme-dark .demo-payment-notice { border-color: #2e4c6b; background: #172c45; color: #c1d4e9; }
+.app-shell.theme-dark .requirement-chip,
+.app-shell.theme-dark .amenity-chip,
+.app-shell.theme-dark .room-card-amenities span { border-color: #34506d; background: #1b344f; color: #c5d9ee; }
+.app-shell.theme-dark .requirement-chip.selected { border-color: var(--brand-blue); background: color-mix(in srgb, var(--brand-blue) 20%, #172c45); color: #e4f0ff; }
+
 @media (max-width: 900px) {
   .property-overview-grid { grid-template-columns: 1fr; }
 }

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
-import type { FormEvent, ReactNode } from 'react'
+import type { CSSProperties, FormEvent, ReactNode } from 'react'
 import boardlyLogo from '../assets/boardly-logo.png'
 import PropertyMap from '../features/listings/PropertyMap'
 import type { MapProperty } from '../features/listings/PropertyMap'
@@ -80,6 +80,49 @@ type PropertyLocation = {
 }
 
 type GenderPolicy = 'All genders' | 'Men only' | 'Women only' | 'Separate rooms for men and women'
+
+type AppearanceTheme = 'light' | 'dark'
+
+type AccentOption = { name: string; hex: string }
+
+const accentPalettes: Record<AppearanceTheme, readonly AccentOption[]> = {
+  dark: [
+    { name: 'Spring Green', hex: '#00FF7F' },
+    { name: 'Soft Blue', hex: '#87CEEB' },
+    { name: 'Ruby Red', hex: '#E0115F' },
+    { name: 'Dark Azure', hex: '#0B3D91' },
+  ],
+  light: [
+    { name: 'Deep Onyx', hex: '#07191E' },
+    { name: 'Sand', hex: '#FFCC99' },
+    { name: 'Oxford Blue', hex: '#FDBF2D' },
+  ],
+}
+
+const defaultAccentColor = accentPalettes.light[0].hex
+
+function getReadableAccentText(hexColor: string): string {
+  const red = Number.parseInt(hexColor.slice(1, 3), 16) / 255
+  const green = Number.parseInt(hexColor.slice(3, 5), 16) / 255
+  const blue = Number.parseInt(hexColor.slice(5, 7), 16) / 255
+  const luminance = [red, green, blue].map((channel) => channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4)
+  const relativeLuminance = 0.2126 * luminance[0] + 0.7152 * luminance[1] + 0.0722 * luminance[2]
+  const whiteContrast = 1.05 / (relativeLuminance + 0.05)
+  return whiteContrast >= 4.5 ? '#ffffff' : '#07111e'
+}
+
+function loadAppearancePreference(): { theme: AppearanceTheme; accentColor: string } {
+  try {
+    const theme = window.localStorage.getItem('boardly-owner-theme')
+    const accentColor = window.localStorage.getItem('boardly-owner-accent')
+    return {
+      theme: theme === 'dark' ? 'dark' : 'light',
+      accentColor: accentColor && /^#[0-9a-f]{6}$/i.test(accentColor) ? accentColor : defaultAccentColor,
+    }
+  } catch {
+    return { theme: 'light', accentColor: defaultAccentColor }
+  }
+}
 
 type StayRequest = {
   id: string
@@ -431,6 +474,7 @@ function App() {
   const [activeNav, setActiveNav] = useState('Dashboard')
   const [dashboardData, setDashboardData] = useState(loadDashboardData)
   const [appMode, setAppMode] = useState<'owner' | 'renter'>('owner')
+  const [appearance, setAppearance] = useState(loadAppearancePreference)
   const [locationDraft, setLocationDraft] = useState(dashboardData.location)
   const [propertyAmenitiesDraft, setPropertyAmenitiesDraft] = useState(dashboardData.propertyAmenities)
   const [curfewDraft, setCurfewDraft] = useState(dashboardData.curfew)
@@ -465,6 +509,21 @@ function App() {
   const [publicListings, setPublicListings] = useState<MarketListing[]>([])
   const [publicListingsLoading, setPublicListingsLoading] = useState(false)
   const [publicListingsError, setPublicListingsError] = useState('')
+  const accentTextColor = getReadableAccentText(appearance.accentColor)
+  const accentOptions = accentPalettes[appearance.theme]
+
+  const selectTheme = (theme: AppearanceTheme) => {
+    setAppearance({ theme, accentColor: accentPalettes[theme][0].hex })
+  }
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('boardly-owner-theme', appearance.theme)
+      window.localStorage.setItem('boardly-owner-accent', appearance.accentColor)
+    } catch {
+      // Appearance still works for the current page when browser storage is unavailable.
+    }
+  }, [appearance])
 
   const refreshPublicListings = useCallback(async () => {
     if (frontendMode.kind !== 'connected') {
@@ -1109,7 +1168,10 @@ function App() {
     <>
     <PrototypeNotice />
     <div className="prototype-page">
-    <div className="app-shell">
+    <div
+      className={`app-shell theme-${appearance.theme}`}
+      style={{ '--boardly-accent': appearance.accentColor, '--boardly-accent-foreground': accentTextColor } as CSSProperties}
+    >
       <aside className="sidebar">
         <a className="brand" href="#overview" onClick={() => setActiveNav(appMode === 'owner' ? 'Dashboard' : 'Find a room')}>
           <img src={boardlyLogo} alt="Boardly" />
@@ -1517,7 +1579,11 @@ function App() {
             <section className="panel profile-preview-card"><div className="avatar owner-avatar profile-preview-avatar">JD</div><div><span className="detail-eyebrow">DEMO OWNER</span><h2>Jamie Dela Cruz</h2><p>Property owner · Boardly Residence</p><span className="verification-note"><Icon name="shield" size={15} /> Preview only · This profile is not verified or connected to an account.</span></div></section>
           </> : activeNav === 'Settings' ? <>
             <PageHeading eyebrow="WORKSPACE PREFERENCES" title="Settings" description="Manage simple preferences for this local owner preview." />
-            <section className="panel settings-preview-card"><div className="settings-preview-row"><span><strong>Demo data</strong><small>Edits remain in this page session and are cleared when you leave.</small></span><span className="request-status status-accepted">In memory only</span></div><div className="settings-preview-row"><span><strong>Owner access</strong><small>There is no authentication or authorization in this frontend prototype.</small></span><span className="request-status status-declined">Not secured</span></div><div className="settings-preview-row"><span><strong>Property profile</strong><small>Manage public address and house rules for this preview.</small></span><button className="text-link" type="button" onClick={() => setActiveNav('Property location')}>Edit details →</button></div><button className="button button-secondary" type="button" onClick={exitOwnerPreview}>Exit owner preview</button></section>
+            <section className="panel settings-preview-card">
+              <div className="settings-preview-row"><span><strong>Appearance</strong><small>Choose how the owner dashboard looks for you.</small></span><div className="appearance-choice-group" role="group" aria-label="Dashboard theme"><button className={`appearance-choice${appearance.theme === 'light' ? ' selected' : ''}`} type="button" aria-pressed={appearance.theme === 'light'} onClick={() => selectTheme('light')}>Light</button><button className={`appearance-choice${appearance.theme === 'dark' ? ' selected' : ''}`} type="button" aria-pressed={appearance.theme === 'dark'} onClick={() => selectTheme('dark')}>Dark</button></div></div>
+              <div className="settings-preview-row"><span><strong>Accent color</strong><small>{appearance.theme === 'dark' ? 'Dark palette: spring green, soft blue, ruby red, or dark azure.' : 'Light palette: deep onyx, sand, or the selected gold accent.'}</small></span><div className="accent-picker"><div className="accent-swatches" aria-label={`${appearance.theme} accent color presets`}>{accentOptions.map((option) => <button key={option.hex} className={`accent-swatch${appearance.accentColor === option.hex ? ' selected' : ''}`} type="button" aria-label={`Use ${option.name} accent`} title={option.name} aria-pressed={appearance.accentColor === option.hex} style={{ backgroundColor: option.hex }} onClick={() => setAppearance({ ...appearance, accentColor: option.hex })} />)}</div><label className="accent-custom"><span>Custom</span><input aria-label="Custom accent color" type="color" value={appearance.accentColor} onChange={(event) => setAppearance({ ...appearance, accentColor: event.target.value })} /></label></div></div>
+              <div className="settings-preview-row"><span><strong>Demo data</strong><small>Edits remain in this page session and are cleared when you leave.</small></span><span className="request-status status-accepted">In memory only</span></div><div className="settings-preview-row"><span><strong>Owner access</strong><small>There is no authentication or authorization in this frontend prototype.</small></span><span className="request-status status-declined">Not secured</span></div><div className="settings-preview-row"><span><strong>Property profile</strong><small>Manage public address and house rules for this preview.</small></span><button className="text-link" type="button" onClick={() => setActiveNav('Property location')}>Edit details →</button></div><button className="button button-secondary" type="button" onClick={exitOwnerPreview}>Exit owner preview</button>
+            </section>
           </> : activeNav === 'Property location' ? <>
             <PageHeading
               eyebrow="PUBLIC LISTING DETAILS"

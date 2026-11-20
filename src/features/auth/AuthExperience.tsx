@@ -38,7 +38,7 @@ type UploadedDocument = {
   file: File
 }
 type DocumentKind = 'governmentId' | 'ownershipProof' | 'permit'
-type PaidPlan = 'Pro' | 'Premium'
+type PaidPlan = 'PRO' | 'PREMIUM'
 
 const documentLimit = 10 * 1024 * 1024
 const acceptedExtensions = ['jpg', 'jpeg', 'png', 'pdf']
@@ -59,49 +59,53 @@ const featureItems = [
 ]
 const pricingPlans = [
   {
-    name: 'Free',
+    name: 'FREE',
     price: '₱0',
-    description: 'For owners who are just getting started.',
+    description: 'Starter plan • Try Boardly',
     features: [
-      'Basic boarding-house profile',
-      'Basic room management',
-      'Room availability tracking',
+      '1 property',
+      'Up to 5 rooms',
       'Basic tenant records',
-      'Basic payment tracking',
+      'Room occupancy status',
+      'Basic rent payment recording',
       'Basic dashboard',
+      'No advanced financial reports',
+      'No expense analytics',
     ],
     action: 'Get Started Free',
   },
   {
-    name: 'Pro',
-    price: '₱100',
-    description: 'For owners who need more management capabilities.',
+    name: 'PRO',
+    price: '₱99',
+    description: 'Growth plan • Manage efficiently',
     features: [
-      'Everything in Free, plus:',
-      'Advanced room management',
-      'Advanced tenant management',
-      'Income and expense tracking',
-      'Payment and vacancy monitoring',
-      'Financial summaries',
-      'More detailed dashboard',
-      'Basic reports',
+      '1 property',
+      'Up to 20 rooms',
+      'Full tenant management',
+      'Complete rent payment history',
+      'Expense tracking',
+      'Overdue payment monitoring',
+      'Monthly income and expense reports',
+      'Payment reminders',
+      'Downloadable reports',
     ],
     action: 'Choose Pro',
   },
   {
-    name: 'Premium',
-    price: '₱190',
-    description: 'For owners who want advanced management and AI assistance.',
+    name: 'PREMIUM',
+    price: '₱199',
+    description: 'Business plan • Advanced insights',
     features: [
-      'Everything in Pro, plus:',
+      'Multiple properties',
+      'Unlimited rooms (fair-use policy)',
+      'Everything in Pro',
       'Advanced financial dashboard',
-      'Estimated monthly profit',
-      'Advanced financial reports',
-      'AI Business Assistant and insights',
-      'AI-assisted tenant-property matching',
-      'AI listing generation',
-      'Advanced vacancy insights',
-      'Priority support',
+      'Profit and performance analysis',
+      'Vacancy insights',
+      'AI business assistant',
+      'AI listing generator',
+      'Advanced reports',
+      'Priority customer support',
     ],
     action: 'Choose Premium',
   },
@@ -492,8 +496,8 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated }:
         </div>
         <div className="pricing-grid">
           {pricingPlans.map((plan) => (
-            <article className={`pricing-plan${plan.name === 'Premium' ? ' pricing-plan-featured' : ''}`} key={plan.name}>
-              {plan.name === 'Premium' && <span className="pricing-popular">Most Popular</span>}
+            <article className={`pricing-plan${plan.name === 'PREMIUM' ? ' pricing-plan-featured' : ''}`} key={plan.name}>
+              {plan.name === 'PREMIUM' && <span className="pricing-popular">Most Popular</span>}
               <div className="pricing-plan-title">
                 <h3>{plan.name}</h3>
                 <p>{plan.description}</p>
@@ -501,22 +505,22 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated }:
               <div className="pricing-price"><strong>{plan.price}</strong><span>per month</span></div>
               <ul>
                 {plan.features.map((feature, index) => (
-                  <li className={index === 0 && plan.name !== 'Free' ? 'pricing-includes' : ''} key={feature}>
-                    <span aria-hidden="true">{index === 0 && plan.name !== 'Free' ? '↳' : '✓'}</span>{feature}
+                  <li className={index === 0 && plan.name !== 'FREE' ? 'pricing-includes' : ''} key={feature}>
+                    <span aria-hidden="true">{index === 0 && plan.name !== 'FREE' ? '↳' : '✓'}</span>{feature}
                   </li>
                 ))}
               </ul>
               <button
-                className={`pricing-cta${plan.name === 'Premium' ? ' pricing-cta-featured' : ''}`}
+                className={`pricing-cta${plan.name === 'PREMIUM' ? ' pricing-cta-featured' : ''}`}
                 type="button"
                 disabled={connected}
-                onClick={plan.name === 'Free'
+                onClick={plan.name === 'FREE'
                   ? startOwnerRegistration
                   : () => setSelectedPlan(plan.name)}
               >
                 {connected ? 'Unavailable for pilot' : plan.action}
               </button>
-              {plan.name === 'Free' && <small className="pricing-card-note">No credit card required.</small>}
+              {plan.name === 'FREE' && <small className="pricing-card-note">No credit card required.</small>}
             </article>
           ))}
         </div>
