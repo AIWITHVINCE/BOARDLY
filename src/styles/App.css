@@ -213,12 +213,18 @@
 }
 
 .profile {
+  display: grid;
+  gap: 10px;
+  min-height: 86px;
+  padding: 12px 3px 0;
+  border-top: 1px solid #f0f1ed;
+}
+
+.profile-identity {
   display: flex;
+  min-width: 0;
   align-items: center;
   gap: 9px;
-  min-height: 52px;
-  padding: 10px 3px 0;
-  border-top: 1px solid #f0f1ed;
 }
 
 .avatar {
@@ -279,6 +285,21 @@
   height: 28px;
   margin-left: auto;
 }
+
+.profile-logout-button {
+  width: 100%;
+  min-height: 34px;
+  padding: 7px 10px;
+  border: 1px solid var(--brand-blue, #287fff);
+  border-radius: 7px;
+  background: var(--brand-blue, #287fff);
+  color: var(--accent-foreground, #ffffff);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.profile-logout-button:hover { border-color: var(--brand-blue-dark, #1264dc); background: var(--brand-blue-dark, #1264dc); }
+.profile-logout-button:focus-visible { outline: 3px solid color-mix(in srgb, var(--brand-blue, #287fff) 40%, white); outline-offset: 2px; }
 
 .main-area {
   min-width: 0;
@@ -3453,6 +3474,8 @@ h1 { color: #111d31; font-size: clamp(28px, 2.4vw, 36px); }
 .app-shell.theme-dark .panel:hover { border-color: #3b5a7d; }
 .app-shell.theme-dark .button-secondary,
 .app-shell.theme-dark .appearance-choice { border-color: #40536c; background: #1b2b42; color: #dbe7f5; }
+.app-shell.theme-dark .profile-logout-button { border-color: var(--brand-blue); background: var(--brand-blue); color: var(--accent-foreground); }
+.app-shell.theme-dark .profile-logout-button:hover { border-color: var(--brand-blue-dark); background: var(--brand-blue-dark); }
 .app-shell.theme-dark .property-select,
 .app-shell.theme-dark .filter-select,
 .app-shell.theme-dark .search-field { border-color: #40536c; background: #17263b; color: #dbe7f5; }

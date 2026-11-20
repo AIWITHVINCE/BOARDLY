@@ -1209,9 +1209,8 @@ function App() {
           <a href="mailto:hello@boardly.app">Visit help center <span>↗</span></a>
         </div>
         <div className="profile">
-          <div className="avatar owner-avatar">JD</div>
-          <div className="profile-info"><strong>Jamie Dela Cruz</strong><span>Property owner</span></div>
-          <button className="icon-button profile-menu" aria-label="Account menu" type="button"><Icon name="dots" /></button>
+          <div className="profile-identity"><div className="avatar owner-avatar">JD</div><div className="profile-info"><strong>Jamie Dela Cruz</strong><span>Property owner</span></div></div>
+          <button className="profile-logout-button" type="button" onClick={exitOwnerPreview}>Log out</button>
         </div>
       </aside>
 
