@@ -51,6 +51,7 @@ def create_property(client, name: str, csrf_token: str, **extra):
 def test_registration_creates_owner_hashes_password_and_issues_session(client, database_session):
     email = f"{uuid4()}@example.test"
     csrf_token, raw_cookie = register(client, email)
+    response = client.get("/api/v1/auth/session")
 
     from app.db.models import Owner, User
 
@@ -443,7 +444,7 @@ def test_auth_and_csrf_origins_are_exact(client):
     rejected_registration = client.post(
         "/api/v1/auth/register",
         headers={"Origin": "https://untrusted.example"},
-        json={"email": f"{uuid4()}@example.test", "password": PASSWORD},
+        json={"email": f"{uuid4()}@example.test", "password": PASSWORD, "invitation_token": "A" * 20},
     )
     assert rejected_registration.status_code == 403
 

@@ -22,6 +22,7 @@ from app.db.models import (
     RentReceiptReversal,
     Room,
     RoomAssignment,
+    Tenant,
 )
 from app.db.session import get_db
 
@@ -331,45 +332,88 @@ def _money_sum(db: Session, statement) -> Decimal:
 def dashboard_summary(
     from_date: date = Query(alias="from"),
     to_date: date = Query(alias="to"),
+    property_id: UUID | None = Query(default=None),
     authenticated: AuthenticatedOwner = Depends(get_authenticated_owner),
     db: Session = Depends(get_db),
 ) -> dict:
     owner_id = authenticated.owner.id
     if from_date > to_date:
         raise HTTPException(status_code=422, detail="The start date must not be after the end date.")
+    if property_id is not None:
+        owned_property(db, property_id, owner_id)
     end_exclusive = datetime.combine(to_date + timedelta(days=1), time.min, tzinfo=timezone.utc)
+    property_assignment_ids = (
+        select(RoomAssignment.id)
+        .join(Room, Room.id == RoomAssignment.room_id)
+        .where(
+            RoomAssignment.owner_id == owner_id,
+            Room.owner_id == owner_id,
+            Room.property_id == property_id,
+        )
+        if property_id is not None
+        else None
+    )
 
-    charges_due = _money_sum(
-        db,
-        select(func.coalesce(func.sum(RentCharge.amount), 0)).where(
+    def charge_scope(statement):
+        if property_assignment_ids is not None:
+            statement = statement.where(RentCharge.assignment_id.in_(property_assignment_ids))
+        return statement
+
+    def receipt_scope(statement):
+        if property_assignment_ids is not None:
+            statement = statement.where(
+                RentReceipt.charge_id.in_(
+                    select(RentCharge.id).where(
+                        RentCharge.owner_id == owner_id,
+                        RentCharge.assignment_id.in_(property_assignment_ids),
+                    )
+                )
+            )
+        return statement
+
+    def reversal_scope(statement):
+        if property_assignment_ids is not None:
+            statement = statement.where(
+                RentReceiptReversal.receipt_id.in_(
+                    select(RentReceipt.id).where(
+                        RentReceipt.owner_id == owner_id,
+                        RentReceipt.charge_id.in_(
+                            select(RentCharge.id).where(
+                                RentCharge.owner_id == owner_id,
+                                RentCharge.assignment_id.in_(property_assignment_ids),
+                            )
+                        ),
+                    )
+                )
+            )
+        return statement
+
+    charges_due_statement = select(func.coalesce(func.sum(RentCharge.amount), 0)).where(
             RentCharge.owner_id == owner_id,
             or_(RentCharge.state == "open", RentCharge.voided_at >= end_exclusive),
             RentCharge.created_at < end_exclusive,
             RentCharge.due_date.between(from_date, to_date),
-        ),
+        )
+    charges_due = _money_sum(db, charge_scope(charges_due_statement))
+    receipt_total_statement = select(RentReceipt.charge_id, func.sum(RentReceipt.amount)).where(
+        RentReceipt.owner_id == owner_id,
+        RentReceipt.received_at < end_exclusive,
     )
     receipt_totals = dict(
-        db.execute(
-            select(RentReceipt.charge_id, func.sum(RentReceipt.amount))
-            .where(RentReceipt.owner_id == owner_id, RentReceipt.received_at < end_exclusive)
-            .group_by(RentReceipt.charge_id)
-        ).all()
+        db.execute(receipt_scope(receipt_total_statement).group_by(RentReceipt.charge_id)).all()
     )
-    reversed_totals = dict(
-        db.execute(
-            select(RentReceipt.charge_id, func.sum(RentReceiptReversal.amount))
-            .join(RentReceipt, RentReceipt.id == RentReceiptReversal.receipt_id)
-            .where(RentReceiptReversal.owner_id == owner_id, RentReceiptReversal.reversed_at < end_exclusive)
-            .group_by(RentReceipt.charge_id)
-        ).all()
+    reversal_total_statement = (
+        select(RentReceipt.charge_id, func.sum(RentReceiptReversal.amount))
+        .join(RentReceipt, RentReceipt.id == RentReceiptReversal.receipt_id)
+        .where(RentReceiptReversal.owner_id == owner_id, RentReceiptReversal.reversed_at < end_exclusive)
     )
-    open_charges = db.scalars(
-        select(RentCharge).where(
+    reversed_totals = dict(db.execute(reversal_scope(reversal_total_statement).group_by(RentReceipt.charge_id)).all())
+    open_charges_statement = select(RentCharge).where(
             RentCharge.owner_id == owner_id,
             or_(RentCharge.state == "open", RentCharge.voided_at >= end_exclusive),
             RentCharge.created_at < end_exclusive,
         )
-    ).all()
+    open_charges = db.scalars(charge_scope(open_charges_statement)).all()
     outstanding = Decimal("0.00")
     overdue = Decimal("0.00")
     for charge in open_charges:
@@ -383,47 +427,44 @@ def dashboard_summary(
         if charge.due_date < to_date:
             overdue += balance
 
-    receipts_in_range = _money_sum(
-        db,
-        select(func.coalesce(func.sum(RentReceipt.amount), 0)).where(
+    receipts_in_range_statement = select(func.coalesce(func.sum(RentReceipt.amount), 0)).where(
             RentReceipt.owner_id == owner_id,
             RentReceipt.received_at >= datetime.combine(from_date, time.min, tzinfo=timezone.utc),
             RentReceipt.received_at < end_exclusive,
-        ),
-    )
-    reversals_in_range = _money_sum(
-        db,
-        select(func.coalesce(func.sum(RentReceiptReversal.amount), 0)).where(
+        )
+    receipts_in_range = _money_sum(db, receipt_scope(receipts_in_range_statement))
+    reversals_in_range_statement = select(func.coalesce(func.sum(RentReceiptReversal.amount), 0)).where(
             RentReceiptReversal.owner_id == owner_id,
             RentReceiptReversal.reversed_at >= datetime.combine(from_date, time.min, tzinfo=timezone.utc),
             RentReceiptReversal.reversed_at < end_exclusive,
-        ),
-    )
+        )
+    reversals_in_range = _money_sum(db, reversal_scope(reversals_in_range_statement))
     rent_received = receipts_in_range - reversals_in_range
-    other_income = _money_sum(
-        db,
-        select(func.coalesce(func.sum(IncomeEntry.amount), 0)).where(
+    other_income_statement = select(func.coalesce(func.sum(IncomeEntry.amount), 0)).where(
             IncomeEntry.owner_id == owner_id,
             or_(IncomeEntry.voided_at.is_(None), IncomeEntry.voided_at >= end_exclusive),
             IncomeEntry.received_date.between(from_date, to_date),
-        ),
-    )
-    expenses_paid = _money_sum(
-        db,
-        select(func.coalesce(func.sum(Expense.amount), 0)).where(
+        )
+    if property_id is not None:
+        other_income_statement = other_income_statement.where(IncomeEntry.property_id == property_id)
+    other_income = _money_sum(db, other_income_statement)
+    expenses_paid_statement = select(func.coalesce(func.sum(Expense.amount), 0)).where(
             Expense.owner_id == owner_id,
             or_(Expense.voided_at.is_(None), Expense.voided_at >= end_exclusive),
             Expense.paid_date.between(from_date, to_date),
-        ),
-    )
-    active_rooms = db.scalar(
-        select(func.count(Room.id)).where(Room.owner_id == owner_id)
-    ) or 0
-    occupied_rooms = db.scalar(
-        select(func.count(func.distinct(RoomAssignment.room_id))).where(
-            RoomAssignment.owner_id == owner_id, RoomAssignment.state == "active"
         )
-    ) or 0
+    if property_id is not None:
+        expenses_paid_statement = expenses_paid_statement.where(Expense.property_id == property_id)
+    expenses_paid = _money_sum(db, expenses_paid_statement)
+    room_statement = select(func.count(Room.id)).where(Room.owner_id == owner_id)
+    occupied_statement = select(func.count(func.distinct(RoomAssignment.room_id))).where(
+        RoomAssignment.owner_id == owner_id, RoomAssignment.state == "active"
+    )
+    if property_id is not None:
+        room_statement = room_statement.where(Room.property_id == property_id)
+        occupied_statement = occupied_statement.join(Room, Room.id == RoomAssignment.room_id).where(Room.property_id == property_id)
+    active_rooms = db.scalar(room_statement) or 0
+    occupied_rooms = db.scalar(occupied_statement) or 0
     return {
         "period": {"from": from_date.isoformat(), "to": to_date.isoformat()},
         "basis": "cash",
@@ -437,6 +478,67 @@ def dashboard_summary(
         "overdue_as_of_end": f"{overdue:.2f}",
         "net_cash_result": f"{rent_received + other_income - expenses_paid:.2f}",
     }
+
+
+@router.get("/dashboard/recent-payments")
+def recent_payments(
+    property_id: UUID | None = Query(default=None),
+    limit: Annotated[int, Query(ge=1, le=20)] = 5,
+    authenticated: AuthenticatedOwner = Depends(get_authenticated_owner),
+    db: Session = Depends(get_db),
+) -> dict:
+    owner_id = authenticated.owner.id
+    if property_id is not None:
+        owned_property(db, property_id, owner_id)
+    statement = (
+        select(RentReceipt, RentCharge, RoomAssignment, Room, Property, Tenant)
+        .join(RentCharge, RentCharge.id == RentReceipt.charge_id)
+        .join(RoomAssignment, RoomAssignment.id == RentCharge.assignment_id)
+        .join(Room, Room.id == RoomAssignment.room_id)
+        .join(Property, Property.id == Room.property_id)
+        .join(Tenant, Tenant.id == RoomAssignment.tenant_id)
+        .where(
+            RentReceipt.owner_id == owner_id,
+            RentCharge.owner_id == owner_id,
+            RoomAssignment.owner_id == owner_id,
+            Room.owner_id == owner_id,
+            Property.owner_id == owner_id,
+            Tenant.owner_id == owner_id,
+        )
+        .order_by(RentReceipt.received_at.desc(), RentReceipt.created_at.desc())
+        .limit(limit)
+    )
+    if property_id is not None:
+        statement = statement.where(Property.id == property_id)
+
+    items = []
+    for receipt, charge, assignment, room, property_record, tenant in db.execute(statement).all():
+        reversed_amount = Decimal(
+            db.scalar(
+                select(func.coalesce(func.sum(RentReceiptReversal.amount), 0)).where(
+                    RentReceiptReversal.receipt_id == receipt.id,
+                    RentReceiptReversal.owner_id == owner_id,
+                )
+            )
+            or 0
+        )
+        items.append(
+            {
+                "id": str(receipt.id),
+                "property_id": str(property_record.id),
+                "property_name": property_record.name,
+                "room_name": room.name,
+                "tenant_name": tenant.full_name,
+                "charge_period": charge.period,
+                "amount": f"{receipt.amount:.2f}",
+                "reversed_amount": f"{reversed_amount:.2f}",
+                "net_amount": f"{max(Decimal('0.00'), receipt.amount - reversed_amount):.2f}",
+                "received_date": receipt.received_at.date().isoformat(),
+                "recorded_at": receipt.created_at.isoformat(),
+                "payment_status": "owner-recorded; not electronically verified",
+            }
+        )
+    return {"items": items}
 
 
 @router.get("/audit-events")

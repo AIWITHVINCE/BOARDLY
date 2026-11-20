@@ -60,6 +60,21 @@ export type DashboardSummary = {
   net_cash_result: string
 }
 
+export type RecentPayment = {
+  id: string
+  property_id: string
+  property_name: string
+  room_name: string
+  tenant_name: string
+  charge_period: string
+  amount: string
+  reversed_amount: string
+  net_amount: string
+  received_date: string
+  recorded_at: string
+  payment_status: string
+}
+
 export type AuditEvent = {
   id: string
   action: string
@@ -94,6 +109,10 @@ export const listExpenses = (propertyId: string) => getItems<FinancialEntry>(`/a
 export const createExpense = (propertyId: string, payload: { amount: string; category: string; description: string; paid_date: string; replacement_for_id?: string }) =>
   post<FinancialEntry>(`/api/v1/properties/${propertyId}/expenses`, payload)
 export const voidExpense = (id: string, reason: string) => post<FinancialEntry>(`/api/v1/expenses/${id}/void`, { reason })
-export const getSummary = (from: string, to: string) =>
-  authRequest<DashboardSummary>(`/api/v1/dashboard/summary?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`)
+export const getSummary = (from: string, to: string, propertyId?: string) => {
+  const propertyQuery = propertyId ? `&property_id=${encodeURIComponent(propertyId)}` : ''
+  return authRequest<DashboardSummary>(`/api/v1/dashboard/summary?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}${propertyQuery}`)
+}
+export const listRecentPayments = (propertyId?: string) =>
+  authRequest<{ items: RecentPayment[] }>(`/api/v1/dashboard/recent-payments?limit=5${propertyId ? `&property_id=${encodeURIComponent(propertyId)}` : ''}`)
 export const listAuditEvents = () => getItems<AuditEvent>('/api/v1/audit-events?limit=50')

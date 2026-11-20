@@ -113,6 +113,18 @@ def test_income_expense_replacements_dashboard_and_audit_are_owner_scoped(client
     assert summary["outstanding_as_of_end"] == "650.00"
     assert summary["overdue_as_of_end"] == "650.00"
     assert summary["net_cash_result"] == "900.00"
+    property_summary = client.get(
+        f"/api/v1/dashboard/summary?from={report_start.isoformat()}&to={report_end.isoformat()}&property_id={property_a['id']}"
+    )
+    assert property_summary.status_code == 200
+    assert property_summary.json()["rooms"] == {"total": 1, "occupied": 1}
+    assert property_summary.json()["net_cash_result"] == "900.00"
+    recent_payments = client.get(
+        f"/api/v1/dashboard/recent-payments?property_id={property_a['id']}"
+    )
+    assert recent_payments.status_code == 200
+    assert recent_payments.json()["items"][0]["received_date"] == "2026-10-10"
+    assert recent_payments.json()["items"][0]["net_amount"] == "350.00"
     historical_summary = client.get("/api/v1/dashboard/summary?from=2026-10-01&to=2026-10-23").json()
     assert historical_summary["other_income_received"] == "1300.00"
     assert historical_summary["expenses_paid"] == "550.00"

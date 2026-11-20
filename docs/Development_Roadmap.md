@@ -41,7 +41,7 @@ This roadmap organizes Boardly's development into phases. Each phase should be t
 - [x] Add automated tests for the PostgreSQL schema and core owner workflows.
 - [x] Add authentication, owner-scope, CSRF, login-limit, property/room, tenant, assignment, and financial API tests.
 - [x] Document how to run the backend locally.
-- [ ] Run the complete verification upload/review workflow against an isolated PostgreSQL test database.
+- [x] Run the complete verification upload/review workflow against an isolated PostgreSQL test database.
 
 **Completion goal:** The backend runs locally and its initial API endpoints pass tests.
 
@@ -79,7 +79,7 @@ This roadmap organizes Boardly's development into phases. Each phase should be t
 
 ## Phase 6: Connect the Frontend and Backend
 
-**Status: In progress — core owner screens and public listing discovery are connected; renter actions and end-to-end verification remain**
+**Status: In progress — core owner screens, renter actions, public listing discovery, and persistence E2E are connected; production deployment remains**
 
 - [x] Connect authentication and property/room setup to the API.
 - [x] Connect owner tenant and financial workflows to their implemented APIs.

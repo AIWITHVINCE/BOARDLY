@@ -39,7 +39,7 @@ The frontend lives at the repository root in `src/`; the implemented FastAPI bac
 
 ## 4. Current System Boundaries
 
-The React frontend and FastAPI backend are implemented. Email/password owner and renter registration, database-backed server-side sessions, CSRF protection, shared login throttling, authenticated property/room/tenant/assignment persistence, renter stay requests, owner-scoped request decisions, rent-charge/manual receipt/reversal APIs, income/expense APIs, cash-basis dashboard summaries, and owner-scoped authorization are implemented. The authenticated owner property, tenant, finance, and renter request screens use APIs, and the frontend browser tests cover renter request submission and owner workspace navigation. The new stay-request backend tests still require a successful isolated PostgreSQL run. Public listing reads are available to connected renter discovery. Production hosting/database configuration, password recovery, renter messaging, automated retention, spam protection, and connected AI are not implemented. Verification UI/API exists, but its latest workflow needs isolated database-backed execution.
+The React frontend and FastAPI backend are implemented. Email/password owner and renter registration, database-backed server-side sessions, CSRF protection, shared login throttling, authenticated property/room/tenant/assignment persistence, renter stay requests, owner-scoped request decisions, rent-charge/manual receipt/reversal APIs, income/expense APIs, cash-basis dashboard summaries, and owner-scoped authorization are implemented. The authenticated owner property, tenant, finance, dashboard, and renter request screens use APIs, and the frontend browser tests cover renter request submission, owner workspace navigation, and authenticated persistence across browser reload and backend restart. Backend tests pass against disposable local PostgreSQL. Public listing reads are available to connected renter discovery. Production hosting/database configuration, password recovery, renter messaging, automated retention, spam protection, and connected AI are not implemented. Verification UI/API exists and is locally database-tested; production operations remain outstanding.
 
 
 ### Frontend
@@ -60,8 +60,8 @@ A production-connected AI service has not been implemented. AI features remain s
 
 Current implementation and remaining areas:
 
-- **Frontend:** authenticated owner property, tenant, and finance workflows use APIs. Public renter listing browsing is connected in configured connected mode. The seeded owner dashboard and renter request/message actions remain demo/mock or unavailable.
-- **Backend:** implemented email/password auth, database sessions, CSRF, shared login throttling, owner-scoped property/room/tenant/assignment APIs, rent charges/manual receipts/reversals, income/expenses, audit events, cash-basis summaries, verification workflow APIs, and public listing reads. The latest verification workflow still needs a database-backed test run.
+- **Frontend:** authenticated owner property, tenant, finance, and dashboard workflows use APIs. The connected owner dashboard loads owner-scoped summaries, selected-property room occupancy, property records, and receipt-level recent rent activity. Public renter listing browsing is connected in configured connected mode. The seeded owner preview and renter request/message actions remain demo/mock or unavailable.
+- **Backend:** implemented email/password auth, database sessions, CSRF, shared login throttling, owner-scoped property/room/tenant/assignment APIs, rent charges/manual receipts/reversals, income/expenses, audit events, cash-basis summaries, verification workflow APIs, and public listing reads. The backend suite is validated against disposable local PostgreSQL; production deployment remains unverified.
 - **Database:** PostgreSQL models and migrations cover property, room, tenant, session, assignment, rent, income, expense, audit, login-limit, invitation, and verification records. Core owner workflows were tested against disposable local PostgreSQL; there is no production database.
 - **AI services:** not implemented; assistant and recommendation features remain planned and approval-gated.
 
@@ -81,7 +81,7 @@ Update this document whenever the actual project structure or system design chan
 
 ### Current Data Flow
 
-The authenticated owner workspace and authenticated renter request screen use the shared session-cookie/CSRF client to access backend APIs. Connected public listing discovery reads public listing data from the backend. The seeded owner dashboard preview remains in-memory mock state, and renter messaging is not connected. Backend PostgreSQL verification for the new stay-request migration and owner/renter authorization is still pending.
+The authenticated owner workspace and authenticated renter request screen use the shared session-cookie/CSRF client to access backend APIs. The connected owner dashboard reads the authenticated summary endpoint with an optional owner-owned property filter, property/room records, and a receipt-level recent-payments endpoint. Connected public listing discovery reads public listing data from the backend. The seeded owner dashboard preview remains in-memory mock state, and renter messaging is not connected. The stay-request migration and owner/renter authorization are validated against disposable local PostgreSQL; production database operations remain pending.
 
 1. Initial sample records are defined in `App.tsx`, including tenants, rooms, expenses, property location, and example listings.
 2. `loadDashboardData()` combines the initial data into the dashboard state.

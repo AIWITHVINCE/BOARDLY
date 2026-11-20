@@ -897,3 +897,39 @@
 - Added frontend E2E coverage for renter registration and request submission, plus backend authorization/availability tests. Frontend build, diagnostics, TypeScript/Python compilation, and the focused renter E2E test passed.
 - Backend PostgreSQL test execution was attempted from the correct Backend directory but hung during database setup, so the new migration/API tests are not claimed as passed. The process was stopped safely. A fresh isolated test database run remains required.
 - Remaining before production: owner response UX refinement, renter messaging, request spam protection, retention/deletion rules, privacy-policy review, and full backend PostgreSQL validation.
+
+## Authenticated owner dashboard data connection â€” 2026-11-20
+
+- Connected the authenticated owner dashboard to owner-scoped backend summary, property, room, and receipt data while keeping the seeded owner preview separate and explicitly mock-only.
+- Added optional `property_id` filtering to the financial summary endpoint with an owner-ownership check. Dashboard occupancy, room counts, financial totals, and property statistics now update for the selected property.
+- Added `GET /api/v1/dashboard/recent-payments` for receipt-level payment activity, including the actual received date and net amount after reversals. The endpoint filters every joined record by the authenticated owner and optional owned property.
+- Added frontend loading, error, empty, property-selection, and refresh states. Added backend and frontend regression coverage for property-scoped summaries and receipt-level recent payments.
+- Validation: focused backend financial tests **PASS (2/2)** using disposable local database `boardly_dashboard_test`; dashboard frontend E2E tests **PASS (2/2)**; frontend build, diagnostics, Python compilation, and `git diff --check` **PASS** (line-ending notices only).
+- Remaining work: run the broader backend suite against a fresh isolated database, refine any remaining mock labels in connected screens, and continue production-readiness work for deployment, recovery, privacy, monitoring, and backup procedures.
+
+## Broader backend suite and property-selection validation — 2026-11-20
+
+- Added a frontend regression test proving that the authenticated owner dashboard sends the selected `property_id` and updates occupancy and rent-received metrics for the selected property.
+- Created a fresh disposable local database, `boardly_full_test_20261120`, for broader backend validation. No production database or production records were used.
+- Full `python -m pytest tests -q` result: **53 passed, 24 failed**. This is not a clean suite pass and is not being represented as production-ready.
+- Observed failures included a `NameError` in `tests/test_auth_api.py` at the registration assertion, CORS/auth-origin expectation failures, and repeated `429 Too many sign-in attempts` responses after limiter state accumulated across the suite. These require test-fixture/configuration isolation and follow-up; they were not silently changed during this task.
+- The focused financial tests remain **PASS (2/2)**, dashboard frontend E2E coverage is now **PASS (3/3)**, and the frontend build/diagnostics and Python compilation remain **PASS**.
+- Next recommended validation: isolate rate-limiter state per backend test/module, correct the failing auth test fixture/expectations, and rerun the complete backend suite before relying on it as a release gate.
+
+## Backend test isolation completed — 2026-11-20
+
+- Added a PostgreSQL test fixture reset that clears owner-created records before each test while preserving migration-seeded subscription-plan catalog rows. This prevents registration/rate-limit state from leaking between test functions without changing production behavior.
+- Corrected the registration test’s undefined response assertion and aligned the origin test fixture with the required invitation payload.
+- Updated stay-request fixtures to verify the synthetic owner before publishing an active property, matching the implemented owner-verification rule.
+- Ensured the app is initialized with development CORS settings during test collection so preflight assertions exercise the intended test configuration.
+- Rebuilt the disposable `boardly_full_test_20261120` schema from migrations after the initial reset removed seeded catalog rows. No production database or records were touched.
+- Validation: focused auth/invitation tests **PASS (29/29)**; focused CORS/stay-request tests **PASS (3/3)**; complete backend suite **PASS (77/77)**.
+- Remaining limitation: this validates the local backend against disposable PostgreSQL only. Production deployment, hosted database recovery, monitoring, and privacy/security review remain outstanding.
+
+## Authenticated owner persistence E2E validation — 2026-11-20
+
+- Repaired the real owner-workflow E2E harness so it uses the project virtualenv, explicitly starts connected mode, creates synthetic invitation-only owner accounts in the disposable database, and follows the current workspace navigation.
+- Added local disposable PostgreSQL support for the test harness while retaining strict localhost/database targeting. Production application configuration was not changed.
+- The workflow verifies browser reload persistence and backend stop/start persistence for property, room, tenant, rent charge, receipt, income, expense, and audit records, plus owner isolation, CSRF rejection, and expired-session behavior.
+- Validation: `npm.cmd run test:e2e -- tests/e2e/owner-workflow.spec.ts` **PASS (1/1, 46.7s)** against local disposable `boardly_test`; no production database was used.
+- Remaining limitation: this is a local integration verification. Hosted deployment, production database recovery, monitoring, and privacy/security review remain outstanding.

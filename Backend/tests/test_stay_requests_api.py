@@ -2,7 +2,20 @@ from __future__ import annotations
 
 from uuid import uuid4
 
+from sqlalchemy import select
+
 from test_auth_api import ORIGIN, PASSWORD, create_property, register
+
+
+def verify_owner(database_session, email: str) -> None:
+    from app.db.models import Owner, User
+
+    user = database_session.scalar(select(User).where(User.email == email))
+    assert user is not None
+    owner = database_session.scalar(select(Owner).where(Owner.user_id == user.id))
+    assert owner is not None
+    owner.verification_status = "verified"
+    database_session.commit()
 
 
 def register_renter(client, email: str) -> str:
@@ -17,7 +30,8 @@ def register_renter(client, email: str) -> str:
     return response.json()["csrf_token"]
 
 
-def create_active_property_with_room(client, csrf_token: str) -> tuple[dict, dict]:
+def create_active_property_with_room(client, csrf_token: str, database_session, owner_email: str) -> tuple[dict, dict]:
+    verify_owner(database_session, owner_email)
     property_response = create_property(
         client,
         "Request House",
@@ -40,9 +54,10 @@ def create_active_property_with_room(client, csrf_token: str) -> tuple[dict, dic
     return property_record, room_response.json()
 
 
-def test_renter_can_create_and_list_only_own_stay_requests(client):
-    owner_csrf, _ = register(client, f"owner-{uuid4()}@example.test")
-    property_record, room = create_active_property_with_room(client, owner_csrf)
+def test_renter_can_create_and_list_only_own_stay_requests(client, database_session):
+    owner_email = f"owner-{uuid4()}@example.test"
+    owner_csrf, _ = register(client, owner_email)
+    property_record, room = create_active_property_with_room(client, owner_csrf, database_session, owner_email)
 
     client.cookies.clear()
     renter_csrf = register_renter(client, f"renter-{uuid4()}@example.test")
@@ -71,10 +86,10 @@ def test_renter_can_create_and_list_only_own_stay_requests(client):
     ).status_code == 404
 
 
-def test_only_property_owner_can_decide_and_accepting_reserves_the_room(client):
+def test_only_property_owner_can_decide_and_accepting_reserves_the_room(client, database_session):
     owner_a_email = f"owner-a-{uuid4()}@example.test"
     owner_a_csrf, _ = register(client, owner_a_email)
-    property_record, room = create_active_property_with_room(client, owner_a_csrf)
+    property_record, room = create_active_property_with_room(client, owner_a_csrf, database_session, owner_a_email)
     client.cookies.clear()
     renter_csrf = register_renter(client, f"renter-a-{uuid4()}@example.test")
     request_response = client.post(

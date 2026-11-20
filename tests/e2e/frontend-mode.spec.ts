@@ -269,6 +269,74 @@ test('authenticated owner dashboard loads live summary and property records', as
     expect(requests.apiRequests).toContain('GET /api/v1/auth/session')
     expect(requests.apiRequests).toContain('GET /api/v1/dashboard/summary')
     expect(requests.apiRequests).toContain('GET /api/v1/properties')
+    expect(requests.apiRequests).toContain('GET /api/v1/dashboard/recent-payments')
+    expect(requests.externalRequests).toEqual([])
+  } finally {
+    await app.close()
+  }
+})
+
+test('owner dashboard scopes summary metrics to the selected property', async ({ page }) => {
+  const app = await startModeServer('connected', apiOrigin)
+  const properties = [
+    {
+      id: 'property-a', name: 'Spring House', rooms: [
+        { id: 'room-a1', property_id: 'property-a', name: 'Room A1', status: 'occupied', rent_amount: 6500 },
+        { id: 'room-a2', property_id: 'property-a', name: 'Room A2', status: 'available', rent_amount: 6500 },
+      ],
+    },
+    {
+      id: 'property-b', name: 'Azure House', rooms: [
+        { id: 'room-b1', property_id: 'property-b', name: 'Room B1', status: 'available', rent_amount: 7000 },
+      ],
+    },
+  ]
+  const summaryPropertyIds: string[] = []
+  try {
+    const requests = await interceptRequests(page, async (route) => {
+      const url = new URL(route.request().url())
+      if (url.pathname === '/api/v1/auth/session') {
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ email: 'pilot-owner@example.test', csrf_token: 'synthetic-csrf-token' }) })
+        return
+      }
+      if (url.pathname === '/api/v1/properties' && route.request().method() === 'GET') {
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: properties }) })
+        return
+      }
+      if (url.pathname === '/api/v1/dashboard/summary') {
+        const propertyId = url.searchParams.get('property_id') ?? ''
+        summaryPropertyIds.push(propertyId)
+        const selected = propertyId === 'property-b' ? { total: 1, occupied: 0, received: '2000.00' } : propertyId === 'property-a' ? { total: 2, occupied: 1, received: '1000.00' } : { total: 3, occupied: 1, received: '3000.00' }
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            period: { from: '2026-01-01', to: '2026-01-31' }, basis: 'cash', currency: 'PHP',
+            rooms: { total: selected.total, occupied: selected.occupied }, rent_charges_due: '0.00', rent_received_net: selected.received,
+            other_income_received: '0.00', expenses_paid: '0.00', outstanding_as_of_end: '0.00', overdue_as_of_end: '0.00', net_cash_result: selected.received,
+          }),
+        })
+        return
+      }
+      if (url.pathname === '/api/v1/dashboard/recent-payments') {
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [] }) })
+        return
+      }
+      await mockApi(route, true)
+    })
+
+    await page.goto(app.baseUrl)
+    await expect(page.getByRole('heading', { name: 'Your real dashboard' })).toBeVisible()
+    await expect(page.getByLabel('Dashboard property')).toHaveValue('property-a')
+    await expect(page.locator('.stat-card').filter({ hasText: 'Rent received' }).getByText(/1,000/)).toBeVisible()
+
+    await page.getByLabel('Dashboard property').selectOption('property-b')
+    await expect(page.getByLabel('Dashboard property')).toHaveValue('property-b')
+    await expect(page.locator('.stat-card').filter({ hasText: 'Rent received' }).getByText(/2,000/)).toBeVisible()
+    await expect(page.locator('.stat-card').filter({ hasText: 'Occupancy' }).getByText('0%')).toBeVisible()
+    expect(summaryPropertyIds).toContain('property-a')
+    expect(summaryPropertyIds).toContain('property-b')
+    expect(requests.apiRequests).toContain('GET /api/v1/dashboard/recent-payments')
     expect(requests.externalRequests).toEqual([])
   } finally {
     await app.close()
@@ -377,7 +445,7 @@ test('owner dashboard refreshes after a property is created and logout returns t
     await page.getByRole('button', { name: 'Dashboard' }).click()
     await expect(page.getByRole('heading', { name: 'Your real dashboard' })).toBeVisible()
     await page.getByRole('button', { name: 'Refresh data' }).click()
-    await expect(page.getByText('Synthetic House').first()).toBeVisible()
+    await expect(page.locator('.connected-property-card').getByText('Synthetic House')).toBeVisible()
     await expect(page.getByText('1 room · 0 occupied')).toBeVisible()
     expect(summaryRequests).toBeGreaterThanOrEqual(2)
     await page.getByRole('button', { name: 'Log out' }).click()

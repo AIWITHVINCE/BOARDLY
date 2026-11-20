@@ -3555,6 +3555,13 @@ h1 { color: #111d31; font-size: clamp(28px, 2.4vw, 36px); }
 .connected-financial-list { margin: 0; }
 .connected-financial-list dt { color: var(--muted); }
 .connected-financial-list dd { margin: 0; font-weight: 700; color: var(--ink); }
+.connected-dashboard-property-select { display: grid; gap: 3px; color: var(--muted); font-size: 12px; font-weight: 700; }
+.connected-dashboard-property-select select { min-width: 170px; }
+.connected-payment-list { display: grid; gap: 10px; }
+.connected-payment-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.connected-payment-row:last-child { border-bottom: 0; }
+.connected-payment-row p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+.connected-payment-row > strong { color: var(--ink); white-space: nowrap; }
 
 @media (max-width: 760px) {
   .connected-dashboard-grid { grid-template-columns: 1fr; }

@@ -10,13 +10,15 @@ from sqlalchemy.engine import make_url
 def main() -> None:
     raw_url = os.environ.get("BOARDLY_E2E_DATABASE_URL", "")
     url = make_url(raw_url)
+    is_docker_test_database = url.port == 55435 and url.password is None
+    is_local_test_database = url.port == 5432 and url.password is not None
     if (
         url.drivername != "postgresql+psycopg"
-        or url.host != "127.0.0.1"
-        or url.port != 55435
+        or url.host not in {"127.0.0.1", "localhost"}
+        or not (is_docker_test_database or is_local_test_database)
         or url.database != "boardly_test"
-        or url.username != "boardly"
-        or url.password is not None
+        or (not is_local_test_database and url.username != "boardly")
+        or (is_local_test_database and not url.username)
         or url.query
     ):
         raise RuntimeError("Refusing E2E lookup: database target is not the disposable localhost database.")

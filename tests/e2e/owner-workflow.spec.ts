@@ -11,7 +11,7 @@ import { createServer, type ViteDevServer } from 'vite'
 
 const root = process.cwd()
 const backend = path.join(root, 'Backend')
-const python = path.join(backend, '.venv', 'Scripts', 'python.exe')
+const python = path.join(root, '.venv', 'Scripts', 'python.exe')
 const databaseUrl = process.env.BOARDLY_E2E_DATABASE_URL
 if (!databaseUrl) throw new Error('Set BOARDLY_E2E_DATABASE_URL to the isolated disposable local PostgreSQL database.')
 
@@ -40,6 +40,10 @@ test.beforeAll(async () => {
     configFile: false,
     root,
     envDir: isolatedEnvDir,
+    define: {
+      'import.meta.env.VITE_BOARDLY_MODE': JSON.stringify('connected'),
+      'import.meta.env.VITE_API_BASE_URL': JSON.stringify('http://127.0.0.1:8000'),
+    },
     plugins: [react()],
     server: { host: '127.0.0.1', port: 5173, strictPort: true },
   })
@@ -80,13 +84,26 @@ async function stopBackend(child: ChildProcess) {
 }
 
 async function makeOwner(page: Page, email: string, password: string) {
+  const invitationProcess = spawn(python, ['scripts/e2e_owner_invitation.py'], {
+    cwd: backend,
+    env: safeEnvironment,
+    stdio: ['pipe', 'pipe', 'ignore'],
+    windowsHide: true,
+  })
+  let invitationToken = ''
+  invitationProcess.stdout.setEncoding('utf8').on('data', (chunk: string) => { invitationToken += chunk })
+  invitationProcess.stdin.end(`${email}\n`)
+  const [invitationCode] = await once(invitationProcess, 'close') as [number]
+  if (invitationCode !== 0) throw new Error('Could not issue the synthetic owner invitation.')
+  invitationToken = invitationToken.trim()
+  if (!/^[A-Za-z0-9_-]{20,128}$/.test(invitationToken)) throw new Error('The synthetic invitation token was invalid.')
+
+  const registration = await page.context().request.post('http://127.0.0.1:8000/api/v1/auth/register', {
+    headers: { Origin: 'http://127.0.0.1:5173' },
+    data: { email, password, invitation_token: invitationToken },
+  })
+  expect(registration.status(), await registration.text()).toBe(201)
   await page.goto('/')
-  await page.getByRole('button', { name: 'Get started' }).first().click()
-  await page.getByRole('button', { name: /Boarding-house Owner/ }).click()
-  await page.getByLabel('Email').fill(email)
-  await page.locator('input[name="password"]').fill(password)
-  await page.getByLabel('Confirm password').fill(password)
-  await page.getByRole('button', { name: 'Create account' }).click()
   await expect(page.getByText('Boardly owner workspace')).toBeVisible()
 }
 
@@ -156,6 +173,7 @@ test.describe('authenticated owner workspace', () => {
       await page.locator('input[name="password"]').fill(password)
       await page.getByRole('button', { name: 'Log in', exact: true }).click()
       await expect(page.getByText('Boardly owner workspace')).toBeVisible()
+      await page.getByRole('button', { name: 'Properties & rooms' }).click()
 
       // The server must reject a state-changing request after the browser CSRF header is stripped.
       let csrfRejectionSeen = false
@@ -237,6 +255,7 @@ test.describe('authenticated owner workspace', () => {
       const roomId = (await createdRoomResponse.json()).id as string
       expect((await createdRoomResponse.json()).amenities).toEqual(['window'])
 
+      await page.getByRole('button', { name: 'Tenants' }).click()
       await page.getByLabel('Full name').fill(`Synthetic Tenant ${suffix}`)
       await page.getByRole('checkbox', { name: /communicated the tenant privacy notice/i }).check()
       await page.getByRole('button', { name: 'Save synthetic tenant' }).click()
@@ -245,6 +264,7 @@ test.describe('authenticated owner workspace', () => {
       await page.getByRole('button', { name: 'Start assignment' }).click()
       await expect(page.getByText('Room assignment started.')).toBeVisible()
 
+      await page.getByRole('button', { name: 'Properties & rooms' }).click()
       const roomEditButton = page.getByRole('button', { name: 'Edit room E2E Room 01' })
       await roomEditButton.click()
       const roomEditForm = page.getByRole('form', { name: 'Edit room E2E Room 01' })
@@ -281,6 +301,7 @@ test.describe('authenticated owner workspace', () => {
 
       // Create rent charges, receipts, income, and expenses through the authenticated browser UI.
       // The finance workspace has an explicit refresh control for records created after initial load.
+      await page.getByRole('button', { name: 'Finance' }).click()
       await page.getByRole('button', { name: 'Refresh' }).click()
       const assignmentOption = page.getByLabel('Active room assignment').locator('option').filter({ hasText: `Synthetic Tenant ${suffix}` })
       await expect(assignmentOption).toHaveCount(1)
@@ -375,23 +396,31 @@ test.describe('authenticated owner workspace', () => {
       await expect(page.locator('.finance-audit')).toContainText(/property|room|tenant|rent|receipt|income|expense/i)
 
       // A failed request shows a real error and does not render preview financial data.
-      await page.route('**/api/v1/rent-charges', (route) => route.abort())
+      let rentChargesAborted = false
+      await page.route(/\/api\/v1\/rent-charges(?:\?|$)/, async (route) => {
+        rentChargesAborted = true
+        await route.abort()
+      })
       await page.getByRole('button', { name: 'Refresh' }).click()
-      await expect(page.getByRole('alert').filter({ hasText: /failed|unable|load/i })).toBeVisible()
+      await expect.poll(() => rentChargesAborted).toBe(true)
+      await expect(page.getByRole('alert').filter({ hasText: /connect|failed|unable|load/i })).toBeVisible()
       await expect(page.getByText(/Rent charges due/).locator('..')).toContainText('8000.00')
-      await page.unroute('**/api/v1/rent-charges')
+      await page.unroute(/\/api\/v1\/rent-charges(?:\?|$)/)
       await page.getByRole('button', { name: 'Retry loading' }).click()
       await expect(page.getByRole('alert')).toHaveCount(0)
 
       // Browser refresh and backend restart prove persistence is in PostgreSQL, not page memory.
       await page.reload()
       await expect(page.getByText('Boardly owner workspace')).toBeVisible()
+      await page.getByRole('button', { name: 'Properties & rooms' }).click()
       await expect(page.locator('strong').filter({ hasText: propertyName }).first()).toBeVisible()
       await expect(page.getByText(/E2E Room Updated.*8,300\.50/)).toBeVisible()
       await expect(page.getByText(/Cebu City/).first()).toBeVisible()
       await expect(page.getByLabel('Saved property amenities')).toContainText('Free Wi-Fi')
       await expect(page.getByLabel('Saved room amenities for E2E Room Updated')).toContainText('Air conditioning')
+      await page.getByRole('button', { name: 'Tenants' }).click()
       await expect(page.locator('li strong').filter({ hasText: `Synthetic Tenant ${suffix}` }).first()).toBeVisible()
+      await page.getByRole('button', { name: 'Finance' }).click()
       await expect(page.locator('.finance-card').filter({ has: page.getByRole('heading', { name: 'Monthly rent charges' }) }).locator('.finance-record').filter({ hasText: month })).toContainText('8000.00')
       await expect(page.getByText(/Synthetic misc income/)).toBeVisible()
       await expect(page.locator('.finance-audit')).toContainText('receipt')
@@ -399,11 +428,13 @@ test.describe('authenticated owner workspace', () => {
       backendProcess = await startBackend()
       await page.reload()
       await expect(page.getByText('Boardly owner workspace')).toBeVisible()
+      await page.getByRole('button', { name: 'Properties & rooms' }).click()
       await expect(page.locator('strong').filter({ hasText: propertyName }).first()).toBeVisible()
       await expect(page.getByText(/E2E Room Updated.*8,300\.50/)).toBeVisible()
       await expect(page.getByText(/Cebu City/).first()).toBeVisible()
       await expect(page.getByLabel('Saved property amenities')).toContainText('Free Wi-Fi')
       await expect(page.getByLabel('Saved room amenities for E2E Room Updated')).toContainText('Air conditioning')
+      await page.getByRole('button', { name: 'Finance' }).click()
       await expect(page.locator('.finance-card').filter({ has: page.getByRole('heading', { name: 'Monthly rent charges' }) }).locator('.finance-record').filter({ hasText: month })).toContainText('8000.00')
 
       // A second owner cannot read or write the first owner's property, even with a forged owner header.
@@ -449,13 +480,13 @@ test.describe('authenticated owner workspace', () => {
       await secondPage.reload()
       await expect(secondPage.getByText('Boardly owner workspace')).toBeVisible()
       await secondPage.getByRole('button', { name: 'Log out' }).click()
-      await expect(secondPage.getByRole('button', { name: 'Get started' }).first()).toBeVisible()
+      await expect(secondPage.getByRole('button', { name: 'Log in' }).first()).toBeVisible()
       await secondContext.close()
 
       // Expired sessions are rejected on refresh; the owner returns to the public sign-in page.
       await expireCurrentSession(page)
       await page.reload()
-      await expect(page.getByRole('button', { name: 'Get started' }).first()).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Log in' }).first()).toBeVisible()
       await expect(page.getByText('Boardly owner workspace')).toHaveCount(0)
 
       expect(apiFailures).toContain('POST /api/v1/auth/login 401')

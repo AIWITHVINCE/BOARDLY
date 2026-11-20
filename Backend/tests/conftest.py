@@ -9,6 +9,12 @@ from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
 from sqlalchemy.engine import make_url
+from sqlalchemy import text
+
+# Some tests import the FastAPI app during collection. Establish the test
+# environment before that import so its CORS middleware uses development origins.
+os.environ["BOARDLY_ENV"] = "development"
+os.environ.pop("BOARDLY_CORS_ORIGINS", None)
 
 
 @pytest.fixture(scope="function")
@@ -46,6 +52,25 @@ def client():
 
     get_session_factory.cache_clear()
     get_engine.cache_clear()
+
+
+@pytest.fixture(autouse=True)
+def clean_database_between_tests(client):
+    """Keep each test independent while preserving its own transaction flow."""
+    from app.db.base import Base
+    from app.db.session import get_engine
+
+    # Subscription plans are migration-seeded catalog data. Keep them available
+    # while clearing owner-created records between tests.
+    table_names = [
+        table.name
+        for table in Base.metadata.sorted_tables
+        if table.name not in {"subscription_plans", "subscription_plan_features"}
+    ]
+    if table_names:
+        quoted_tables = ", ".join(f'"{name}"' for name in table_names)
+        with get_engine().begin() as connection:
+            connection.execute(text(f"TRUNCATE TABLE {quoted_tables} RESTART IDENTITY CASCADE"))
 
 
 @pytest.fixture

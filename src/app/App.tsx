@@ -11,8 +11,8 @@ import { authRequest, formatUserError, getFrontendMode, logoutSession } from '..
 import type { AuthResponse } from '../features/auth/api'
 import { fetchPublicListings } from '../features/listings/api'
 import type { PublicListing } from '../features/listings/api'
-import { getSummary, listFinanceProperties } from '../features/finances/api'
-import type { DashboardSummary } from '../features/finances/api'
+import { getSummary, listFinanceProperties, listRecentPayments } from '../features/finances/api'
+import type { DashboardSummary, RecentPayment } from '../features/finances/api'
 import type { PropertyOption } from '../features/tenants/api'
 import VerificationManagement from '../features/verification/VerificationManagement'
 import ReviewerDashboard from '../features/verification/ReviewerDashboard'
@@ -453,6 +453,8 @@ function isReadOnlyDemo(): boolean {
 function ConnectedOwnerDashboard() {
   const [summary, setSummary] = useState<DashboardSummary | null>(null)
   const [properties, setProperties] = useState<PropertyOption[]>([])
+  const [selectedPropertyId, setSelectedPropertyId] = useState('')
+  const [recentPayments, setRecentPayments] = useState<RecentPayment[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -460,18 +462,21 @@ function ConnectedOwnerDashboard() {
     setLoading(true)
     setError('')
     try {
-      const [summaryResult, propertyResult] = await Promise.all([
-        getSummary(currentMonthStart(), localDate()),
+      const [summaryResult, propertyResult, paymentResult] = await Promise.all([
+        getSummary(currentMonthStart(), localDate(), selectedPropertyId || undefined),
         listFinanceProperties(),
+        listRecentPayments(selectedPropertyId || undefined),
       ])
       setSummary(summaryResult)
       setProperties(propertyResult.items)
+      setRecentPayments(paymentResult.items)
+      setSelectedPropertyId((current) => current && propertyResult.items.some((property) => property.id === current) ? current : propertyResult.items[0]?.id ?? '')
     } catch (loadError) {
       setError(formatUserError(loadError, 'Could not load your dashboard. Please try again.'))
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [selectedPropertyId])
 
   useEffect(() => {
     const timer = window.setTimeout(() => void loadDashboard(), 0)
@@ -491,7 +496,8 @@ function ConnectedOwnerDashboard() {
     return <section className="panel" role="alert"><strong>Dashboard unavailable</strong><p>{error}</p><button className="button button-primary" type="button" onClick={() => void loadDashboard()}>Try again</button></section>
   }
 
-  const rooms = properties.flatMap((property) => property.rooms)
+  const selectedProperty = properties.find((property) => property.id === selectedPropertyId) ?? properties[0]
+  const rooms = selectedProperty?.rooms ?? []
   const occupiedRooms = summary?.rooms.occupied ?? rooms.filter((room) => room.status === 'occupied').length
   const totalRooms = summary?.rooms.total ?? rooms.length
   const occupancy = totalRooms > 0 ? Math.round((occupiedRooms / totalRooms) * 100) : 0
@@ -504,7 +510,7 @@ function ConnectedOwnerDashboard() {
         <h1 id="connected-dashboard-title">Your real dashboard</h1>
         <p className="welcome-copy">These figures come from your authenticated Boardly records.</p>
       </div>
-      <div className="header-buttons"><button className="button button-secondary" type="button" onClick={() => void loadDashboard()}>Refresh data</button></div>
+      <div className="header-buttons"><label className="connected-dashboard-property-select">Property<select aria-label="Dashboard property" value={selectedPropertyId} onChange={(event) => setSelectedPropertyId(event.target.value)} disabled={properties.length === 0}><option value="">All properties</option>{properties.map((property) => <option key={property.id} value={property.id}>{property.name}</option>)}</select></label><button className="button button-secondary" type="button" onClick={() => void loadDashboard()}>Refresh data</button></div>
     </div>
 
     <section className="stats-grid" aria-label="Live property summary">
@@ -518,7 +524,8 @@ function ConnectedOwnerDashboard() {
       <section className="panel"><div className="panel-heading"><div><h2>Your properties</h2><p>Properties and rooms saved to your account.</p></div><span className="request-status status-accepted">{properties.length} {properties.length === 1 ? 'property' : 'properties'}</span></div>
         {properties.length === 0 ? <div className="empty-state"><strong>No properties yet</strong><p>Use the property setup section below to create your first property.</p></div> : <div className="connected-property-list">{properties.map((property) => { const propertyRooms = property.rooms ?? []; const propertyOccupied = propertyRooms.filter((room) => room.status === 'occupied').length; return <article className="connected-property-card" key={property.id}><div><strong>{property.name}</strong><p>{propertyRooms.length} {propertyRooms.length === 1 ? 'room' : 'rooms'} · {propertyOccupied} occupied</p></div><span>{propertyRooms.length - propertyOccupied} available</span></article> })}</div>}
       </section>
-      <section className="panel"><div className="panel-heading"><div><h2>Financial snapshot</h2><p>Deterministic backend totals for the selected period.</p></div></div><dl className="connected-financial-list"><div><dt>Rent charges due</dt><dd>{money(summary?.rent_charges_due)}</dd></div><div><dt>Other income</dt><dd>{money(summary?.other_income_received)}</dd></div><div><dt>Expenses paid</dt><dd>{money(summary?.expenses_paid)}</dd></div><div><dt>Calculation basis</dt><dd>{summary?.basis ?? 'Cash'}</dd></div></dl></section>
+      <section className="panel"><div className="panel-heading"><div><h2>Financial snapshot</h2><p>Deterministic backend totals for the selected property and period.</p></div></div><dl className="connected-financial-list"><div><dt>Rent charges due</dt><dd>{money(summary?.rent_charges_due)}</dd></div><div><dt>Other income</dt><dd>{money(summary?.other_income_received)}</dd></div><div><dt>Expenses paid</dt><dd>{money(summary?.expenses_paid)}</dd></div><div><dt>Calculation basis</dt><dd>{summary?.basis ?? 'Cash'}</dd></div></dl></section>
+      <section className="panel"><div className="panel-heading"><div><h2>Recent rent payments</h2><p>Owner-recorded payments for the selected property.</p></div></div>{recentPayments.length === 0 ? <div className="empty-state"><strong>No recorded payments yet</strong><p>Payments will appear here after a rent receipt is recorded.</p></div> : <div className="connected-payment-list">{recentPayments.map((payment) => <article key={payment.id} className="connected-payment-row"><div><strong>{payment.tenant_name}</strong><p>{payment.room_name} Â· received {payment.received_date}</p></div><strong>{money(payment.net_amount)}</strong></article>)}</div>}</section>
     </div>
   </section>
 }
