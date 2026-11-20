@@ -112,6 +112,12 @@ $env:BOARDLY_TEST_DATABASE_URL = "<dedicated localhost test database URL>"
 .\.venv\Scripts\python.exe -m pytest -q tests\test_database_schema.py
 ```
 
+The approved owner/property/subscription schema is implemented in migration
+`c9e1b4a7d2f0`: owner phone visibility, one-to-one property policies, seeded
+FREE/PRO/PREMIUM plan catalogs and features, and an explicit FREE subscription
+for existing owners. No payment provider or billing charge workflow is
+implemented by that migration.
+
 ## 9. Development Principles
 
 Boardly will be developed incrementally. Each feature should be designed, implemented, tested, and documented before moving to the next major feature.

@@ -6,6 +6,7 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import (
     CHAR,
+    Boolean,
     CheckConstraint,
     Date,
     DateTime,
@@ -70,6 +71,14 @@ class Owner(TimestampMixin, Base):
             "'suspended')",
             name="valid_verification_status",
         ),
+        CheckConstraint(
+            "phone_number IS NULL OR phone_number ~ '^\\+[1-9][0-9]{1,14}$'",
+            name="valid_phone_number",
+        ),
+        CheckConstraint(
+            "phone_public = false OR phone_number IS NOT NULL",
+            name="public_phone_requires_phone_number",
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
@@ -79,6 +88,92 @@ class Owner(TimestampMixin, Base):
     verification_status: Mapped[str] = mapped_column(
         String(32), nullable=False, server_default="unverified"
     )
+    phone_number: Mapped[str | None] = mapped_column(String(16))
+    phone_public: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
+
+
+class SubscriptionPlan(TimestampMixin, Base):
+    __tablename__ = "subscription_plans"
+    __table_args__ = (
+        CheckConstraint("code IN ('free', 'pro', 'premium')", name="valid_code"),
+        CheckConstraint("btrim(name) <> ''", name="nonblank_name"),
+        CheckConstraint("monthly_price >= 0", name="nonnegative_monthly_price"),
+        CheckConstraint("currency = 'PHP'", name="supported_currency"),
+        CheckConstraint(
+            "max_properties IS NULL OR max_properties > 0",
+            name="positive_property_limit",
+        ),
+        CheckConstraint(
+            "max_rooms IS NULL OR max_rooms > 0",
+            name="positive_room_limit",
+        ),
+        UniqueConstraint("code", name="code"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    code: Mapped[str] = mapped_column(String(32), nullable=False)
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    tagline: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+    monthly_price: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    currency: Mapped[str] = mapped_column(CHAR(3), nullable=False, server_default="PHP")
+    max_properties: Mapped[int | None] = mapped_column()
+    max_rooms: Mapped[int | None] = mapped_column()
+    fair_use_note: Mapped[str | None] = mapped_column(Text)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
+
+
+class SubscriptionPlanFeature(Base):
+    __tablename__ = "subscription_plan_features"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["plan_id"], ["subscription_plans.id"], ondelete="CASCADE"
+        ),
+        CheckConstraint("btrim(feature_key) <> ''", name="nonblank_feature_key"),
+        CheckConstraint("btrim(feature_label) <> ''", name="nonblank_feature_label"),
+        CheckConstraint("sort_order >= 0", name="nonnegative_sort_order"),
+    )
+
+    plan_id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    feature_key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    feature_label: Mapped[str] = mapped_column(Text, nullable=False)
+    sort_order: Mapped[int] = mapped_column(nullable=False, server_default="0")
+
+
+class Subscription(TimestampMixin, Base):
+    __tablename__ = "subscriptions"
+    __table_args__ = (
+        ForeignKeyConstraint(["owner_id"], ["owners.id"], ondelete="CASCADE"),
+        ForeignKeyConstraint(["plan_id"], ["subscription_plans.id"]),
+        CheckConstraint(
+            "status IN ('active', 'past_due', 'cancelled', 'expired')",
+            name="valid_status",
+        ),
+        CheckConstraint(
+            "current_period_end IS NULL OR current_period_start IS NULL "
+            "OR current_period_end >= current_period_start",
+            name="valid_period",
+        ),
+        Index(
+            "uq_subscriptions_current_owner",
+            "owner_id",
+            unique=True,
+            postgresql_where=text("status IN ('active', 'past_due')"),
+        ),
+        UniqueConstraint("provider_subscription_id", name="provider_subscription_id"),
+        Index("ix_subscriptions_owner_id", "owner_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    owner_id: Mapped[UUID] = mapped_column(Uuid, nullable=False)
+    plan_id: Mapped[UUID] = mapped_column(Uuid, nullable=False)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, server_default="active")
+    provider: Mapped[str | None] = mapped_column(String(32))
+    provider_subscription_id: Mapped[str | None] = mapped_column(String(255))
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    current_period_start: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    current_period_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    cancel_at_period_end: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class VerificationCase(TimestampMixin, Base):
@@ -194,6 +289,28 @@ class Property(TimestampMixin, Base):
     status: Mapped[str] = mapped_column(
         String(16), nullable=False, server_default="draft"
     )
+
+
+class PropertyPolicy(TimestampMixin, Base):
+    __tablename__ = "property_policies"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["property_id"], ["properties.id"], ondelete="CASCADE"
+        ),
+        CheckConstraint(
+            "curfew IN ('No curfew', '10:00 PM', '11:00 PM', '12:00 AM')",
+            name="valid_curfew",
+        ),
+        CheckConstraint(
+            "gender_policy IN ('All genders', 'Men only', 'Women only', "
+            "'Separate rooms for men and women')",
+            name="valid_gender_policy",
+        ),
+    )
+
+    property_id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    curfew: Mapped[str] = mapped_column(String(50), nullable=False, server_default="No curfew")
+    gender_policy: Mapped[str] = mapped_column(String(50), nullable=False, server_default="All genders")
 
 
 class Room(TimestampMixin, Base):
@@ -717,7 +834,8 @@ class AuditEvent(Base):
         CheckConstraint(
             "entity_type IN ("
             "'property', 'room', 'tenant', 'room_assignment', 'rent_charge', "
-            "'rent_receipt', 'rent_receipt_reversal', 'income_entry', 'expense')",
+            "'rent_receipt', 'rent_receipt_reversal', 'income_entry', 'expense', "
+            "'property_policy', 'subscription', 'owner')",
             name="valid_entity_type",
         ),
         CheckConstraint("btrim(action) <> ''", name="nonblank_action"),

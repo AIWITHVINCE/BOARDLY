@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from app.core.logging_config import configure_logging
 from app.core.security import AuthenticatedOwner, get_authenticated_owner
 from app.core.settings import get_settings
-from app.db.models import AuditEvent, Property, PropertyAmenity, Room, RoomAmenity, RoomAssignment
+from app.db.models import AuditEvent, Property, PropertyAmenity, PropertyPolicy, Room, RoomAmenity, RoomAssignment
 from app.db.queries import check_database_connection
 from app.db.session import get_db
 from app.routers.assignments import router as assignments_router
@@ -27,6 +27,7 @@ from app.routers.tenants import router as tenants_router
 from app.routers.rent import router as rent_router
 from app.routers.financial import router as financial_router
 from app.routers.public import router as public_router
+from app.routers.profile import router as profile_router
 from app.routers.verification import router as verification_router
 
 
@@ -41,6 +42,10 @@ PROPERTY_AMENITIES = {
 }
 ROOM_AMENITIES = {
     "wifi", "air_conditioning", "private_bathroom", "study_desk", "wardrobe", "window",
+}
+ALLOWED_CURFEWS = {"No curfew", "10:00 PM", "11:00 PM", "12:00 AM"}
+ALLOWED_GENDER_POLICIES = {
+    "All genders", "Men only", "Women only", "Separate rooms for men and women",
 }
 
 
@@ -65,6 +70,8 @@ class PropertyCreateRequest(BaseModel):
     postal_code: str = Field(..., min_length=1, max_length=32)
     description: str = Field(default="", max_length=5000)
     status: str = "draft"
+    curfew: str = "No curfew"
+    gender_policy: str = "All genders"
     amenities: list[str] = Field(default_factory=list)
 
     @field_validator("amenities", mode="before")
@@ -91,6 +98,22 @@ class PropertyCreateRequest(BaseModel):
         normalized = value.strip().lower()
         if normalized not in ALLOWED_PROPERTY_STATUSES:
             raise ValueError("Unsupported property status.")
+        return normalized
+
+    @field_validator("curfew")
+    @classmethod
+    def validate_curfew(cls, value: str) -> str:
+        normalized = value.strip()
+        if normalized not in ALLOWED_CURFEWS:
+            raise ValueError("Unsupported curfew.")
+        return normalized
+
+    @field_validator("gender_policy")
+    @classmethod
+    def validate_gender_policy(cls, value: str) -> str:
+        normalized = value.strip()
+        if normalized not in ALLOWED_GENDER_POLICIES:
+            raise ValueError("Unsupported gender policy.")
         return normalized
 
 
@@ -144,6 +167,8 @@ class PropertyUpdateRequest(BaseModel):
     postal_code: str | None = Field(default=None, min_length=1, max_length=32)
     description: str | None = Field(default=None, max_length=5000)
     status: str | None = None
+    curfew: str | None = None
+    gender_policy: str | None = None
     amenities: list[str] | None = None
 
     @field_validator("amenities", mode="before")
@@ -151,7 +176,7 @@ class PropertyUpdateRequest(BaseModel):
     def validate_property_amenities(cls, value: Any) -> list[str]:
         return validate_amenities(value, PROPERTY_AMENITIES)
 
-    @field_validator("name", "address_line1", "barangay", "city", "province", "postal_code", "description", "status", mode="before")
+    @field_validator("name", "address_line1", "barangay", "city", "province", "postal_code", "description", "status", "curfew", "gender_policy", mode="before")
     @classmethod
     def reject_explicit_null(cls, value: Any) -> Any:
         if value is None:
@@ -179,6 +204,26 @@ class PropertyUpdateRequest(BaseModel):
         normalized = value.strip().lower()
         if normalized not in ALLOWED_PROPERTY_STATUSES:
             raise ValueError("Unsupported property status.")
+        return normalized
+
+    @field_validator("curfew")
+    @classmethod
+    def validate_curfew(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip()
+        if normalized not in ALLOWED_CURFEWS:
+            raise ValueError("Unsupported curfew.")
+        return normalized
+
+    @field_validator("gender_policy")
+    @classmethod
+    def validate_gender_policy(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip()
+        if normalized not in ALLOWED_GENDER_POLICIES:
+            raise ValueError("Unsupported gender policy.")
         return normalized
 
     @model_validator(mode="after")
@@ -266,6 +311,7 @@ def serialize_room(db: Session, room: Room, occupied: bool = False) -> dict[str,
 
 
 def serialize_property(db: Session, property_record: Property) -> dict[str, Any]:
+    policy = db.get(PropertyPolicy, property_record.id)
     rooms = db.scalars(
         select(Room)
         .where(Room.property_id == property_record.id, Room.owner_id == property_record.owner_id)
@@ -290,6 +336,8 @@ def serialize_property(db: Session, property_record: Property) -> dict[str, Any]
         "postal_code": property_record.postal_code,
         "description": property_record.description,
         "status": property_record.status,
+        "curfew": policy.curfew if policy else "No curfew",
+        "gender_policy": policy.gender_policy if policy else "All genders",
         "amenities": db.scalars(
             select(PropertyAmenity.amenity_key)
             .where(
@@ -319,6 +367,7 @@ app.include_router(assignments_router)
 app.include_router(rent_router)
 app.include_router(financial_router)
 app.include_router(public_router)
+app.include_router(profile_router)
 app.include_router(verification_router)
 
 
@@ -425,10 +474,17 @@ def create_property(
             status_code=403,
             detail="Owner verification is required to publish a property.",
         )
-    values = payload.model_dump(exclude={"amenities"})
+    values = payload.model_dump(exclude={"amenities", "curfew", "gender_policy"})
     property_record = Property(owner_id=authenticated.owner.id, **values)
     db.add(property_record)
     db.flush()
+    db.add(
+        PropertyPolicy(
+            property_id=property_record.id,
+            curfew=payload.curfew,
+            gender_policy=payload.gender_policy,
+        )
+    )
     db.add_all(
         PropertyAmenity(property_id=property_record.id, owner_id=authenticated.owner.id, amenity_key=key)
         for key in payload.amenities
@@ -466,6 +522,8 @@ def update_property(
             detail="Owner verification is required to publish a property.",
         )
     amenities = updates.pop("amenities", None)
+    curfew = updates.pop("curfew", None)
+    gender_policy = updates.pop("gender_policy", None)
     for field, value in updates.items():
         setattr(property_record, field, value)
     if "amenities" in payload.model_fields_set:
@@ -479,6 +537,26 @@ def update_property(
             PropertyAmenity(property_id=property_record.id, owner_id=authenticated.owner.id, amenity_key=key)
             for key in amenities or []
         )
+    if curfew is not None or gender_policy is not None:
+        policy = db.scalar(
+            select(PropertyPolicy)
+            .where(PropertyPolicy.property_id == property_record.id)
+            .with_for_update()
+        )
+        if policy is None:
+            policy = PropertyPolicy(property_id=property_record.id)
+            db.add(policy)
+        if curfew is not None:
+            policy.curfew = curfew
+        if gender_policy is not None:
+            policy.gender_policy = gender_policy
+        db.add(AuditEvent(
+            owner_id=authenticated.owner.id,
+            actor_user_id=authenticated.user.id,
+            action="property_policy_updated",
+            entity_type="property_policy",
+            entity_id=property_record.id,
+        ))
     db.add(AuditEvent(
         owner_id=authenticated.owner.id,
         actor_user_id=authenticated.user.id,

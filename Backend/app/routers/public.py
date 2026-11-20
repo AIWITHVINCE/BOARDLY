@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.db.models import Owner, Property, PropertyAmenity, Room, RoomAmenity
+from app.db.models import Owner, Property, PropertyAmenity, PropertyPolicy, Room, RoomAmenity
 from app.db.session import get_db
 
 router = APIRouter(prefix="/api/v1/public", tags=["public listings"])
@@ -112,6 +112,8 @@ def list_public_listings(
         room_payload = rooms_by_property.get(str(property_record.id))
         if room_payload is None:
             continue
+        owner = db.get(Owner, property_record.owner_id)
+        policy = db.get(PropertyPolicy, property_record.id)
         items.append(
             {
                 "id": str(property_record.id),
@@ -122,6 +124,9 @@ def list_public_listings(
                 "province": property_record.province,
                 "postal_code": property_record.postal_code,
                 "description": property_record.description,
+                "curfew": policy.curfew if policy else "No curfew",
+                "gender_policy": policy.gender_policy if policy else "All genders",
+                "owner_phone": owner.phone_number if owner and owner.phone_public else None,
                 "amenities": _amenity_keys_for_property(db, property_record.id),
                 "available_rooms": len(room_payload),
                 "rooms": room_payload,

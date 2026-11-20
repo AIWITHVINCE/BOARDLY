@@ -33,7 +33,14 @@ from app.core.rate_limit import (
     registration_account_key,
     registration_source_key,
 )
-from app.db.models import BoardlySession, Owner, OwnerInvitation, User
+from app.db.models import (
+    BoardlySession,
+    Owner,
+    OwnerInvitation,
+    Subscription,
+    SubscriptionPlan,
+    User,
+)
 from app.db.session import get_db
 
 
@@ -142,6 +149,16 @@ def register(
         owner = Owner(user_id=user.id)
         db.add(owner)
         db.flush()
+        free_plan = db.scalar(
+            select(SubscriptionPlan).where(
+                SubscriptionPlan.code == "free",
+                SubscriptionPlan.is_active.is_(True),
+            )
+        )
+        if free_plan is None:
+            db.rollback()
+            raise HTTPException(status_code=503, detail="Owner plans are unavailable.")
+        db.add(Subscription(owner_id=owner.id, plan_id=free_plan.id, status="active"))
         invitation.consumed_at = now
         invitation.consumed_by_user_id = user.id
         result = _session_response(db, user, response)
