@@ -17,7 +17,7 @@ const verificationLabels: Record<string, string> = {
   suspended: 'Suspended',
 }
 
-export default function OwnerProfile() {
+export default function OwnerProfile({ email }: { email: string }) {
   const [profile, setProfile] = useState<OwnerProfileRecord | null>(null)
   const [phoneNumber, setPhoneNumber] = useState('')
   const [saving, setSaving] = useState(false)
@@ -64,6 +64,7 @@ export default function OwnerProfile() {
     {!profile && !error && <p role="status">Loading profile...</p>}
     {profile && <>
       <dl className="connected-owner-profile-details">
+        <div><dt>Account email</dt><dd>{email}</dd></div>
         <div><dt>Verification status</dt><dd>{verificationLabels[profile.verification_status] ?? 'Status unavailable'}</dd></div>
       </dl>
       <form className="connected-owner-profile-phone" onSubmit={(event) => { event.preventDefault(); void savePhone() }}>

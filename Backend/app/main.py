@@ -19,7 +19,7 @@ from app.core.logging_config import configure_logging
 from app.core.property_image_storage import delete_property_image, image_path, save_property_image
 from app.core.security import AuthenticatedOwner, get_authenticated_owner
 from app.core.settings import get_settings
-from app.db.models import AuditEvent, Property, PropertyAmenity, PropertyPolicy, Room, RoomAmenity, RoomAssignment
+from app.db.models import AuditEvent, Property, PropertyAmenity, PropertyPolicy, Room, RoomAmenity, RoomAssignment, StayRequest
 from app.db.queries import check_database_connection
 from app.db.session import get_db
 from app.routers.assignments import router as assignments_router
@@ -758,7 +758,7 @@ def update_room_image(
 def create_room(
     property_id: UUID,
     payload_json: str = Form(alias="payload"),
-    image: UploadFile = File(...),
+    image: UploadFile | None = File(default=None),
     authenticated: AuthenticatedOwner = Depends(get_authenticated_owner),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
@@ -773,7 +773,7 @@ def create_room(
     )
     if property_exists is None:
         raise HTTPException(status_code=404, detail="Property not found.")
-    image_storage_key = save_property_image(image)
+    image_storage_key = save_property_image(image) if image is not None else None
     try:
         room = Room(
             owner_id=authenticated.owner.id,
@@ -824,8 +824,6 @@ def update_room(
         raise HTTPException(status_code=404, detail="Room not found.")
     updates = payload.model_dump(exclude_unset=True)
     amenities = updates.pop("amenities", None)
-    if updates.get("status") == "available" and not room.image_storage_key:
-        raise HTTPException(status_code=422, detail="Add a room photo before making this room available.")
     if updates.get("status") == "available":
         active_assignment_id = db.scalar(
             select(RoomAssignment.id).where(
@@ -873,3 +871,48 @@ def update_room(
         raise HTTPException(status_code=409, detail="A room with this name or number already exists in the property.") from None
     db.refresh(room)
     return serialize_room(db, room, occupied)
+
+
+@app.delete("/api/v1/rooms/{room_id}", status_code=204)
+def delete_room(
+    room_id: UUID,
+    authenticated: AuthenticatedOwner = Depends(get_authenticated_owner),
+    db: Session = Depends(get_db),
+) -> None:
+    room = db.scalar(
+        select(Room)
+        .where(Room.id == room_id, Room.owner_id == authenticated.owner.id)
+        .with_for_update()
+    )
+    if room is None:
+        raise HTTPException(status_code=404, detail="Room not found.")
+    assignment_exists = db.scalar(
+        select(RoomAssignment.id)
+        .where(RoomAssignment.room_id == room.id, RoomAssignment.owner_id == authenticated.owner.id)
+        .limit(1)
+    ) is not None
+    request_exists = db.scalar(
+        select(StayRequest.id)
+        .where(StayRequest.room_id == room.id, StayRequest.owner_id == authenticated.owner.id)
+        .limit(1)
+    ) is not None
+    if assignment_exists or request_exists:
+        raise HTTPException(
+            status_code=409,
+            detail="This room has assignment or stay-request history. Keep it and mark it for maintenance instead.",
+        )
+    image_key = room.image_storage_key
+    db.add(AuditEvent(
+        owner_id=authenticated.owner.id,
+        actor_user_id=authenticated.user.id,
+        action="room_deleted_without_history",
+        entity_type="room",
+        entity_id=room.id,
+    ))
+    db.delete(room)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Room could not be removed because it has linked records.") from None
+    delete_property_image(image_key)

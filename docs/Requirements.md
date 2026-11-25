@@ -36,7 +36,7 @@ A future platform-management role that may handle reported listings, user suppor
 - Owners should be able to add, view, update, and manage rooms.
 - Each room should have a room identifier, room type, rental price, and availability status.
 - Room records include a unique room number within each property and a bed count (1–100), displayed in owner and listing views. Occupancy type is derived from bed count (one bed = private room; multiple beds = shared room); bathroom access and studio style are separate fields.
-- Creating a property or room requires a photo; owners can replace its photo later. Public listings display property and room photos when the listing is eligible for public discovery.
+- Creating a property requires a cover photo. A room may be created without a photo; owners can add or replace a room photo at any time. Public listings display photos when the listing is eligible for public discovery.
 - Availability should reflect the application's actual records.
 - The system should prevent invalid room information.
 
@@ -46,6 +46,9 @@ A future platform-management role that may handle reported listings, user suppor
 - Tenant records should be associated with the appropriate property and room.
 - Tenant and payment views have separate responsibilities: tenant views show room assignment and an owner-maintained presence value; rent status remains in finance/payment views.
 - Owners can set an active tenant assignment's presence to at the boarding house, away, or at home. Presence is owner-entered, limited to the active assignment, and reset when an assignment ends or transfers. The owner UI prompts for a status if one has not yet been recorded.
+- Owners can edit tenant name and phone details. Tenant self-service presence edits require tenant accounts linked to owner-managed tenant records; those accounts are not currently implemented.
+- Owners can delete rooms only when there is no assignment history or stay-request history. Rooms with linked history must be retained and can be marked for maintenance.
+- Owners can permanently delete tenant records only when there is no assignment history. Linked tenant records must be archived; deletion of other retained history is not implied.
 - Presence is a manually recorded status, not location tracking. Include this data and its purpose in the tenant privacy notice before real tenant records are used.
 - The system should prevent unauthorized users from accessing private tenant information.
 - Tenant information should only be collected when necessary for the platform's functions.

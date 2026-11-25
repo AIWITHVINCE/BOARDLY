@@ -160,10 +160,10 @@ function ImagePicker({
   )
 }
 
-function imageUploadBody(payload: object, image: File) {
+function imageUploadBody(payload: object, image?: File | null) {
   const body = new FormData()
   body.set('payload', JSON.stringify(payload))
-  body.set('image', image)
+  if (image) body.set('image', image)
   return body
 }
 
@@ -212,6 +212,7 @@ export default function OwnerPropertySetup() {
   const [propertyEditImage, setPropertyEditImage] = useState<File | null>(null)
   const [roomEditImage, setRoomEditImage] = useState<File | null>(null)
   const [savingEdit, setSavingEdit] = useState(false)
+  const [uploadingRoomId, setUploadingRoomId] = useState<string | null>(null)
   const [propertyLoadError, setPropertyLoadError] = useState('')
   const [loading, setLoading] = useState(true)
 
@@ -291,11 +292,6 @@ export default function OwnerPropertySetup() {
     event.preventDefault()
     setRoomMessage('')
 
-    if (!roomImage) {
-      setRoomMessage('Choose a room photo before adding the room.')
-      return
-    }
-
     if (!roomForm.property_id) {
       setRoomMessage('Create or select a property before adding a room.')
       return
@@ -326,8 +322,45 @@ export default function OwnerPropertySetup() {
       setRoomForm((current) => ({ ...current, name: '', room_number: '', bed_count: '1', room_style: 'standard', bathroom_access: 'shared', rent_amount: '', status: 'available', amenities: [] }))
       setRoomImage(null)
       setRoomMessage(`Room created: ${createdRoom.name}`)
+      window.dispatchEvent(new Event('boardly:owner-data-changed'))
     } catch (error) {
       setRoomMessage(formatUserError(error, 'Could not create the room. Please check the details and try again.'))
+    }
+  }
+
+  const handleRoomDelete = async (room: RoomRecord) => {
+    if (!window.confirm(`Delete ${room.name}? This is only available when the room has no assignments or stay requests.`)) return
+    setRoomMessage('')
+    try {
+      await apiRequest<void>(`/api/v1/rooms/${room.id}`, { method: 'DELETE' })
+      setProperties((current) => current.map((property) => ({
+        ...property,
+        rooms: property.rooms.filter((item) => item.id !== room.id),
+      })))
+      setRoomMessage(`Room deleted: ${room.name}`)
+      window.dispatchEvent(new Event('boardly:owner-data-changed'))
+    } catch (error) {
+      setRoomMessage(formatUserError(error, 'Could not delete this room. It may have linked history.'))
+    }
+  }
+
+  const handleRoomPhotoUpload = async (propertyId: string, room: RoomRecord, image: File | undefined) => {
+    if (!image) return
+    setUploadingRoomId(room.id)
+    setRoomMessage('')
+    try {
+      const body = new FormData()
+      body.set('image', image)
+      const updated = await apiRequest<RoomRecord>(`/api/v1/rooms/${room.id}/image`, { method: 'PUT', body })
+      setProperties((current) => current.map((property) => property.id === propertyId
+        ? { ...property, rooms: property.rooms.map((item) => item.id === updated.id ? updated : item) }
+        : property))
+      setRoomMessage(`Room photo updated: ${updated.name}`)
+      window.dispatchEvent(new Event('boardly:owner-data-changed'))
+    } catch (error) {
+      setRoomMessage(formatUserError(error, 'Could not upload the room photo. Please try another image.'))
+    } finally {
+      setUploadingRoomId(null)
     }
   }
 
@@ -465,7 +498,7 @@ export default function OwnerPropertySetup() {
             <option value="reserved">Reserved</option>
             <option value="maintenance">Maintenance</option>
           </select>
-          <ImagePicker id="new-room-image" label="Room photo" image={roomImage} required onChange={setRoomImage} />
+          <ImagePicker id="new-room-image" label="Room photo" image={roomImage} onChange={setRoomImage} />
           <AmenityChoices legend="Room amenities" options={roomAmenityOptions} selected={roomForm.amenities} onChange={(amenities) => setRoomForm((current) => ({ ...current, amenities }))} />
           <button type="submit" className="button button-secondary">Add room</button>
           {roomMessage && <div className="storage-notice" role="status">{roomMessage}</div>}
@@ -545,9 +578,12 @@ export default function OwnerPropertySetup() {
                 <div style={{ marginTop: '0.5rem', display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
                   {(property.rooms ?? []).map((room) => (
                     <article key={room.id} className="owner-info-card" style={{ display: 'grid', gap: '0.35rem', borderRadius: '10px', padding: '0.65rem', fontSize: '0.8rem' }}>
-                      {room.image_url && <img className="owner-room-image" src={room.image_url} alt={`${room.name} photo`} />}
+                      {room.image_url
+                        ? <img className="owner-room-image" src={room.image_url} alt={`${room.name} photo`} />
+                        : <div className="owner-room-image-placeholder">No room photo yet · use Edit room to add one</div>}
                       <strong>Room {room.room_number ?? '—'} · {room.name} · {room.bed_count ?? '—'} bed{room.bed_count === 1 ? '' : 's'} · {room.bed_count === null ? 'Occupancy unavailable' : room.bed_count === 1 ? 'Single occupancy' : 'Shared room'} · {room.room_style === 'studio' ? 'Studio' : 'Standard'} · {room.bathroom_access === 'private' ? 'Private bathroom' : 'Shared bathroom'} · ₱{room.rent_amount.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
                       <span>{room.status === 'occupied' ? 'Occupied · active assignment' : room.availability_status}</span>
+                      <label className="owner-room-photo-action">{uploadingRoomId === room.id ? 'Uploading photo…' : room.image_url ? 'Change room photo' : 'Add room photo'}<input type="file" accept="image/jpeg,image/png,image/webp" disabled={uploadingRoomId === room.id} onChange={(event) => { void handleRoomPhotoUpload(property.id, room, event.currentTarget.files?.[0]); event.currentTarget.value = '' }} /></label>
                       <span aria-label={`Saved room amenities for ${room.name}`}>
                         Room amenities: {room.amenities.length ? room.amenities.map((key) => roomAmenityLabels[key] ?? key).join(' · ') : 'None'}
                       </span>
@@ -572,12 +608,12 @@ export default function OwnerPropertySetup() {
                           {roomEditError && <p className="owner-error-copy" role="alert">{roomEditError}</p>}
                         </form>
                       ) : (
-                        <button type="button" className="button button-secondary" aria-label={`Edit room ${room.name}`} onClick={() => {
+                        <div className="owner-room-actions"><button type="button" className="button button-secondary" aria-label={`Edit room ${room.name}`} onClick={() => {
                           setRoomEditForm({ name: room.name, room_number: room.room_number ?? '', bed_count: String(room.bed_count ?? 1), room_style: room.room_style ?? (room.room_type === 'studio' ? 'studio' : 'standard'), bathroom_access: room.bathroom_access ?? (room.room_type === 'private-bath' ? 'private' : 'shared'), rent_amount: String(room.rent_amount), status: room.availability_status, amenities: room.amenities })
                           setRoomEditImage(null)
                           setEditingRoomId(room.id)
                           setRoomEditError('')
-                        }}>Edit room</button>
+                        }}>Edit room or photo</button><button type="button" className="button button-danger" aria-label={`Delete room ${room.name}`} onClick={() => void handleRoomDelete(room)}>Delete room</button></div>
                       )}
                     </article>
                   ))}

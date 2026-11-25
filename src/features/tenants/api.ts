@@ -61,6 +61,15 @@ export const createTenant = (payload: {
   body: JSON.stringify(payload),
 })
 
+export const updateTenant = (tenantId: string, payload: { full_name?: string; phone_number?: string | null }) =>
+  authRequest<TenantRecord>(`/api/v1/tenants/${tenantId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  })
+
+export const deleteTenant = (tenantId: string) =>
+  authRequest<void>(`/api/v1/tenants/${tenantId}`, { method: 'DELETE' })
+
 export const tenantAction = (tenantId: string, action: 'archive' | 'restore') =>
   authRequest<TenantRecord>(`/api/v1/tenants/${tenantId}/${action}`, { method: 'POST' })
 

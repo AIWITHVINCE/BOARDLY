@@ -72,7 +72,9 @@ This roadmap organizes Boardly's development into phases. Each phase should be t
 - [x] Store a room number and bed count, show owner-maintained tenant presence on active assignments, and separate tenant location from payment tracking.
 - [x] Derive room occupancy type from bed count and store bathroom access and studio style separately.
 - [x] Add owner-selectable workspace color presets with an explicit Save action.
-- [x] Require an uploaded photo when creating a property or room; provide owner photo replacement and listing image display.
+- [x] Require a property cover photo; allow room photos to be added during creation or replaced later; show owner and eligible public listing photos.
+- [x] Allow deletion of rooms with no assignment or stay-request history; block deletion when linked history exists.
+- [x] Add tenant profile editing and permanent deletion for tenant records without assignment history; preserve linked records through archive/anonymization workflows.
 - [x] Implement tenant management and privacy-sensitive lifecycle handling using synthetic data.
 - [x] Implement rent-charge tracking, manual receipts, reversals, and payment balances.
 - [x] Implement income and expense tracking with correction history.

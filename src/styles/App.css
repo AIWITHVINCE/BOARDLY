@@ -3708,6 +3708,44 @@ h1 { color: #111d31; font-size: clamp(28px, 2.4vw, 36px); }
 .owner-property-cover-copy > small { color: #ffffffe0; }
 .owner-property-cover-placeholder { position: relative; z-index: 1; padding: 18px; color: #ffffffdc; }
 .owner-room-image { width: 100%; max-height: 150px; border-radius: 7px; object-fit: cover; }
+.owner-room-image-placeholder { display: grid; min-height: 120px; place-items: center; padding: 1rem; border: 1px dashed var(--connected-line, #cbd5e1); border-radius: 10px; background: color-mix(in srgb, var(--boardly-accent, #315fce) 5%, var(--connected-surface, #fff)); color: var(--connected-muted, #617188); text-align: center; }
+.owner-room-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.owner-room-photo-action { position: relative; display: inline-flex; width: fit-content; cursor: pointer; align-items: center; gap: .45rem; padding: .5rem .75rem; border: 1px solid var(--connected-line, #dbe3ee); border-radius: 9px; background: var(--connected-surface, #fff); color: var(--connected-ink, #18283e); font-size: .82rem; font-weight: 650; }
+.owner-room-photo-action:hover { border-color: var(--boardly-accent); background: color-mix(in srgb, var(--boardly-accent) 7%, var(--connected-surface)); }
+.owner-room-photo-action input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; clip-path: inset(50%); }
+.button-danger { border: 1px solid #e6b9b9; background: #fff7f7; color: #a72d36; }
+.button-danger:hover { border-color: #cf7378; background: #ffeded; }
+.tenant-management-panel { display: grid; gap: 1.25rem; }
+.tenant-management-panel .finance-header { margin-bottom: 0; }
+.tenant-management-panel .finance-header h2 { margin: 0; }
+.tenant-management-panel .finance-header p { margin: .35rem 0 0; color: var(--connected-muted); }
+.tenant-form-card { align-content: start; }
+.tenant-record-card { display: grid; grid-template-columns: minmax(220px, 1fr) auto; gap: 1rem; align-items: center; padding: 1rem; }
+.tenant-record-main { display: flex; align-items: center; gap: .8rem; min-width: 0; }
+.tenant-record-main .owner-muted-copy { margin-top: .25rem; font-size: .88rem; }
+.tenant-record-avatar { display: grid; flex: 0 0 42px; width: 42px; height: 42px; place-items: center; border-radius: 13px; background: color-mix(in srgb, var(--boardly-accent) 13%, var(--connected-surface)); color: var(--boardly-accent); font-weight: 750; }
+.tenant-edit-form { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: .75rem; align-items: end; padding-top: .9rem; border-top: 1px solid var(--connected-line); }
+.tenant-edit-form label { display: grid; gap: .35rem; }
+.tenant-edit-form > div { display: flex; flex-wrap: wrap; gap: .5rem; }
+.tenant-assignment-main { display: grid; gap: .25rem; min-width: min(100%, 300px); }
+.presence-editor { display: grid; gap: .55rem; margin-top: .65rem; }
+.presence-editor > span { color: var(--connected-muted); font-size: .8rem; font-weight: 650; }
+.presence-choice-group { display: flex; flex-wrap: wrap; gap: .4rem; }
+.presence-choice { min-height: 38px; padding: .45rem .7rem; border: 1px solid var(--connected-line, #d9e2ec); border-radius: 10px; background: var(--connected-surface-raised, #fff); color: var(--connected-ink, #26384d); cursor: pointer; font-size: .82rem; font-weight: 600; line-height: 1.2; transition: border-color .16s ease, background .16s ease, color .16s ease, box-shadow .16s ease; }
+.presence-choice:hover { border-color: var(--boardly-accent, #315fce); }
+.presence-choice.selected { border-color: var(--boardly-accent, #315fce); background: color-mix(in srgb, var(--boardly-accent, #315fce) 11%, var(--connected-surface, #fff)); color: var(--boardly-accent, #315fce); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--boardly-accent, #315fce) 18%, transparent); }
+.presence-modal-field { display: grid; gap: .55rem; margin: 0; padding: 0; border: 0; }
+.presence-modal-field legend { margin-bottom: .45rem; font-size: .88rem; font-weight: 650; }
+.presence-radio { position: relative; cursor: pointer; }
+.presence-radio input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); clip-path: inset(50%); white-space: nowrap; }
+.presence-radio span { display: inline-flex; min-height: 38px; align-items: center; padding: .45rem .7rem; border: 1px solid var(--connected-line, #d9e2ec); border-radius: 10px; background: var(--connected-surface-raised, #fff); color: var(--connected-ink, #26384d); font-size: .82rem; font-weight: 600; }
+.presence-radio:has(input:checked) span { border-color: var(--boardly-accent, #315fce); background: color-mix(in srgb, var(--boardly-accent, #315fce) 11%, var(--connected-surface, #fff)); color: var(--boardly-accent, #315fce); }
+.presence-radio:has(input:focus-visible) span { outline: 3px solid color-mix(in srgb, var(--boardly-accent, #315fce) 40%, transparent); outline-offset: 2px; }
+.presence-save-button { justify-self: start; min-height: 38px; }
+.preview-presence-group { min-width: 250px; }
+.preview-presence-group .presence-choice { padding: .38rem .55rem; font-size: .76rem; }
+.connected-owner-profile-details dd { overflow-wrap: anywhere; }
+@media (max-width: 640px) { .tenant-record-card { grid-template-columns: 1fr; } }
 .owner-image-picker { display: grid; gap: 7px; }
 .owner-image-picker > label { font-size: 13px; font-weight: 650; }
 .owner-image-preview { width: 100%; max-height: 170px; border-radius: 9px; object-fit: cover; }

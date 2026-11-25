@@ -4,6 +4,7 @@ import type { FormEvent } from 'react'
 import {
   anonymizeTenant,
   createTenant,
+  deleteTenant,
   endRoomAssignment,
   listAssignments,
   listOwnerProperties,
@@ -12,6 +13,7 @@ import {
   tenantAction,
   transferRoomAssignment,
   updateAssignmentPresence,
+  updateTenant,
   type PropertyOption,
   type RoomAssignmentRecord,
   type TenantRecord,
@@ -35,6 +37,9 @@ export default function TenantManagement() {
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
+  const [editingTenantId, setEditingTenantId] = useState<string | null>(null)
+  const [tenantEditName, setTenantEditName] = useState('')
+  const [tenantEditPhone, setTenantEditPhone] = useState('')
 
   const load = useCallback(async () => {
     try {
@@ -76,8 +81,10 @@ export default function TenantManagement() {
       window.dispatchEvent(new Event('boardly:owner-data-changed'))
       setMessage(successMessage)
       await load()
+      return true
     } catch (actionError) {
       setError(formatUserError(actionError, 'Could not complete the action. Please check the information and try again.'))
+      return false
     }
   }
 
@@ -109,13 +116,13 @@ export default function TenantManagement() {
     setAgreedRent('')
   }
 
-  return <section aria-labelledby="tenant-management-title" style={{ marginTop: '1.5rem', border: '1px solid #dbe3ee', borderRadius: 16, padding: '1.25rem' }}>
-    <h2 id="tenant-management-title" style={{ marginTop: 0 }}>Tenants and room assignments</h2>
-    {message && <p role="status">{message}</p>}
+  return <section className="panel tenant-management-panel" aria-labelledby="tenant-management-title" style={{ marginTop: '1.5rem', padding: '1.25rem' }}>
+    <div className="finance-header"><div><h2 id="tenant-management-title">Tenants and room assignments</h2><p>Manage tenant records, room assignments, and current presence.</p></div></div>
+    {message && <p className="storage-notice" role="status">{message}</p>}
     {error && <p className="owner-error-copy" role="alert">{error}</p>}
 
     <div style={{ display: 'grid', gap: '1.25rem', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))' }}>
-      <form onSubmit={(event) => void submitTenant(event)} style={{ display: 'grid', gap: '.65rem' }}>
+      <form className="finance-card tenant-form-card" onSubmit={(event) => void submitTenant(event)} style={{ display: 'grid', gap: '.65rem' }}>
         <h3 style={{ margin: 0 }}>Add tenant</h3>
         <label>Full name<input value={tenantName} onChange={(event) => setTenantName(event.target.value)} maxLength={200} required /></label>
         <label>Phone number (optional)<input value={tenantPhone} onChange={(event) => setTenantPhone(event.target.value)} placeholder="+639171234567" inputMode="tel" /></label>
@@ -126,7 +133,7 @@ export default function TenantManagement() {
         <button className="button button-primary" type="submit" disabled={!noticeCommunicated || loading}>Save tenant</button>
       </form>
 
-      <form onSubmit={(event) => void submitAssignment(event)} style={{ display: 'grid', gap: '.65rem' }}>
+      <form className="finance-card tenant-form-card" onSubmit={(event) => void submitAssignment(event)} style={{ display: 'grid', gap: '.65rem' }}>
         <h3 style={{ margin: 0 }}>Assign a room</h3>
         <label>Tenant<select value={selectedTenant} onChange={(event) => setSelectedTenant(event.target.value)} required>
           <option value="">Select a tenant</option>
@@ -148,9 +155,19 @@ export default function TenantManagement() {
         <ul style={{ listStyle: 'none', padding: 0, display: 'grid', gap: '.75rem' }}>
           {tenants.map((tenant) => {
             const active = assignments.some((assignment) => assignment.tenant_id === tenant.id && assignment.state === 'active')
-            return <li key={tenant.id} className="owner-record-card" style={{ borderRadius: 10, padding: '.8rem', display: 'flex', gap: '1rem', justifyContent: 'space-between', flexWrap: 'wrap' }}>
-              <div><strong>{tenant.full_name}</strong><div className="owner-muted-copy" style={{ fontSize: '.9rem' }}>{tenant.phone_number || 'No phone'} · {active ? 'Active assignment' : tenant.anonymized_at ? 'Identifiers removed' : tenant.archived_at ? 'Archived' : 'No active assignment'}</div></div>
+            const hasAssignmentHistory = assignments.some((assignment) => assignment.tenant_id === tenant.id)
+            const saveTenantDetails = async (event: FormEvent<HTMLFormElement>) => {
+              event.preventDefault()
+              const saved = await runAction(
+                () => updateTenant(tenant.id, { full_name: tenantEditName.trim(), phone_number: tenantEditPhone.trim() || null }),
+                'Tenant details updated.',
+              )
+              if (saved) setEditingTenantId(null)
+            }
+            return <li key={tenant.id} className="owner-record-card tenant-record-card">
+              <div className="tenant-record-main"><span className="tenant-record-avatar" aria-hidden="true">{tenant.full_name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('')}</span><div><strong>{tenant.full_name}</strong><div className="owner-muted-copy">{tenant.phone_number || 'No phone number'} · {active ? 'Currently boarding' : tenant.anonymized_at ? 'Identifiers removed' : tenant.archived_at ? 'Archived' : 'No active room'}</div></div></div>
               <div style={{ display: 'flex', gap: '.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                {!tenant.anonymized_at && tenant.archived_at === null && <button className="button button-secondary" type="button" onClick={() => { setEditingTenantId(tenant.id); setTenantEditName(tenant.full_name); setTenantEditPhone(tenant.phone_number ?? '') }}>Edit details</button>}
                 {!tenant.anonymized_at && !active && tenant.archived_at === null && <button className="button button-secondary" type="button" onClick={() => void runAction(() => tenantAction(tenant.id, 'archive'), 'Tenant archived.')}>Archive</button>}
                 {!tenant.anonymized_at && tenant.archived_at !== null && <button className="button button-secondary" type="button" onClick={() => void runAction(() => tenantAction(tenant.id, 'restore'), 'Tenant restored.')}>Restore</button>}
                 {!tenant.anonymized_at && !active && <button className="button button-secondary" type="button" onClick={() => {
@@ -158,7 +175,17 @@ export default function TenantManagement() {
                     void runAction(() => anonymizeTenant(tenant.id), 'Tenant identifiers removed; linked history was preserved.')
                   }
                 }}>Remove identifiers</button>}
+                {!hasAssignmentHistory && !tenant.anonymized_at && <button className="button button-danger" type="button" onClick={() => {
+                  if (window.confirm(`Permanently delete ${tenant.full_name}? This cannot be undone.`)) {
+                    void runAction(() => deleteTenant(tenant.id), 'Tenant record deleted.')
+                  }
+                }}>Delete</button>}
               </div>
+              {editingTenantId === tenant.id && <form className="tenant-edit-form" onSubmit={(event) => void saveTenantDetails(event)}>
+                <label>Full name<input value={tenantEditName} onChange={(event) => setTenantEditName(event.target.value)} maxLength={200} required /></label>
+                <label>Phone number<input value={tenantEditPhone} onChange={(event) => setTenantEditPhone(event.target.value)} placeholder="+639171234567" inputMode="tel" /></label>
+                <div><button className="button button-primary" type="submit" disabled={loading}>Save details</button><button className="button button-secondary" type="button" onClick={() => setEditingTenantId(null)}>Cancel</button></div>
+              </form>}
             </li>
           })}
         </ul>
@@ -171,7 +198,9 @@ export default function TenantManagement() {
         {assignments.map((assignment) => {
           const destinations = assignableRooms.filter((room) => room.id !== assignment.room_id)
           return <li key={assignment.id} className="owner-record-card" style={{ borderRadius: 10, padding: '.8rem', display: 'flex', gap: '1rem', justifyContent: 'space-between', flexWrap: 'wrap' }}>
-            <div><strong>{assignment.tenant_name}</strong><div className="owner-muted-copy" style={{ fontSize: '.9rem' }}>Room {assignment.room_number ?? assignment.room_name ?? '—'} · {assignment.state === 'active' ? 'Currently assigned' : 'Assignment ended'} · {assignment.start_date}{assignment.end_date ? ` to ${assignment.end_date}` : ''}</div>{assignment.state === 'active' && <label style={{ display: 'inline-grid', gap: '.25rem', marginTop: '.5rem' }}>Current presence (manual)<select aria-label={`Presence for ${assignment.tenant_name}`} value={(presenceDrafts[assignment.id] ?? assignment.presence_status) === 'unknown' ? '' : presenceDrafts[assignment.id] ?? assignment.presence_status} onChange={(event) => setPresenceDrafts((current) => ({ ...current, [assignment.id]: event.target.value as RoomAssignmentRecord['presence_status'] }))}><option value="" disabled>Choose presence</option><option value="at_property">At boarding house</option><option value="away">Away</option><option value="at_home">At home</option></select></label>}{assignment.state === 'active' && presenceDrafts[assignment.id] !== assignment.presence_status && <button className="button button-secondary" type="button" disabled={loading} onClick={() => void runAction(() => updateAssignmentPresence(assignment.id, presenceDrafts[assignment.id] ?? 'unknown'), 'Tenant presence updated.')}>Save presence</button>}</div>
+            <div className="tenant-assignment-main"><strong>{assignment.tenant_name}</strong><div className="owner-muted-copy">Room {assignment.room_number ?? assignment.room_name ?? '—'} · {assignment.state === 'active' ? 'Currently assigned' : 'Assignment ended'} · {assignment.start_date}{assignment.end_date ? ` to ${assignment.end_date}` : ''}</div>{assignment.state === 'active' && <div className="presence-editor"><span>Current presence</span><div className="presence-choice-group" role="group" aria-label={`Set presence for ${assignment.tenant_name}`}>
+              {([['at_property', 'At boarding house'], ['away', 'Away'], ['at_home', 'At home']] as const).map(([value, label]) => <button className={`presence-choice${(presenceDrafts[assignment.id] ?? assignment.presence_status) === value ? ' selected' : ''}`} type="button" key={value} aria-pressed={(presenceDrafts[assignment.id] ?? assignment.presence_status) === value} onClick={() => setPresenceDrafts((current) => ({ ...current, [assignment.id]: value }))}>{label}</button>)}
+            </div>{presenceDrafts[assignment.id] !== assignment.presence_status && <button className="button button-primary presence-save-button" type="button" disabled={loading} onClick={() => void runAction(() => updateAssignmentPresence(assignment.id, presenceDrafts[assignment.id] ?? 'unknown'), 'Tenant presence updated.')}>Save presence</button>}</div>}</div>
             {assignment.state === 'active' && <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
               <button className="button button-secondary" type="button" onClick={() => void runAction(() => endRoomAssignment(assignment.id, today), 'Assignment ended.')}>End today</button>
               {destinations.length > 0 && <>

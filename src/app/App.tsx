@@ -802,7 +802,7 @@ function AuthenticatedOwnerWorkspace({
       {activeSection === 'Finance' && <FinanceManagement />}
       {activeSection === 'Reports' && <ReportsManagement />}
       {activeSection === 'Verification' && <VerificationManagement />}
-      {activeSection === 'Profile' && <OwnerProfile />}
+      {activeSection === 'Profile' && <OwnerProfile email={session.email} />}
       {activeSection === 'Settings' && <section className="connected-owner-settings panel">
         <div className="page-heading"><div><span className="eyebrow">WORKSPACE PREFERENCES</span><h1>Settings</h1><p className="welcome-copy">Manage the appearance of your authenticated owner workspace.</p></div></div>
         <AppearanceSettings appearance={appearance} savedAppearance={savedAppearance} onChange={onAppearanceChange} onSave={onAppearanceSave} saveMessage={appearanceSaveMessage} />
@@ -1724,19 +1724,19 @@ function App() {
               action={<button className="button button-primary" type="button" onClick={() => openModal({ type: 'tenant' })}><Icon name="plus" size={17} /> Add a tenant</button>}
             />
             <section className="stats-grid section-stats" aria-label="Tenant summary">
-              <article className="stat-card"><div className="stat-heading"><span>Active tenants</span><span className="stat-icon icon-blue"><Icon name="users" /></span></div><div className="stat-value">{expectedTenantCount}</div><div className="stat-foot">Across {occupiedRoomCount} occupied rooms</div></article>
-              <article className="stat-card"><div className="stat-heading"><span>At boarding house</span><span className="stat-icon icon-green"><Icon name="building" /></span></div><div className="stat-value">{tenants.filter((tenant) => tenant.presence_status === 'at_property').length}</div><div className="stat-foot">Currently marked present</div></article>
-              <article className="stat-card"><div className="stat-heading"><span>Away or at home</span><span className="stat-icon icon-amber"><Icon name="clock" /></span></div><div className="stat-value">{tenants.filter((tenant) => tenant.presence_status === 'away' || tenant.presence_status === 'at_home').length}</div><div className="stat-foot">Set by the owner</div></article>
+              <article className="stat-card"><div className="stat-heading"><span>Active tenants</span><span className="stat-icon icon-blue"><Icon name="users" /></span></div><div className="stat-value">{expectedTenantCount}</div></article>
+              <article className="stat-card"><div className="stat-heading"><span>At boarding house</span><span className="stat-icon icon-green"><Icon name="building" /></span></div><div className="stat-value">{tenants.filter((tenant) => tenant.presence_status === 'at_property').length}</div></article>
+              <article className="stat-card"><div className="stat-heading"><span>Away or at home</span><span className="stat-icon icon-amber"><Icon name="clock" /></span></div><div className="stat-value">{tenants.filter((tenant) => tenant.presence_status === 'away' || tenant.presence_status === 'at_home').length}</div></article>
             </section>
             <section className="panel section-panel">
               <div className="panel-header section-panel-header">
-                <div><h2>Tenant directory</h2><p>Assigned room and owner-updated presence</p></div>
+                <div><h2>Tenant directory</h2></div>
                 <label className="search-field"><Icon name="search" size={16} /><input type="search" value={tenantSearch} onChange={(event) => setTenantSearch(event.target.value)} placeholder="Search name or room" /></label>
               </div>
               <div className="table-scroll">
                 <table className="directory-table">
                   <thead><tr><th>TENANT</th><th>ROOM</th><th>PRESENCE</th></tr></thead>
-                  <tbody>{visibleTenants.map((tenant) => <tr key={tenant.name}><td><div className="tenant-cell"><span className={`avatar tenant-avatar ${tenant.color}`}>{tenant.initials}</span><strong>{tenant.name}</strong></div></td><td>{tenant.room}</td><td><select aria-label={`Presence for ${tenant.name}`} value={tenant.presence_status === 'unknown' ? '' : tenant.presence_status} onChange={(event) => updateTenant({ ...tenant, presence_status: event.target.value as Tenant['presence_status'] })}><option value="" disabled>Choose presence</option><option value="at_property">At boarding house</option><option value="away">Away</option><option value="at_home">At home</option></select></td></tr>)}</tbody>
+                  <tbody>{visibleTenants.map((tenant) => <tr key={tenant.name}><td><div className="tenant-cell"><span className={`avatar tenant-avatar ${tenant.color}`}>{tenant.initials}</span><strong>{tenant.name}</strong></div></td><td>{tenant.room}</td><td><div className="presence-choice-group preview-presence-group" role="group" aria-label={`Set presence for ${tenant.name}`}>{([['at_property', 'At boarding house'], ['away', 'Away'], ['at_home', 'At home']] as const).map(([value, label]) => <button className={`presence-choice${tenant.presence_status === value ? ' selected' : ''}`} type="button" key={value} aria-pressed={tenant.presence_status === value} onClick={() => updateTenant({ ...tenant, presence_status: value })}>{label}</button>)}</div></td></tr>)}</tbody>
                 </table>
                 {visibleTenants.length === 0 && <p className="empty-state">No tenants match “{tenantSearch}”. Try another name or room.</p>}
               </div>
@@ -1895,7 +1895,7 @@ function App() {
             </section>
           </> : activeNav === 'Owner profile' ? <>
             <PageHeading eyebrow="OWNER PROFILE" title="Owner profile" description="Your contact details and verification status." />
-            <section className="panel profile-preview-card"><div className="avatar owner-avatar profile-preview-avatar">JD</div><div><span className="detail-eyebrow">OWNER PROFILE</span><h2>Jamie Dela Cruz</h2><p>Property owner · Boardly Residence</p><dl className="connected-owner-profile-details"><div><dt>Phone number</dt><dd>Not added</dd></div><div><dt>Verification status</dt><dd>Not verified</dd></div></dl></div></section>
+            <section className="panel profile-preview-card"><div className="avatar owner-avatar profile-preview-avatar">JD</div><div><span className="detail-eyebrow">OWNER PROFILE</span><h2>Jamie Dela Cruz</h2><p>Property owner · Boardly Residence</p><dl className="connected-owner-profile-details"><div><dt>Account email</dt><dd>jamie.delacruz@example.com</dd></div><div><dt>Phone number</dt><dd>Not added</dd></div><div><dt>Verification status</dt><dd>Not verified</dd></div></dl></div></section>
           </> : activeNav === 'Settings' ? <>
             <PageHeading eyebrow="WORKSPACE PREFERENCES" title="Settings" description="Choose colors that make your workspace comfortable to use." />
             <section className="panel settings-preview-card">
@@ -2224,7 +2224,7 @@ function App() {
               {modal.type === 'tenant' && <>
                 <label>Tenant name<input name="name" autoFocus required placeholder="e.g. Alex Rivera" /></label>
                 <label>Assign vacant room<select name="room" required defaultValue=""><option value="" disabled>Select a room</option>{rooms.filter((room) => room.status === 'Vacant').map((room) => <option key={room.name} value={room.name}>Room {room.room_number} · {room.name}</option>)}</select></label>
-                <label>Current presence<select name="presenceStatus" defaultValue="" required><option value="" disabled>Choose presence</option><option value="at_property">At boarding house</option><option value="away">Away</option><option value="at_home">At home</option></select></label>
+                <fieldset className="presence-modal-field"><legend>Current presence</legend><div className="presence-choice-group" role="radiogroup" aria-label="Choose tenant presence">{([['at_property', 'At boarding house'], ['away', 'Away'], ['at_home', 'At home']] as const).map(([value, label]) => <label className="presence-radio" key={value}><input type="radio" name="presenceStatus" value={value} required /><span>{label}</span></label>)}</div></fieldset>
               </>}
               {modal.type === 'room' && <>
                 <label>Room name<input name="name" autoFocus required placeholder="e.g. Twin room" /></label>
