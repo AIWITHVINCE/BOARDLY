@@ -5,21 +5,11 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import select
 
-from test_auth_api import ORIGIN, create_property, register
+from test_auth_api import ORIGIN, create_property, create_room as upload_room, register
 
 
 def create_room(client, csrf: str, property_id: str, amenities: list[str] | None = None):
-    response = client.post(
-        f"/api/v1/properties/{property_id}/rooms",
-        headers={**ORIGIN, "X-CSRF-Token": csrf},
-        json={
-            "name": "Synthetic Amenity Room",
-            "room_type": "single",
-            "rent_amount": "7200.00",
-            "status": "available",
-            **({"amenities": amenities} if amenities is not None else {}),
-        },
-    )
+    response = upload_room(client, property_id, csrf, name="Synthetic Amenity Room", rent_amount="7200.00", **({"amenities": amenities} if amenities is not None else {}))
     assert response.status_code == 201, response.text
     return response.json()
 

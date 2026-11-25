@@ -65,7 +65,7 @@ Core owner APIs and PostgreSQL migrations have been tested against disposable lo
 
 ## 5. Database and Data Storage
 
-The authenticated owner workspace uses PostgreSQL-backed APIs for properties, rooms, tenants, assignments, rent charges/receipts/reversals, income, expenses, and summaries. Public listing discovery can read active listings from the API in connected mode. The seeded dashboard and renter preview still contain mock data, and no production database is configured.
+The authenticated owner workspace uses PostgreSQL-backed APIs for properties, rooms, tenants, assignments, rent charges/receipts/reversals, income, expenses, and summaries. Room number, bed count, studio style, and bathroom access are stored on room records; the backend derives private/shared occupancy from bed count. Active-assignment presence is stored on the assignment and cleared when it ends or transfers. Owner appearance presets are saved in browser local storage after the owner applies them. Property and room photos are validated and re-encoded by the backend, stored in a private local directory (a backend-only named volume in Compose), and referenced by nullable database storage keys. Public listing discovery can read active listings and eligible photos from the API in connected mode. The seeded dashboard and renter preview still contain mock data, and no production database is configured. Production photo-volume backups, recovery, and retention still need an operational decision and verification.
 
 The backend will need persistent storage for information such as:
 

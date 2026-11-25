@@ -11,6 +11,7 @@ import {
   startRoomAssignment,
   tenantAction,
   transferRoomAssignment,
+  updateAssignmentPresence,
   type PropertyOption,
   type RoomAssignmentRecord,
   type TenantRecord,
@@ -30,6 +31,7 @@ export default function TenantManagement() {
   const [startDate, setStartDate] = useState(today)
   const [agreedRent, setAgreedRent] = useState('')
   const [transferRooms, setTransferRooms] = useState<Record<string, string>>({})
+  const [presenceDrafts, setPresenceDrafts] = useState<Record<string, RoomAssignmentRecord['presence_status']>>({})
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
@@ -44,6 +46,7 @@ export default function TenantManagement() {
       setTenants(tenantResult.items)
       setProperties(propertyResult.items)
       setAssignments(assignmentResult.items)
+      setPresenceDrafts(Object.fromEntries(assignmentResult.items.map((item) => [item.id, item.presence_status])))
       setSelectedTenant((current) => current || tenantResult.items.find((tenant) => !tenant.archived_at)?.id || '')
       setSelectedRoom((current) => current || propertyResult.items.flatMap((property) => property.rooms)[0]?.id || '')
     } catch (loadError) {
@@ -108,9 +111,6 @@ export default function TenantManagement() {
 
   return <section aria-labelledby="tenant-management-title" style={{ marginTop: '1.5rem', border: '1px solid #dbe3ee', borderRadius: 16, padding: '1.25rem' }}>
     <h2 id="tenant-management-title" style={{ marginTop: 0 }}>Tenants and room assignments</h2>
-    <div className="owner-warning-card" role="note" style={{ padding: '0.9rem 1rem', borderRadius: 10, marginBottom: '1rem' }}>
-      Use fictional tenant records only. Boardly’s privacy notice and retention schedule must be finalized before real tenant information is entered. The checkbox below confirms that you communicated your tenant privacy notice; it is not tenant consent.
-    </div>
     {message && <p role="status">{message}</p>}
     {error && <p className="owner-error-copy" role="alert">{error}</p>}
 
@@ -123,7 +123,7 @@ export default function TenantManagement() {
           <input type="checkbox" checked={noticeCommunicated} onChange={(event) => setNoticeCommunicated(event.target.checked)} required />
           <span>I confirm that I communicated the tenant privacy notice.</span>
         </label>
-        <button className="button button-primary" type="submit" disabled={!noticeCommunicated || loading}>Save synthetic tenant</button>
+        <button className="button button-primary" type="submit" disabled={!noticeCommunicated || loading}>Save tenant</button>
       </form>
 
       <form onSubmit={(event) => void submitAssignment(event)} style={{ display: 'grid', gap: '.65rem' }}>
@@ -134,7 +134,7 @@ export default function TenantManagement() {
         </select></label>
         <label>Available room<select value={selectedRoom} onChange={(event) => setSelectedRoom(event.target.value)} required>
           <option value="">Select a room</option>
-          {assignableRooms.map((room) => <option key={room.id} value={room.id}>{room.propertyName} · {room.name}</option>)}
+          {assignableRooms.map((room) => <option key={room.id} value={room.id}>{room.propertyName} · Room {room.room_number ?? room.name}</option>)}
         </select></label>
         <label>Start date<input type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} max={today} required /></label>
         <label>Agreed monthly rent<input type="number" min="0.01" step="0.01" value={agreedRent} onChange={(event) => setAgreedRent(event.target.value)} required /></label>
@@ -171,7 +171,7 @@ export default function TenantManagement() {
         {assignments.map((assignment) => {
           const destinations = assignableRooms.filter((room) => room.id !== assignment.room_id)
           return <li key={assignment.id} className="owner-record-card" style={{ borderRadius: 10, padding: '.8rem', display: 'flex', gap: '1rem', justifyContent: 'space-between', flexWrap: 'wrap' }}>
-            <div><strong>{assignment.tenant_name}</strong><div className="owner-muted-copy" style={{ fontSize: '.9rem' }}>{assignment.room_name || 'Room'} · {assignment.state} · {assignment.start_date}{assignment.end_date ? ` to ${assignment.end_date}` : ''} · ₱{Number(assignment.agreed_rent).toLocaleString('en-PH')}</div></div>
+            <div><strong>{assignment.tenant_name}</strong><div className="owner-muted-copy" style={{ fontSize: '.9rem' }}>Room {assignment.room_number ?? assignment.room_name ?? '—'} · {assignment.state === 'active' ? 'Currently assigned' : 'Assignment ended'} · {assignment.start_date}{assignment.end_date ? ` to ${assignment.end_date}` : ''}</div>{assignment.state === 'active' && <label style={{ display: 'inline-grid', gap: '.25rem', marginTop: '.5rem' }}>Current presence (manual)<select aria-label={`Presence for ${assignment.tenant_name}`} value={(presenceDrafts[assignment.id] ?? assignment.presence_status) === 'unknown' ? '' : presenceDrafts[assignment.id] ?? assignment.presence_status} onChange={(event) => setPresenceDrafts((current) => ({ ...current, [assignment.id]: event.target.value as RoomAssignmentRecord['presence_status'] }))}><option value="" disabled>Choose presence</option><option value="at_property">At boarding house</option><option value="away">Away</option><option value="at_home">At home</option></select></label>}{assignment.state === 'active' && presenceDrafts[assignment.id] !== assignment.presence_status && <button className="button button-secondary" type="button" disabled={loading} onClick={() => void runAction(() => updateAssignmentPresence(assignment.id, presenceDrafts[assignment.id] ?? 'unknown'), 'Tenant presence updated.')}>Save presence</button>}</div>
             {assignment.state === 'active' && <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
               <button className="button button-secondary" type="button" onClick={() => void runAction(() => endRoomAssignment(assignment.id, today), 'Assignment ended.')}>End today</button>
               {destinations.length > 0 && <>

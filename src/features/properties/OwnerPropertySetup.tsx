@@ -10,6 +10,7 @@ type PropertyRecord = {
   province: string
   postal_code: string
   description: string
+  image_url: string | null
   status: string
   amenities: string[]
   rooms: RoomRecord[]
@@ -21,11 +22,16 @@ type RoomRecord = {
   id: string
   property_id: string
   name: string
+  room_number: string | null
+  bed_count: number | null
   room_type: string
+  room_style: string
+  bathroom_access: string
   rent_amount: number
   availability_status: string
   status: string
   amenities: string[]
+  image_url: string | null
   created_at: string
   updated_at: string
 }
@@ -45,7 +51,10 @@ type PropertyFormState = {
 type RoomFormState = {
   property_id: string
   name: string
-  room_type: string
+  room_number: string
+  bed_count: string
+  room_style: string
+  bathroom_access: string
   rent_amount: string
   status: string
   amenities: string[]
@@ -53,7 +62,10 @@ type RoomFormState = {
 
 type RoomEditFormState = {
   name: string
-  room_type: string
+  room_number: string
+  bed_count: string
+  room_style: string
+  bathroom_access: string
   rent_amount: string
   status: string
   amenities: string[]
@@ -104,6 +116,57 @@ function AmenityChoices({
   )
 }
 
+function ImagePicker({
+  id,
+  label,
+  image,
+  currentImageUrl,
+  required = false,
+  onChange,
+}: {
+  id: string
+  label: string
+  image: File | null
+  currentImageUrl?: string | null
+  required?: boolean
+  onChange: (image: File | null) => void
+}) {
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!image) {
+      setPreviewUrl(null)
+      return
+    }
+    const objectUrl = URL.createObjectURL(image)
+    setPreviewUrl(objectUrl)
+    return () => URL.revokeObjectURL(objectUrl)
+  }, [image])
+
+  const imageUrl = previewUrl ?? currentImageUrl
+  return (
+    <div className="owner-image-picker">
+      <label htmlFor={id}>{label}{required ? ' (required)' : ' (optional)'}</label>
+      {imageUrl && <img className="owner-image-preview" src={imageUrl} alt={`${label} preview`} />}
+      <input
+        id={id}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        required={required && !currentImageUrl}
+        onChange={(event) => onChange(event.currentTarget.files?.[0] ?? null)}
+      />
+      <small>JPEG, PNG, or WebP · up to 5 MB. Photos appear on public listings while the property is active; avoid including people or sensitive documents.</small>
+    </div>
+  )
+}
+
+function imageUploadBody(payload: object, image: File) {
+  const body = new FormData()
+  body.set('payload', JSON.stringify(payload))
+  body.set('image', image)
+  return body
+}
+
 const initialPropertyForm: PropertyFormState = {
   name: '',
   address_line1: '',
@@ -119,7 +182,10 @@ const initialPropertyForm: PropertyFormState = {
 const initialRoomForm: RoomFormState = {
   property_id: '',
   name: '',
-  room_type: 'single',
+  room_number: '',
+  bed_count: '1',
+  room_style: 'standard',
+  bathroom_access: 'shared',
   rent_amount: '',
   status: 'available',
   amenities: [],
@@ -133,6 +199,8 @@ export default function OwnerPropertySetup() {
   const [properties, setProperties] = useState<PropertyRecord[]>([])
   const [propertyForm, setPropertyForm] = useState<PropertyFormState>(initialPropertyForm)
   const [roomForm, setRoomForm] = useState<RoomFormState>(initialRoomForm)
+  const [propertyImage, setPropertyImage] = useState<File | null>(null)
+  const [roomImage, setRoomImage] = useState<File | null>(null)
   const [propertyMessage, setPropertyMessage] = useState('')
   const [roomMessage, setRoomMessage] = useState('')
   const [propertyEditError, setPropertyEditError] = useState('')
@@ -140,7 +208,9 @@ export default function OwnerPropertySetup() {
   const [editingPropertyId, setEditingPropertyId] = useState<string | null>(null)
   const [editingRoomId, setEditingRoomId] = useState<string | null>(null)
   const [propertyEditForm, setPropertyEditForm] = useState<PropertyFormState>(initialPropertyForm)
-  const [roomEditForm, setRoomEditForm] = useState<RoomEditFormState>({ name: '', room_type: 'single', rent_amount: '', status: 'available', amenities: [] })
+  const [roomEditForm, setRoomEditForm] = useState<RoomEditFormState>({ name: '', room_number: '', bed_count: '1', room_style: 'standard', bathroom_access: 'shared', rent_amount: '', status: 'available', amenities: [] })
+  const [propertyEditImage, setPropertyEditImage] = useState<File | null>(null)
+  const [roomEditImage, setRoomEditImage] = useState<File | null>(null)
   const [savingEdit, setSavingEdit] = useState(false)
   const [propertyLoadError, setPropertyLoadError] = useState('')
   const [loading, setLoading] = useState(true)
@@ -191,6 +261,10 @@ export default function OwnerPropertySetup() {
   const handlePropertySubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setPropertyMessage('')
+    if (!propertyImage) {
+      setPropertyMessage('Choose a property photo before creating the property.')
+      return
+    }
     try {
       const payload = {
         ...propertyForm,
@@ -200,12 +274,13 @@ export default function OwnerPropertySetup() {
 
       const createdProperty = await apiRequest<PropertyRecord>('/api/v1/properties', {
         method: 'POST',
-        body: JSON.stringify(payload),
+        body: imageUploadBody(payload, propertyImage),
       })
 
       setProperties((current) => [createdProperty, ...current])
       setRoomForm((current) => ({ ...current, property_id: createdProperty.id }))
       setPropertyForm(initialPropertyForm)
+      setPropertyImage(null)
       setPropertyMessage(`Property created: ${createdProperty.name}`)
     } catch (error) {
       setPropertyMessage(formatUserError(error, 'Could not create the property. Please check the details and try again.'))
@@ -216,6 +291,11 @@ export default function OwnerPropertySetup() {
     event.preventDefault()
     setRoomMessage('')
 
+    if (!roomImage) {
+      setRoomMessage('Choose a room photo before adding the room.')
+      return
+    }
+
     if (!roomForm.property_id) {
       setRoomMessage('Create or select a property before adding a room.')
       return
@@ -224,7 +304,10 @@ export default function OwnerPropertySetup() {
     try {
       const payload = {
         name: roomForm.name.trim(),
-        room_type: roomForm.room_type,
+        room_number: roomForm.room_number.trim(),
+        bed_count: Number(roomForm.bed_count),
+        room_style: roomForm.room_style,
+        bathroom_access: roomForm.bathroom_access,
         rent_amount: Number(roomForm.rent_amount),
         status: roomForm.status,
         amenities: roomForm.amenities,
@@ -232,7 +315,7 @@ export default function OwnerPropertySetup() {
 
       const createdRoom = await apiRequest<RoomRecord>(`/api/v1/properties/${roomForm.property_id}/rooms`, {
         method: 'POST',
-        body: JSON.stringify(payload),
+        body: imageUploadBody(payload, roomImage),
       })
 
       setProperties((current) => current.map((property) =>
@@ -240,7 +323,8 @@ export default function OwnerPropertySetup() {
           ? { ...property, rooms: [...(property.rooms ?? []), createdRoom], updated_at: createdRoom.updated_at }
           : property,
       ))
-      setRoomForm((current) => ({ ...current, name: '', rent_amount: '', status: 'available', amenities: [] }))
+      setRoomForm((current) => ({ ...current, name: '', room_number: '', bed_count: '1', room_style: 'standard', bathroom_access: 'shared', rent_amount: '', status: 'available', amenities: [] }))
+      setRoomImage(null)
       setRoomMessage(`Room created: ${createdRoom.name}`)
     } catch (error) {
       setRoomMessage(formatUserError(error, 'Could not create the room. Please check the details and try again.'))
@@ -254,6 +338,12 @@ export default function OwnerPropertySetup() {
     setPropertyEditError('')
     setPropertyMessage('')
     try {
+      if (propertyEditImage) {
+        const body = new FormData()
+        body.set('image', propertyEditImage)
+        const imageUpdatedProperty = await apiRequest<PropertyRecord>(`/api/v1/properties/${editingPropertyId}/image`, { method: 'PUT', body })
+        setProperties((current) => current.map((property) => property.id === imageUpdatedProperty.id ? imageUpdatedProperty : property))
+      }
       const updatedProperty = await apiRequest<PropertyRecord>(`/api/v1/properties/${editingPropertyId}`, {
         method: 'PATCH',
         body: JSON.stringify({
@@ -269,6 +359,7 @@ export default function OwnerPropertySetup() {
       })
       setProperties((current) => current.map((property) => property.id === updatedProperty.id ? updatedProperty : property))
       setEditingPropertyId(null)
+      setPropertyEditImage(null)
       setPropertyMessage(`Property updated: ${updatedProperty.name}`)
       window.dispatchEvent(new Event('boardly:owner-data-changed'))
     } catch (error) {
@@ -284,13 +375,24 @@ export default function OwnerPropertySetup() {
     setRoomEditError('')
     setRoomMessage('')
     try {
-      const payload: { name: string; room_type: string; rent_amount: string; status?: string; amenities: string[] } = {
+      const payload: { name: string; room_number: string; bed_count: number; room_style: string; bathroom_access: string; rent_amount: string; status?: string; amenities: string[] } = {
         name: roomEditForm.name.trim(),
-        room_type: roomEditForm.room_type,
+        room_number: roomEditForm.room_number.trim(),
+        bed_count: Number(roomEditForm.bed_count),
+        room_style: roomEditForm.room_style,
+        bathroom_access: roomEditForm.bathroom_access,
         rent_amount: roomEditForm.rent_amount,
         amenities: roomEditForm.amenities,
       }
       if (room.status !== 'occupied') payload.status = roomEditForm.status
+      if (roomEditImage) {
+        const body = new FormData()
+        body.set('image', roomEditImage)
+        const imageUpdatedRoom = await apiRequest<RoomRecord>(`/api/v1/rooms/${room.id}/image`, { method: 'PUT', body })
+        setProperties((current) => current.map((property) => property.id === propertyId
+          ? { ...property, rooms: property.rooms.map((item) => item.id === imageUpdatedRoom.id ? imageUpdatedRoom : item) }
+          : property))
+      }
       const updatedRoom = await apiRequest<RoomRecord>(`/api/v1/rooms/${room.id}`, {
         method: 'PATCH',
         body: JSON.stringify(payload),
@@ -299,6 +401,7 @@ export default function OwnerPropertySetup() {
         ? { ...property, rooms: property.rooms.map((item) => item.id === updatedRoom.id ? updatedRoom : item) }
         : property))
       setEditingRoomId(null)
+      setRoomEditImage(null)
       setRoomMessage(`Room updated: ${updatedRoom.name}`)
       window.dispatchEvent(new Event('boardly:owner-data-changed'))
     } catch (error) {
@@ -335,6 +438,7 @@ export default function OwnerPropertySetup() {
             </select>
           </div>
           <textarea name="description" value={propertyForm.description} onChange={handlePropertyFieldChange} placeholder="Short description" rows={3} />
+          <ImagePicker id="new-property-image" label="Property cover photo" image={propertyImage} required onChange={setPropertyImage} />
           <AmenityChoices legend="Property amenities" options={propertyAmenityOptions} selected={propertyForm.amenities} onChange={(amenities) => setPropertyForm((current) => ({ ...current, amenities }))} />
           <button type="submit" className="button button-primary" disabled={loading}>Create property</button>
           {propertyMessage && <div className="storage-notice" role="status">{propertyMessage}</div>}
@@ -349,20 +453,19 @@ export default function OwnerPropertySetup() {
             ))}
           </select>
           <input name="name" value={roomForm.name} onChange={handleRoomFieldChange} placeholder="Room name" required />
-          <div style={{ display: 'grid', gap: '0.75rem', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
-            <select name="room_type" value={roomForm.room_type} onChange={handleRoomFieldChange}>
-              <option value="single">Single</option>
-              <option value="shared">Shared</option>
-              <option value="private-bath">Private bath</option>
-              <option value="studio">Studio</option>
-            </select>
-            <input name="rent_amount" value={roomForm.rent_amount} onChange={handleRoomFieldChange} placeholder="Rent amount" type="number" min="1" required />
+          <input name="room_number" value={roomForm.room_number} onChange={handleRoomFieldChange} placeholder="Room number (e.g. 101)" maxLength={32} required />
+          <div className="owner-room-config-grid">
+            <label>Room style<select name="room_style" value={roomForm.room_style} onChange={handleRoomFieldChange}><option value="standard">Standard</option><option value="studio">Studio</option></select></label>
+            <label>Bathroom access<select name="bathroom_access" value={roomForm.bathroom_access} onChange={handleRoomFieldChange}><option value="shared">Shared bathroom</option><option value="private">Private bathroom</option></select></label>
+            <label>Monthly rent<input name="rent_amount" value={roomForm.rent_amount} onChange={handleRoomFieldChange} placeholder="Rent amount" type="number" min="1" required /></label>
           </div>
+          <label>Beds in this room<input name="bed_count" value={roomForm.bed_count} onChange={handleRoomFieldChange} type="number" min="1" max="100" step="1" required /><small>{!roomForm.bed_count ? 'Room type is determined by the bed count.' : Number(roomForm.bed_count) === 1 ? 'Room type: single occupancy. More than one bed becomes a shared room.' : `Room type: ${roomForm.bed_count}-bed shared room.`}</small></label>
           <select name="status" value={roomForm.status} onChange={handleRoomFieldChange}>
             <option value="available">Available</option>
             <option value="reserved">Reserved</option>
             <option value="maintenance">Maintenance</option>
           </select>
+          <ImagePicker id="new-room-image" label="Room photo" image={roomImage} required onChange={setRoomImage} />
           <AmenityChoices legend="Room amenities" options={roomAmenityOptions} selected={roomForm.amenities} onChange={(amenities) => setRoomForm((current) => ({ ...current, amenities }))} />
           <button type="submit" className="button button-secondary">Add room</button>
           {roomMessage && <div className="storage-notice" role="status">{roomMessage}</div>}
@@ -381,6 +484,16 @@ export default function OwnerPropertySetup() {
           <div style={{ display: 'grid', gap: '0.75rem' }}>
             {properties.map((property) => (
               <div key={property.id} className="owner-record-card" style={{ borderRadius: '12px', padding: '0.75rem' }}>
+                <div className="owner-property-cover">
+                  {property.image_url
+                    ? <img src={property.image_url} alt="" />
+                    : <div className="owner-property-cover-placeholder" aria-hidden="true">Add a property photo to personalize this cover</div>}
+                  <div className="owner-property-cover-copy">
+                    <span>PROPERTY</span>
+                    <strong>{property.name}</strong>
+                    <small>{property.address_line1}, {property.city}</small>
+                  </div>
+                </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', alignItems: 'center' }}>
                   <strong>{property.name}</strong>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
@@ -417,13 +530,14 @@ export default function OwnerPropertySetup() {
                     <input aria-label="Edit province" value={propertyEditForm.province} onChange={(event) => setPropertyEditForm({ ...propertyEditForm, province: event.target.value })} required />
                     <input aria-label="Edit postal code" value={propertyEditForm.postal_code} onChange={(event) => setPropertyEditForm({ ...propertyEditForm, postal_code: event.target.value })} required />
                     <textarea aria-label="Edit description" value={propertyEditForm.description} onChange={(event) => setPropertyEditForm({ ...propertyEditForm, description: event.target.value })} rows={2} />
+                    <ImagePicker id={`edit-property-image-${property.id}`} label="Replace property photo" image={propertyEditImage} currentImageUrl={property.image_url} onChange={setPropertyEditImage} />
                     <select aria-label="Edit property status" value={propertyEditForm.status} onChange={(event) => setPropertyEditForm({ ...propertyEditForm, status: event.target.value })}>
                       <option value="draft">Draft</option><option value="active">Active</option><option value="inactive">Inactive</option><option value="archived">Archived</option>
                     </select>
                     <AmenityChoices legend="Property amenities" options={propertyAmenityOptions} selected={propertyEditForm.amenities} onChange={(amenities) => setPropertyEditForm((current) => ({ ...current, amenities }))} />
                     <div style={{ display: 'flex', gap: '0.5rem' }}>
                       <button type="submit" className="button button-primary" disabled={savingEdit}>Save property changes</button>
-                      <button type="button" className="button button-secondary" disabled={savingEdit} onClick={() => setEditingPropertyId(null)}>Cancel</button>
+                      <button type="button" className="button button-secondary" disabled={savingEdit} onClick={() => { setEditingPropertyId(null); setPropertyEditImage(null) }}>Cancel</button>
                     </div>
                     {propertyEditError && <p className="owner-error-copy" role="alert">{propertyEditError}</p>}
                   </form>
@@ -431,17 +545,21 @@ export default function OwnerPropertySetup() {
                 <div style={{ marginTop: '0.5rem', display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
                   {(property.rooms ?? []).map((room) => (
                     <article key={room.id} className="owner-info-card" style={{ display: 'grid', gap: '0.35rem', borderRadius: '10px', padding: '0.65rem', fontSize: '0.8rem' }}>
-                      <strong>{room.name} · {room.room_type} · ₱{room.rent_amount.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
+                      {room.image_url && <img className="owner-room-image" src={room.image_url} alt={`${room.name} photo`} />}
+                      <strong>Room {room.room_number ?? '—'} · {room.name} · {room.bed_count ?? '—'} bed{room.bed_count === 1 ? '' : 's'} · {room.bed_count === null ? 'Occupancy unavailable' : room.bed_count === 1 ? 'Single occupancy' : 'Shared room'} · {room.room_style === 'studio' ? 'Studio' : 'Standard'} · {room.bathroom_access === 'private' ? 'Private bathroom' : 'Shared bathroom'} · ₱{room.rent_amount.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
                       <span>{room.status === 'occupied' ? 'Occupied · active assignment' : room.availability_status}</span>
                       <span aria-label={`Saved room amenities for ${room.name}`}>
                         Room amenities: {room.amenities.length ? room.amenities.map((key) => roomAmenityLabels[key] ?? key).join(' · ') : 'None'}
                       </span>
                       {editingRoomId === room.id ? (
                         <form aria-label={`Edit room ${room.name}`} onSubmit={(event) => void handleRoomUpdate(event, property.id, room)} style={{ display: 'grid', gap: '0.4rem' }}>
+                          <ImagePicker id={`edit-room-image-${room.id}`} label="Replace room photo" image={roomEditImage} currentImageUrl={room.image_url} onChange={setRoomEditImage} />
                           <input aria-label="Edit room name" value={roomEditForm.name} onChange={(event) => setRoomEditForm({ ...roomEditForm, name: event.target.value })} required />
-                          <select aria-label="Edit room type" value={roomEditForm.room_type} onChange={(event) => setRoomEditForm({ ...roomEditForm, room_type: event.target.value })}>
-                            <option value="single">Single</option><option value="shared">Shared</option><option value="private-bath">Private bath</option><option value="studio">Studio</option>
-                          </select>
+                          <input aria-label="Edit room number" value={roomEditForm.room_number} onChange={(event) => setRoomEditForm({ ...roomEditForm, room_number: event.target.value })} maxLength={32} required />
+                          <label>Beds in this room<input aria-label="Edit bed count" value={roomEditForm.bed_count} onChange={(event) => setRoomEditForm({ ...roomEditForm, bed_count: event.target.value })} type="number" min="1" max="100" step="1" required /></label>
+                          <label>Room style<select aria-label="Edit room style" value={roomEditForm.room_style} onChange={(event) => setRoomEditForm({ ...roomEditForm, room_style: event.target.value })}><option value="standard">Standard</option><option value="studio">Studio</option></select></label>
+                          <label>Bathroom access<select aria-label="Edit bathroom access" value={roomEditForm.bathroom_access} onChange={(event) => setRoomEditForm({ ...roomEditForm, bathroom_access: event.target.value })}><option value="shared">Shared bathroom</option><option value="private">Private bathroom</option></select></label>
+                          <small>{!roomEditForm.bed_count ? 'Room type is determined by the bed count.' : Number(roomEditForm.bed_count) === 1 ? 'Room type: single occupancy. More than one bed becomes a shared room.' : `Room type: ${roomEditForm.bed_count}-bed shared room.`}</small>
                           <input aria-label="Edit rent amount" value={roomEditForm.rent_amount} onChange={(event) => setRoomEditForm({ ...roomEditForm, rent_amount: event.target.value })} inputMode="decimal" pattern="(?:0|[1-9][0-9]{0,9})(?:\.[0-9]{1,2})?" required />
                           {room.status === 'occupied'
                             ? <p role="status">Availability is controlled by the active assignment.</p>
@@ -449,13 +567,14 @@ export default function OwnerPropertySetup() {
                           <AmenityChoices legend="Room amenities" options={roomAmenityOptions} selected={roomEditForm.amenities} onChange={(amenities) => setRoomEditForm((current) => ({ ...current, amenities }))} />
                           <div style={{ display: 'flex', gap: '0.5rem' }}>
                             <button type="submit" className="button button-primary" disabled={savingEdit}>Save room changes</button>
-                            <button type="button" className="button button-secondary" disabled={savingEdit} onClick={() => setEditingRoomId(null)}>Cancel</button>
+                            <button type="button" className="button button-secondary" disabled={savingEdit} onClick={() => { setEditingRoomId(null); setRoomEditImage(null) }}>Cancel</button>
                           </div>
                           {roomEditError && <p className="owner-error-copy" role="alert">{roomEditError}</p>}
                         </form>
                       ) : (
                         <button type="button" className="button button-secondary" aria-label={`Edit room ${room.name}`} onClick={() => {
-                          setRoomEditForm({ name: room.name, room_type: room.room_type, rent_amount: String(room.rent_amount), status: room.availability_status, amenities: room.amenities })
+                          setRoomEditForm({ name: room.name, room_number: room.room_number ?? '', bed_count: String(room.bed_count ?? 1), room_style: room.room_style ?? (room.room_type === 'studio' ? 'studio' : 'standard'), bathroom_access: room.bathroom_access ?? (room.room_type === 'private-bath' ? 'private' : 'shared'), rent_amount: String(room.rent_amount), status: room.availability_status, amenities: room.amenities })
+                          setRoomEditImage(null)
                           setEditingRoomId(room.id)
                           setRoomEditError('')
                         }}>Edit room</button>

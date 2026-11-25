@@ -342,7 +342,7 @@ test('renter account can submit and review a stay request without exposing owner
         return
       }
       if (url.pathname === '/api/v1/public/listings') {
-        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [{ id: 'property-1', name: 'Sample House', address_line1: '1 Test Street', barangay: 'Test Barangay', city: 'Test City', province: 'Test Province', postal_code: '8000', description: 'A live listing.', amenities: [], available_rooms: 1, rooms: [{ id: 'room-1', name: 'Room 01', room_type: 'single', monthly_rent: '6500.00', availability_status: 'available', amenities: [] }] }] }) })
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [{ id: 'property-1', name: 'Sample House', address_line1: '1 Test Street', barangay: 'Test Barangay', city: 'Test City', province: 'Test Province', postal_code: '8000', description: 'A live listing.', amenities: [], available_rooms: 1, rooms: [{ id: 'room-1', name: 'Room 01', room_number: '01', bed_count: 1, room_type: 'single', room_style: 'standard', bathroom_access: 'shared', monthly_rent: '6500.00', availability_status: 'available', amenities: [] }] }] }) })
         return
       }
       if (url.pathname === '/api/v1/renter/stay-requests' && route.request().method() === 'GET') {
@@ -560,10 +560,12 @@ test('owner dashboard refreshes after a property is created and logout returns t
     await page.getByPlaceholder('City').fill('Test City')
     await page.getByPlaceholder('Province').fill('Test Province')
     await page.getByPlaceholder('Postal code').fill('8000')
+    await page.locator('#new-property-image').setInputFiles(path.join(process.cwd(), 'public/demo-rooms/room-01.jpg'))
     await page.getByRole('button', { name: 'Create property' }).click()
     await expect(page.getByText('Property created: Synthetic House')).toBeVisible()
     await page.getByPlaceholder('Room name').fill('Room 01')
     await page.getByPlaceholder('Rent amount').fill('6500')
+    await page.locator('#new-room-image').setInputFiles(path.join(process.cwd(), 'public/demo-rooms/room-02.jpg'))
     await page.getByRole('button', { name: 'Add room' }).click()
     await expect(page.getByText('Room created: Room 01')).toBeVisible()
     await page.getByRole('button', { name: 'Dashboard' }).click()

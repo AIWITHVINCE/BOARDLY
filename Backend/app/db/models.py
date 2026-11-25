@@ -286,6 +286,7 @@ class Property(TimestampMixin, Base):
     province: Mapped[str] = mapped_column(Text, nullable=False)
     postal_code: Mapped[str] = mapped_column(Text, nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+    image_storage_key: Mapped[str | None] = mapped_column(String(36))
     status: Mapped[str] = mapped_column(
         String(16), nullable=False, server_default="draft"
     )
@@ -324,14 +325,26 @@ class Room(TimestampMixin, Base):
         UniqueConstraint("id", "owner_id", name="uq_rooms_id_owner_id"),
         CheckConstraint("btrim(name) <> ''", name="nonblank_name"),
         CheckConstraint(
-            "room_type IN ('single', 'shared', 'private-bath', 'studio')",
+            "room_number IS NULL OR btrim(room_number) <> ''",
+            name="nonblank_room_number",
+        ),
+        CheckConstraint(
+            "room_type IN ('single', 'shared')",
             name="valid_room_type",
         ),
+        CheckConstraint("room_style IN ('standard', 'studio')", name="valid_room_style"),
+        CheckConstraint("bathroom_access IN ('shared', 'private')", name="valid_bathroom_access"),
         CheckConstraint(
             "availability_status IN ('available', 'reserved', 'maintenance')",
             name="valid_availability_status",
         ),
         CheckConstraint("monthly_rent > 0", name="positive_monthly_rent"),
+        CheckConstraint("bed_count IS NULL OR bed_count BETWEEN 1 AND 100", name="valid_bed_count"),
+        CheckConstraint(
+            "bed_count IS NULL OR (bed_count = 1 AND room_type = 'single') OR "
+            "(bed_count > 1 AND room_type = 'shared')",
+            name="bed_count_matches_room_type",
+        ),
         Index("ix_rooms_owner_id", "owner_id"),
         Index(
             "uq_rooms_property_lower_name",
@@ -339,14 +352,26 @@ class Room(TimestampMixin, Base):
             func.lower(text("name")),
             unique=True,
         ),
+        Index(
+            "uq_rooms_property_lower_room_number",
+            "property_id",
+            func.lower(text("room_number")),
+            unique=True,
+            postgresql_where=text("room_number IS NOT NULL"),
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     property_id: Mapped[UUID] = mapped_column(Uuid, nullable=False)
     owner_id: Mapped[UUID] = mapped_column(Uuid, nullable=False)
     name: Mapped[str] = mapped_column(Text, nullable=False)
+    room_number: Mapped[str | None] = mapped_column(String(32))
+    bed_count: Mapped[int | None] = mapped_column()
     room_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    room_style: Mapped[str] = mapped_column(String(16), nullable=False, server_default="standard")
+    bathroom_access: Mapped[str] = mapped_column(String(16), nullable=False, server_default="shared")
     monthly_rent: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    image_storage_key: Mapped[str | None] = mapped_column(String(36))
     availability_status: Mapped[str] = mapped_column(
         String(16), nullable=False, server_default="available"
     )
@@ -658,6 +683,10 @@ class RoomAssignment(TimestampMixin, Base):
             "(state = 'ended' AND end_date IS NOT NULL)",
             name="state_matches_end_date",
         ),
+        CheckConstraint(
+            "presence_status IN ('unknown', 'at_property', 'away', 'at_home')",
+            name="valid_presence_status",
+        ),
         Index("ix_room_assignments_owner_id", "owner_id"),
         Index(
             "uq_room_assignments_active_room",
@@ -675,6 +704,9 @@ class RoomAssignment(TimestampMixin, Base):
     start_date: Mapped[date] = mapped_column(Date, nullable=False)
     end_date: Mapped[date | None] = mapped_column(Date)
     agreed_rent: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    presence_status: Mapped[str] = mapped_column(
+        String(24), nullable=False, server_default="unknown"
+    )
     state: Mapped[str] = mapped_column(
         String(16), nullable=False, server_default="active"
     )

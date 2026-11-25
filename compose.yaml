@@ -52,6 +52,7 @@ services: # Run this application
       BOARDLY_PUBLIC_APP_URL: ${BOARDLY_PUBLIC_APP_URL:-http://localhost:8080}
     volumes:
       - boardly-verification-documents:/app/private_verification_documents
+      - boardly-property-media:/app/private_property_media
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -94,6 +95,7 @@ services: # Run this application
 volumes:
   boardly-postgres-data:
   boardly-verification-documents:
+  boardly-property-media:
 
 networks:
   boardly-internal:

@@ -18,24 +18,29 @@ Primary users:
 - Boarding-house owners who manage properties, rooms, tenants, rent, income, expenses, and estimated profit.
 - Renters who discover and compare available boarding houses.
 
-Known frontend technologies:
-- React
-- TypeScript
-- Vite
-- Leaflet and React Leaflet
-
-Backend:
-- Python
-- FastAPI has been selected and a basic API has been created.
-- PostgreSQL is planned but has not yet been configured.
-- Ollama integration has not yet been implemented.
-- Authentication and production deployment are not yet implemented.
+Verified project status (re-check source and docs before relying on this summary):
+- Frontend: React, TypeScript, Vite, Leaflet, and React Leaflet. Some owner and renter preview paths use sample data; connected owner workflows and public listing reads use FastAPI APIs.
+- Backend: FastAPI, SQLAlchemy, Alembic, and PostgreSQL-backed owner workflows are implemented. A production database and deployment are not configured.
+- Authentication and owner-scoped access controls are implemented for the connected owner workflows. Verify each route before claiming a specific permission exists.
+- New property and room photo uploads, owner-scoped photo replacement, and eligible public listing photo delivery have been added. The frontend production build passes; database-backed upload and authorization checks still need a reachable disposable PostgreSQL instance before this feature can be described as tested.
+- Room number and bed-count fields, owner-maintained tenant presence for active assignments, and an owner profile view for saved phone number and verification status have been added in this work. Do not describe these changes as verified until the applicable frontend and database checks have actually run.
+- Room occupancy is derived from bed count; room style and bathroom access are separate persisted fields. Owner appearance preferences are applied and saved in the browser only after selecting a color preset and pressing Save.
+- Verification workflow UI/API and persistent local/staging document storage are implemented; production operations remain unverified.
+- Ollama integration is not implemented.
 
 The existing frontend source is in the root `src/` directory. Inspect the actual project structure before assuming the status or purpose of any directory.
 
 The frontend currently includes mock data, predefined assistant responses, and demo payment interactions. Do not represent these as production integrations.
 
-These details are the last known project status. Verify them against the actual files before making changes.
+Treat this as orientation only. Verify current source, configuration, documentation, and command output before making changes or reporting implementation status.
+
+### Evidence and claim discipline
+
+- Never claim a file, image, feature, setting, dependency, test, or deployment is present or working without checking the current workspace or observing the relevant command result.
+- Chat attachments are not automatically workspace files. Before saying an image or other attachment is installed, confirm that the actual file exists at the expected path and that the application references it.
+- Distinguish requested, proposed, implemented, and verified work. A code path or UI control alone does not prove that backend persistence, authorization, or production operation works.
+- Report the exact commands run and their observed results. Do not infer that tests passed, files were copied, or integrations are live from user intent or earlier conversation summaries.
+- When documentation and source disagree, verify runtime behavior and report the mismatch; update the relevant documentation as part of approved implementation work.
 
 ## 3. Mandatory First Step
 
@@ -46,7 +51,7 @@ Before changing code:
    - `docs/PROJECT_OVERVIEW.md`
    - `docs/Requirements.md`
    - `docs/Architecture.md`
-   - `docs/Tech_Stack.md`
+   - `docs/Teck_Stack.md` (the current repository filename; correct it only as an explicit documentation cleanup)
    - `docs/Development_Roadmap.md`
 3. Identify existing behavior, dependencies, implementation status, risks, and missing requirements.
 4. Distinguish implemented, tested, planned, and undecided features.

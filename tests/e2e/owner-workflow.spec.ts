@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react'
 import { createHash, randomBytes } from 'node:crypto'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { setTimeout as delay } from 'node:timers/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -186,6 +186,7 @@ test.describe('authenticated owner workspace', () => {
         await route.fulfill({ response })
       })
       await fillProperty(page, propertyName)
+      await page.locator('#new-property-image').setInputFiles(path.join(root, 'public/demo-rooms/room-01.jpg'))
       await page.getByRole('button', { name: 'Create property' }).click()
       await expect(page.getByRole('status').filter({ hasText: /CSRF validation failed/i })).toBeVisible()
       expect(csrfRejectionSeen).toBe(true)
@@ -193,6 +194,7 @@ test.describe('authenticated owner workspace', () => {
       const createdResponsePromise = page.waitForResponse((response) => response.url().endsWith('/api/v1/properties') && response.request().method() === 'POST' && response.status() === 201)
       const createPropertyForm = page.getByRole('form', { name: 'Create property form' })
       await createPropertyForm.getByLabel('CCTV').check()
+      await createPropertyForm.locator('input[type="file"]').setInputFiles(path.join(root, 'public/demo-rooms/room-01.jpg'))
       await page.getByRole('button', { name: 'Create property' }).click()
       await expect(page.getByText(`Property created: ${propertyName}`)).toBeVisible()
       const createdResponse = await createdResponsePromise
@@ -246,23 +248,32 @@ test.describe('authenticated owner workspace', () => {
 
       // Property and room creation, then synthetic tenant and room assignment.
       await page.getByPlaceholder('Room name').fill('E2E Room 01')
+      await page.getByPlaceholder('Room number (e.g. 101)').fill(`E2E-${suffix}`)
+      await page.getByLabel('Beds in this room').fill('2')
+      await createRoomForm.getByLabel('Room style').selectOption('studio')
+      await createRoomForm.getByLabel('Bathroom access').selectOption('private')
       await page.getByPlaceholder('Rent amount').fill('8000')
-      await page.getByRole('form', { name: 'Create room form' }).getByLabel('Window').check()
+      const createRoomForm = page.getByRole('form', { name: 'Create room form' })
+      await createRoomForm.getByLabel('Window').check()
+      await createRoomForm.locator('input[type="file"]').setInputFiles(path.join(root, 'public/demo-rooms/room-02.jpg'))
       const createdRoomPromise = page.waitForResponse((response) => response.url().includes('/rooms') && response.request().method() === 'POST' && response.status() === 201)
       await page.getByRole('button', { name: 'Add room' }).click()
       await expect(page.getByText(/Room created: E2E Room 01/)).toBeVisible()
       const createdRoomResponse = await createdRoomPromise
       const roomId = (await createdRoomResponse.json()).id as string
-      expect((await createdRoomResponse.json()).amenities).toEqual(['window'])
+      expect(await createdRoomResponse.json()).toMatchObject({ room_number: `E2E-${suffix}`, bed_count: 2, amenities: ['window'] })
 
       await page.getByRole('button', { name: 'Tenants' }).click()
       await page.getByLabel('Full name').fill(`Synthetic Tenant ${suffix}`)
       await page.getByRole('checkbox', { name: /communicated the tenant privacy notice/i }).check()
-      await page.getByRole('button', { name: 'Save synthetic tenant' }).click()
+      await page.getByRole('button', { name: 'Save tenant' }).click()
       await expect(page.getByText('Tenant record saved.')).toBeVisible()
       await page.getByLabel('Agreed monthly rent').fill('8000.00')
       await page.getByRole('button', { name: 'Start assignment' }).click()
       await expect(page.getByText('Room assignment started.')).toBeVisible()
+      await page.getByLabel(`Presence for Synthetic Tenant ${suffix}`).selectOption('at_property')
+      await page.getByRole('button', { name: 'Save presence' }).click()
+      await expect(page.getByText('Tenant presence updated.')).toBeVisible()
 
       await page.getByRole('button', { name: 'Properties & rooms' }).click()
       const roomEditButton = page.getByRole('button', { name: 'Edit room E2E Room 01' })
@@ -443,6 +454,7 @@ test.describe('authenticated owner workspace', () => {
       const secondEmail = `other-owner-${suffix}@example.test`
       await makeOwner(secondPage, secondEmail, password)
       const firstOwnerId = await getSyntheticOwnerId(email)
+      const roomImageBuffer = await readFile(path.join(root, 'public/demo-rooms/room-03.jpg'))
       const sessionResponse = await secondContext.request.get('http://127.0.0.1:8000/api/v1/auth/session')
       const secondCsrfToken = (await sessionResponse.json()).csrf_token as string
       const readResponse = await secondContext.request.get(`http://127.0.0.1:8000/api/v1/properties/${propertyId}`, {
@@ -450,7 +462,10 @@ test.describe('authenticated owner workspace', () => {
       })
       const writeResponse = await secondContext.request.post(`http://127.0.0.1:8000/api/v1/properties/${propertyId}/rooms`, {
         headers: { Origin: 'http://127.0.0.1:5173', 'X-CSRF-Token': secondCsrfToken, 'X-Owner-Id': firstOwnerId },
-        data: { name: 'Forged cross-owner room', room_type: 'single', rent_amount: '1.00', status: 'available' },
+        multipart: {
+          payload: JSON.stringify({ name: 'Forged cross-owner room', room_number: 'FOREIGN-01', bed_count: 1, room_style: 'standard', bathroom_access: 'shared', rent_amount: '1.00', status: 'available' }),
+          image: { name: 'sample-room.jpg', mimeType: 'image/jpeg', buffer: roomImageBuffer },
+        },
       })
       const foreignPropertyUpdate = await secondContext.request.patch(`http://127.0.0.1:8000/api/v1/properties/${propertyId}`, {
         headers: { Origin: 'http://127.0.0.1:5173', 'X-CSRF-Token': secondCsrfToken, 'X-Owner-Id': firstOwnerId },

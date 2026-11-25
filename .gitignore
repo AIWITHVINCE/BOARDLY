@@ -50,6 +50,7 @@ env/
 *.log
 logs/
 private_verification_documents/
+private_property_media/
 
 # =========================
 # Testing & Coverage

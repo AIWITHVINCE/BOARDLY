@@ -69,6 +69,10 @@ This roadmap organizes Boardly's development into phases. Each phase should be t
 - [x] Implement email/password owner registration and login with Argon2id.
 - [x] Protect owner-specific property and room records with session-derived identity and CSRF.
 - [x] Implement persistent property and room management.
+- [x] Store a room number and bed count, show owner-maintained tenant presence on active assignments, and separate tenant location from payment tracking.
+- [x] Derive room occupancy type from bed count and store bathroom access and studio style separately.
+- [x] Add owner-selectable workspace color presets with an explicit Save action.
+- [x] Require an uploaded photo when creating a property or room; provide owner photo replacement and listing image display.
 - [x] Implement tenant management and privacy-sensitive lifecycle handling using synthetic data.
 - [x] Implement rent-charge tracking, manual receipts, reversals, and payment balances.
 - [x] Implement income and expense tracking with correction history.
@@ -82,6 +86,8 @@ This roadmap organizes Boardly's development into phases. Each phase should be t
 **Status: In progress — core owner screens, renter actions, public listing discovery, and persistence E2E are connected; production deployment remains**
 
 - [x] Connect authentication and property/room setup to the API.
+- [x] Display and update the signed-in owner's profile phone number and verification status.
+- [x] Show property cover photos and room thumbnails in the owner workspace; expose eligible property and room photos on public listings.
 - [x] Connect owner tenant and financial workflows to their implemented APIs.
 - [x] Connect public renter listing discovery to the public listings API in connected mode.
 - [x] Connect owner financial and occupancy reports, including authenticated CSV export, to existing normalized financial records.

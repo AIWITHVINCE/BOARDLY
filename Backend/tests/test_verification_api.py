@@ -145,7 +145,7 @@ def test_reviewer_can_suspend_a_case(client, database_session, monkeypatch, tmp_
 def test_unverified_owner_cannot_publish_and_public_api_hides_unverified_properties(
     client, database_session
 ):
-    from test_auth_api import create_property
+    from test_auth_api import create_property, create_room
 
     email = f"{uuid4()}@example.test"
     csrf_token = register_owner(client, email)
@@ -162,16 +162,7 @@ def test_unverified_owner_cannot_publish_and_public_api_hides_unverified_propert
     assert draft.status_code == 201, draft.text
     property_id = draft.json()["id"]
     headers = {**ORIGIN, "X-CSRF-Token": csrf_token}
-    room = client.post(
-        f"/api/v1/properties/{property_id}/rooms",
-        headers=headers,
-        json={
-            "name": "Available synthetic room",
-            "room_type": "single",
-            "rent_amount": "5000.00",
-            "status": "available",
-        },
-    )
+    room = create_room(client, property_id, csrf_token, name="Available synthetic room", rent_amount="5000.00")
     assert room.status_code == 201, room.text
 
     blocked_update = client.patch(

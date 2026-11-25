@@ -7,15 +7,16 @@ from decimal import Decimal
 from typing import Any
 from uuid import UUID, uuid4
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from fastapi.responses import FileResponse, JSONResponse
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core.logging_config import configure_logging
+from app.core.property_image_storage import delete_property_image, image_path, save_property_image
 from app.core.security import AuthenticatedOwner, get_authenticated_owner
 from app.core.settings import get_settings
 from app.db.models import AuditEvent, Property, PropertyAmenity, PropertyPolicy, Room, RoomAmenity, RoomAssignment
@@ -37,7 +38,8 @@ configure_logging()
 logger = logging.getLogger("boardly.http")
 ALLOWED_PROPERTY_STATUSES = {"draft", "active", "inactive", "archived"}
 ALLOWED_ROOM_STATUSES = {"available", "reserved", "maintenance"}
-ALLOWED_ROOM_TYPES = {"single", "shared", "private-bath", "studio"}
+ALLOWED_ROOM_STYLES = {"standard", "studio"}
+ALLOWED_BATHROOM_ACCESS = {"shared", "private"}
 PROPERTY_AMENITIES = {
     "cctv", "wifi", "laundry_area", "kitchen_access", "parking",
     "study_area", "water_24_7", "generator",
@@ -123,7 +125,10 @@ class RoomCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: str = Field(..., min_length=1, max_length=200)
-    room_type: str = Field(..., min_length=1)
+    room_number: str = Field(..., min_length=1, max_length=32)
+    bed_count: int = Field(..., ge=1, le=100)
+    room_style: str = "standard"
+    bathroom_access: str = "shared"
     rent_amount: Decimal = Field(..., gt=0, max_digits=12, decimal_places=2)
     status: str = "available"
     amenities: list[str] = Field(default_factory=list)
@@ -133,7 +138,7 @@ class RoomCreateRequest(BaseModel):
     def validate_room_amenities(cls, value: Any) -> list[str]:
         return validate_amenities(value, ROOM_AMENITIES)
 
-    @field_validator("name", "room_type", "status")
+    @field_validator("name", "room_number", "room_style", "bathroom_access", "status")
     @classmethod
     def trim_string(cls, value: str) -> str:
         cleaned = value.strip()
@@ -141,12 +146,20 @@ class RoomCreateRequest(BaseModel):
             raise ValueError("This field cannot be empty.")
         return cleaned
 
-    @field_validator("room_type")
+    @field_validator("room_style")
     @classmethod
-    def validate_room_type(cls, value: str) -> str:
+    def validate_room_style(cls, value: str) -> str:
         normalized = value.strip().lower()
-        if normalized not in ALLOWED_ROOM_TYPES:
-            raise ValueError("Unsupported room type.")
+        if normalized not in ALLOWED_ROOM_STYLES:
+            raise ValueError("Unsupported room style.")
+        return normalized
+
+    @field_validator("bathroom_access")
+    @classmethod
+    def validate_bathroom_access(cls, value: str) -> str:
+        normalized = value.strip().lower()
+        if normalized not in ALLOWED_BATHROOM_ACCESS:
+            raise ValueError("Unsupported bathroom access.")
         return normalized
 
     @field_validator("status")
@@ -239,7 +252,10 @@ class RoomUpdateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: str | None = Field(default=None, min_length=1, max_length=200)
-    room_type: str | None = Field(default=None, min_length=1)
+    room_number: str | None = Field(default=None, min_length=1, max_length=32)
+    bed_count: int | None = Field(default=None, ge=1, le=100)
+    room_style: str | None = None
+    bathroom_access: str | None = None
     rent_amount: Decimal | None = Field(default=None, gt=0, max_digits=12, decimal_places=2)
     status: str | None = None
     amenities: list[str] | None = None
@@ -249,14 +265,14 @@ class RoomUpdateRequest(BaseModel):
     def validate_room_amenities(cls, value: Any) -> list[str]:
         return validate_amenities(value, ROOM_AMENITIES)
 
-    @field_validator("name", "room_type", "status", "rent_amount", mode="before")
+    @field_validator("name", "room_number", "bed_count", "room_style", "bathroom_access", "status", "rent_amount", mode="before")
     @classmethod
     def reject_explicit_null(cls, value: Any) -> Any:
         if value is None:
             raise ValueError("Use a non-null value for fields being updated.")
         return value
 
-    @field_validator("name", "room_type", "status")
+    @field_validator("name", "room_number", "room_style", "bathroom_access", "status")
     @classmethod
     def trim_string(cls, value: str | None) -> str | None:
         if value is None:
@@ -266,14 +282,24 @@ class RoomUpdateRequest(BaseModel):
             raise ValueError("This field cannot be empty.")
         return cleaned
 
-    @field_validator("room_type")
+    @field_validator("room_style")
     @classmethod
-    def validate_room_type(cls, value: str | None) -> str | None:
+    def validate_room_style(cls, value: str | None) -> str | None:
         if value is None:
             return None
         normalized = value.strip().lower()
-        if normalized not in ALLOWED_ROOM_TYPES:
-            raise ValueError("Unsupported room type.")
+        if normalized not in ALLOWED_ROOM_STYLES:
+            raise ValueError("Unsupported room style.")
+        return normalized
+
+    @field_validator("bathroom_access")
+    @classmethod
+    def validate_bathroom_access(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip().lower()
+        if normalized not in ALLOWED_BATHROOM_ACCESS:
+            raise ValueError("Unsupported bathroom access.")
         return normalized
 
     @field_validator("status")
@@ -298,7 +324,11 @@ def serialize_room(db: Session, room: Room, occupied: bool = False) -> dict[str,
         "id": str(room.id),
         "property_id": str(room.property_id),
         "name": room.name,
+        "room_number": room.room_number,
+        "bed_count": room.bed_count,
         "room_type": room.room_type,
+        "room_style": room.room_style,
+        "bathroom_access": room.bathroom_access,
         "rent_amount": float(room.monthly_rent),
         "availability_status": room.availability_status,
         "status": "occupied" if occupied else room.availability_status,
@@ -307,6 +337,7 @@ def serialize_room(db: Session, room: Room, occupied: bool = False) -> dict[str,
             .where(RoomAmenity.room_id == room.id, RoomAmenity.owner_id == room.owner_id)
             .order_by(RoomAmenity.amenity_key)
         ).all(),
+        "image_url": f"/api/v1/rooms/{room.id}/image" if room.image_storage_key else None,
         "created_at": room.created_at.isoformat(),
         "updated_at": room.updated_at.isoformat(),
     }
@@ -337,6 +368,7 @@ def serialize_property(db: Session, property_record: Property) -> dict[str, Any]
         "province": property_record.province,
         "postal_code": property_record.postal_code,
         "description": property_record.description,
+        "image_url": f"/api/v1/properties/{property_record.id}/image" if property_record.image_storage_key else None,
         "status": property_record.status,
         "curfew": policy.curfew if policy else "No curfew",
         "gender_policy": policy.gender_policy if policy else "All genders",
@@ -354,13 +386,23 @@ def serialize_property(db: Session, property_record: Property) -> dict[str, Any]
     }
 
 
+def parse_form_payload(payload_json: str, schema: type[BaseModel]) -> BaseModel:
+    try:
+        return schema.model_validate_json(payload_json)
+    except ValidationError as error:
+        raise HTTPException(
+            status_code=422,
+            detail=error.errors(include_input=False),
+        ) from error
+
+
 settings = get_settings()
 app = FastAPI(title="Boardly API", description="Backend API for the Boardly platform", version="0.2.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=list(settings.allowed_origins),
     allow_credentials=True,
-    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type", "X-CSRF-Token"],
 )
 app.include_router(auth_router)
@@ -467,37 +509,97 @@ def get_property(
     return serialize_property(db, property_record)
 
 
-@app.post("/api/v1/properties", status_code=201)
-def create_property(
-    payload: PropertyCreateRequest,
+@app.get("/api/v1/properties/{property_id}/image")
+def get_owner_property_image(
+    property_id: UUID,
+    authenticated: AuthenticatedOwner = Depends(get_authenticated_owner),
+    db: Session = Depends(get_db),
+) -> FileResponse:
+    property_record = db.scalar(select(Property).where(
+        Property.id == property_id,
+        Property.owner_id == authenticated.owner.id,
+    ))
+    if property_record is None:
+        raise HTTPException(status_code=404, detail="Property not found.")
+    return FileResponse(
+        image_path(property_record.image_storage_key),
+        media_type="image/jpeg",
+        headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"},
+    )
+
+
+@app.put("/api/v1/properties/{property_id}/image")
+def update_property_image(
+    property_id: UUID,
+    image: UploadFile = File(...),
     authenticated: AuthenticatedOwner = Depends(get_authenticated_owner),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
+    property_record = db.scalar(select(Property).where(
+        Property.id == property_id,
+        Property.owner_id == authenticated.owner.id,
+    ).with_for_update())
+    if property_record is None:
+        raise HTTPException(status_code=404, detail="Property not found.")
+    new_key = save_property_image(image)
+    old_key = property_record.image_storage_key
+    property_record.image_storage_key = new_key
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        delete_property_image(new_key)
+        raise
+    delete_property_image(old_key)
+    db.refresh(property_record)
+    return serialize_property(db, property_record)
+
+
+@app.post("/api/v1/properties", status_code=201)
+def create_property(
+    payload_json: str = Form(alias="payload"),
+    image: UploadFile = File(...),
+    authenticated: AuthenticatedOwner = Depends(get_authenticated_owner),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    payload = parse_form_payload(payload_json, PropertyCreateRequest)
+    if not isinstance(payload, PropertyCreateRequest):
+        raise HTTPException(status_code=422, detail="Property details are invalid.")
     if payload.status == "active" and authenticated.owner.verification_status != "verified":
         raise HTTPException(
             status_code=403,
             detail="Owner verification is required to publish a property.",
         )
-    values = payload.model_dump(exclude={"amenities", "curfew", "gender_policy"})
-    property_record = Property(owner_id=authenticated.owner.id, **values)
-    db.add(property_record)
-    db.flush()
-    db.add(
-        PropertyPolicy(
-            property_id=property_record.id,
-            curfew=payload.curfew,
-            gender_policy=payload.gender_policy,
-        )
-    )
-    db.add_all(
-        PropertyAmenity(property_id=property_record.id, owner_id=authenticated.owner.id, amenity_key=key)
-        for key in payload.amenities
-    )
+    image_storage_key = save_property_image(image)
     try:
+        values = payload.model_dump(exclude={"amenities", "curfew", "gender_policy"})
+        property_record = Property(
+            owner_id=authenticated.owner.id,
+            image_storage_key=image_storage_key,
+            **values,
+        )
+        db.add(property_record)
+        db.flush()
+        db.add(
+            PropertyPolicy(
+                property_id=property_record.id,
+                curfew=payload.curfew,
+                gender_policy=payload.gender_policy,
+            )
+        )
+        db.add_all(
+            PropertyAmenity(property_id=property_record.id, owner_id=authenticated.owner.id, amenity_key=key)
+            for key in payload.amenities
+        )
         db.commit()
     except IntegrityError:
         db.rollback()
+        delete_property_image(image_storage_key)
         raise HTTPException(status_code=409, detail="Property could not be created.") from None
+    except Exception:
+        db.rollback()
+        delete_property_image(image_storage_key)
+        raise
     db.refresh(property_record)
     return serialize_property(db, property_record)
 
@@ -525,6 +627,8 @@ def update_property(
             status_code=403,
             detail="Owner verification is required to publish a property.",
         )
+    if updates.get("status") == "active" and not property_record.image_storage_key:
+        raise HTTPException(status_code=422, detail="Add a property photo before publishing this property.")
     amenities = updates.pop("amenities", None)
     curfew = updates.pop("curfew", None)
     gender_policy = updates.pop("gender_policy", None)
@@ -604,13 +708,63 @@ def list_rooms(
     return {"items": [serialize_room(db, room, room.id in occupied_room_ids) for room in rooms]}
 
 
-@app.post("/api/v1/properties/{property_id}/rooms", status_code=201)
-def create_room(
-    property_id: UUID,
-    payload: RoomCreateRequest,
+@app.get("/api/v1/rooms/{room_id}/image")
+def get_owner_room_image(
+    room_id: UUID,
+    authenticated: AuthenticatedOwner = Depends(get_authenticated_owner),
+    db: Session = Depends(get_db),
+) -> FileResponse:
+    room = db.scalar(select(Room).where(
+        Room.id == room_id,
+        Room.owner_id == authenticated.owner.id,
+    ))
+    if room is None:
+        raise HTTPException(status_code=404, detail="Room not found.")
+    return FileResponse(
+        image_path(room.image_storage_key),
+        media_type="image/jpeg",
+        headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"},
+    )
+
+
+@app.put("/api/v1/rooms/{room_id}/image")
+def update_room_image(
+    room_id: UUID,
+    image: UploadFile = File(...),
     authenticated: AuthenticatedOwner = Depends(get_authenticated_owner),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
+    room = db.scalar(select(Room).where(
+        Room.id == room_id,
+        Room.owner_id == authenticated.owner.id,
+    ).with_for_update())
+    if room is None:
+        raise HTTPException(status_code=404, detail="Room not found.")
+    new_key = save_property_image(image)
+    old_key = room.image_storage_key
+    room.image_storage_key = new_key
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        delete_property_image(new_key)
+        raise
+    delete_property_image(old_key)
+    db.refresh(room)
+    return serialize_room(db, room)
+
+
+@app.post("/api/v1/properties/{property_id}/rooms", status_code=201)
+def create_room(
+    property_id: UUID,
+    payload_json: str = Form(alias="payload"),
+    image: UploadFile = File(...),
+    authenticated: AuthenticatedOwner = Depends(get_authenticated_owner),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    payload = parse_form_payload(payload_json, RoomCreateRequest)
+    if not isinstance(payload, RoomCreateRequest):
+        raise HTTPException(status_code=422, detail="Room details are invalid.")
     property_exists = db.scalar(
         select(Property.id).where(
             Property.id == property_id,
@@ -619,25 +773,36 @@ def create_room(
     )
     if property_exists is None:
         raise HTTPException(status_code=404, detail="Property not found.")
-    room = Room(
-        owner_id=authenticated.owner.id,
-        property_id=property_id,
-        name=payload.name,
-        room_type=payload.room_type,
-        monthly_rent=payload.rent_amount,
-        availability_status=payload.status,
-    )
-    db.add(room)
-    db.flush()
-    db.add_all(
-        RoomAmenity(room_id=room.id, owner_id=authenticated.owner.id, amenity_key=key)
-        for key in payload.amenities
-    )
+    image_storage_key = save_property_image(image)
     try:
+        room = Room(
+            owner_id=authenticated.owner.id,
+            property_id=property_id,
+            name=payload.name,
+            room_number=payload.room_number,
+            bed_count=payload.bed_count,
+            room_type="single" if payload.bed_count == 1 else "shared",
+            room_style=payload.room_style,
+            bathroom_access=payload.bathroom_access,
+            monthly_rent=payload.rent_amount,
+            availability_status=payload.status,
+            image_storage_key=image_storage_key,
+        )
+        db.add(room)
+        db.flush()
+        db.add_all(
+            RoomAmenity(room_id=room.id, owner_id=authenticated.owner.id, amenity_key=key)
+            for key in payload.amenities
+        )
         db.commit()
     except IntegrityError:
         db.rollback()
+        delete_property_image(image_storage_key)
         raise HTTPException(status_code=409, detail="Room could not be created.") from None
+    except Exception:
+        db.rollback()
+        delete_property_image(image_storage_key)
+        raise
     db.refresh(room)
     return serialize_room(db, room)
 
@@ -659,6 +824,8 @@ def update_room(
         raise HTTPException(status_code=404, detail="Room not found.")
     updates = payload.model_dump(exclude_unset=True)
     amenities = updates.pop("amenities", None)
+    if updates.get("status") == "available" and not room.image_storage_key:
+        raise HTTPException(status_code=422, detail="Add a room photo before making this room available.")
     if updates.get("status") == "available":
         active_assignment_id = db.scalar(
             select(RoomAssignment.id).where(
@@ -672,6 +839,8 @@ def update_room(
     for field, value in updates.items():
         attribute = "monthly_rent" if field == "rent_amount" else "availability_status" if field == "status" else field
         setattr(room, attribute, value)
+    if room.bed_count is not None:
+        room.room_type = "single" if room.bed_count == 1 else "shared"
     if "amenities" in payload.model_fields_set:
         db.execute(
             delete(RoomAmenity).where(
@@ -701,6 +870,6 @@ def update_room(
         db.commit()
     except IntegrityError:
         db.rollback()
-        raise HTTPException(status_code=409, detail="A room with this name already exists in the property.") from None
+        raise HTTPException(status_code=409, detail="A room with this name or number already exists in the property.") from None
     db.refresh(room)
     return serialize_room(db, room, occupied)

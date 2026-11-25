@@ -3,6 +3,8 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from http.cookies import SimpleCookie
+from io import BytesIO
+import json
 from uuid import uuid4
 
 import pytest
@@ -13,6 +15,14 @@ from sqlalchemy.orm import Session
 ORIGIN = {"Origin": "http://localhost:5173"}
 COOKIE_NAME = "boardly_session_dev"
 PASSWORD = "Correct horse battery staple 2026!"
+
+
+def image_upload():
+    from PIL import Image
+
+    image = BytesIO()
+    Image.new("RGB", (8, 8), color=(44, 117, 165)).save(image, format="JPEG")
+    return ("synthetic.jpg", image.getvalue(), "image/jpeg")
 
 
 def register(client, email: str) -> tuple[str, str]:
@@ -33,18 +43,39 @@ def register(client, email: str) -> tuple[str, str]:
 
 
 def create_property(client, name: str, csrf_token: str, **extra):
+    payload = {
+        "name": name,
+        "address_line1": "1 Test Street",
+        "barangay": "Test",
+        "city": "Test City",
+        "province": "Test Province",
+        "postal_code": "8000",
+        **extra,
+    }
     return client.post(
         "/api/v1/properties",
         headers={**ORIGIN, "X-CSRF-Token": csrf_token},
-        json={
-            "name": name,
-            "address_line1": "1 Test Street",
-            "barangay": "Test",
-            "city": "Test City",
-            "province": "Test Province",
-            "postal_code": "8000",
-            **extra,
-        },
+        data={"payload": json.dumps(payload)},
+        files={"image": image_upload()},
+    )
+
+
+def create_room(client, property_id: str, csrf_token: str, **extra):
+    payload = {
+        "name": "Synthetic test room",
+        "room_number": str(uuid4())[:8],
+        "bed_count": 1,
+        "room_style": "standard",
+        "bathroom_access": "shared",
+        "rent_amount": "6500.00",
+        "status": "available",
+        **extra,
+    }
+    return client.post(
+        f"/api/v1/properties/{property_id}/rooms",
+        headers={**ORIGIN, "X-CSRF-Token": csrf_token},
+        data={"payload": json.dumps(payload)},
+        files={"image": image_upload()},
     )
 
 
@@ -298,12 +329,16 @@ def test_cross_owner_reads_lists_and_room_writes_are_isolated(client):
     cross_owner_room = client.post(
         f"/api/v1/properties/{prop_b.json()['id']}/rooms",
         headers={**ORIGIN, "X-CSRF-Token": csrf_a, "X-Owner-Id": "owner-b"},
-        json={
+        data={"payload": json.dumps({
             "name": "Attempted room",
-            "room_type": "single",
+            "room_number": "FOREIGN-01",
+            "bed_count": 1,
+            "room_style": "standard",
+            "bathroom_access": "shared",
             "rent_amount": "5000.00",
             "status": "available",
-        },
+        })},
+        files={"image": image_upload()},
     )
     assert cross_owner_room.status_code == 404
 
@@ -622,7 +657,7 @@ def test_cors_allows_only_explicit_development_origins(client):
     assert allowed.status_code == 200
     assert allowed.headers["access-control-allow-origin"] == "http://localhost:5173"
 
-    for method in ("PATCH", "DELETE"):
+    for method in ("PUT", "PATCH", "DELETE"):
         allowed_update = client.options(
             "/api/v1/tenants/00000000-0000-0000-0000-000000000001",
             headers={

@@ -41,6 +41,12 @@ class AssignmentEnd(BaseModel):
     end_date: date
 
 
+class AssignmentPresenceUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    presence_status: Literal["unknown", "at_property", "away", "at_home"]
+
+
 def add_assignment_audit(
     db: Session,
     authenticated: AuthenticatedOwner,
@@ -77,11 +83,13 @@ def assignment_payload(db: Session, assignment: RoomAssignment) -> dict:
         "tenant_name": tenant.full_name if tenant else "Former tenant",
         "room_id": str(assignment.room_id),
         "room_name": room.name if room else None,
+        "room_number": room.room_number if room else None,
         "property_id": str(room.property_id) if room else None,
         "start_date": assignment.start_date.isoformat(),
         "end_date": assignment.end_date.isoformat() if assignment.end_date else None,
         "agreed_rent": f"{assignment.agreed_rent:.2f}",
         "state": assignment.state,
+        "presence_status": assignment.presence_status,
         "created_at": assignment.created_at.isoformat(),
     }
 
@@ -137,6 +145,31 @@ def list_assignments(
         statement = statement.where(RoomAssignment.state == state)
     assignments = db.scalars(statement.order_by(RoomAssignment.start_date.desc())).all()
     return {"items": [assignment_payload(db, item) for item in assignments]}
+
+
+@router.patch("/assignments/{assignment_id}/presence")
+def update_assignment_presence(
+    assignment_id: UUID,
+    payload: AssignmentPresenceUpdate,
+    authenticated: AuthenticatedOwner = Depends(get_authenticated_owner),
+    db: Session = Depends(get_db),
+) -> dict:
+    assignment = db.scalar(
+        select(RoomAssignment)
+        .where(
+            RoomAssignment.id == assignment_id,
+            RoomAssignment.owner_id == authenticated.owner.id,
+        )
+        .with_for_update()
+    )
+    if assignment is None:
+        raise HTTPException(status_code=404, detail="Assignment not found.")
+    if assignment.state != "active":
+        raise HTTPException(status_code=409, detail="Presence can only be updated for an active room assignment.")
+    assignment.presence_status = payload.presence_status
+    db.commit()
+    db.refresh(assignment)
+    return assignment_payload(db, assignment)
 
 
 @router.post("/rooms/{room_id}/assignments", status_code=201)
@@ -203,6 +236,7 @@ def transfer_assignment(
     tenant = owned_assignable_tenant(db, previous.tenant_id, owner_id)
     previous.state = "ended"
     previous.end_date = payload.effective_date
+    previous.presence_status = "unknown"
     replacement = RoomAssignment(
         owner_id=owner_id,
         room_id=room.id,
@@ -247,6 +281,7 @@ def end_assignment(
         raise HTTPException(status_code=422, detail="End date must be between the assignment start and today.")
     assignment.state = "ended"
     assignment.end_date = payload.end_date
+    assignment.presence_status = "unknown"
     add_assignment_audit(db, authenticated, "room_assignment_ended", assignment.id)
     db.commit()
     db.refresh(assignment)

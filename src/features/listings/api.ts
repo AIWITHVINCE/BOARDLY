@@ -3,10 +3,15 @@ import { createApiError, getFrontendMode, UserFacingError } from '../auth/api'
 export type PublicListingRoom = {
   id: string
   name: string
+  room_number: string | null
+  bed_count: number | null
   room_type: string
+  room_style: string
+  bathroom_access: string
   monthly_rent: string
   availability_status: string
   amenities: string[]
+  image_url: string | null
 }
 
 export type PublicListing = {
@@ -18,6 +23,7 @@ export type PublicListing = {
   province: string
   postal_code: string
   description: string
+  image_url: string | null
   amenities: string[]
   available_rooms: number
   rooms: PublicListingRoom[]

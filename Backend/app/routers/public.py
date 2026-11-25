@@ -1,13 +1,16 @@
 from __future__ import annotations
 
 from typing import Any
+from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.models import Owner, Property, PropertyAmenity, PropertyPolicy, Room, RoomAmenity
 from app.db.session import get_db
+from app.core.property_image_storage import image_path
 
 router = APIRouter(prefix="/api/v1/public", tags=["public listings"])
 
@@ -36,11 +39,60 @@ def _serialize_room(db: Session, room: Room) -> dict[str, Any]:
     return {
         "id": str(room.id),
         "name": room.name,
+        "room_number": room.room_number,
+        "bed_count": room.bed_count,
         "room_type": room.room_type,
+        "room_style": room.room_style,
+        "bathroom_access": room.bathroom_access,
         "monthly_rent": str(room.monthly_rent),
         "availability_status": room.availability_status,
         "amenities": _amenity_keys_for_room(db, room.id),
+        "image_url": f"/api/v1/public/listings/rooms/{room.id}/image" if room.image_storage_key else None,
     }
+
+
+@router.get("/listings/{property_id}/image")
+def public_property_image(property_id: UUID, db: Session = Depends(get_db)) -> FileResponse:
+    row = db.execute(
+        select(Property, Owner)
+        .join(Owner, Owner.id == Property.owner_id)
+        .where(
+            Property.id == property_id,
+            Property.status == "active",
+            Owner.verification_status == "verified",
+        )
+    ).first()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Image not found.")
+    property_record, _owner = row
+    return FileResponse(
+        image_path(property_record.image_storage_key),
+        media_type="image/jpeg",
+        headers={"Cache-Control": "public, max-age=300", "X-Content-Type-Options": "nosniff"},
+    )
+
+
+@router.get("/listings/rooms/{room_id}/image")
+def public_room_image(room_id: UUID, db: Session = Depends(get_db)) -> FileResponse:
+    row = db.execute(
+        select(Room, Property, Owner)
+        .join(Property, Property.id == Room.property_id)
+        .join(Owner, Owner.id == Property.owner_id)
+        .where(
+            Room.id == room_id,
+            Room.availability_status == "available",
+            Property.status == "active",
+            Owner.verification_status == "verified",
+        )
+    ).first()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Image not found.")
+    room, _property, _owner = row
+    return FileResponse(
+        image_path(room.image_storage_key),
+        media_type="image/jpeg",
+        headers={"Cache-Control": "public, max-age=300", "X-Content-Type-Options": "nosniff"},
+    )
 
 
 @router.get("/listings")
@@ -124,6 +176,7 @@ def list_public_listings(
                 "province": property_record.province,
                 "postal_code": property_record.postal_code,
                 "description": property_record.description,
+                "image_url": f"/api/v1/public/listings/{property_record.id}/image" if property_record.image_storage_key else None,
                 "curfew": policy.curfew if policy else "No curfew",
                 "gender_policy": policy.gender_policy if policy else "All genders",
                 "owner_phone": owner.phone_number if owner and owner.phone_public else None,

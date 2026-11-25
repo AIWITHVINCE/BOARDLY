@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import date, datetime, timezone
 from uuid import uuid4
 
-from test_auth_api import ORIGIN, create_property, register
+from test_auth_api import ORIGIN, create_property, create_room, register
 from test_tenants_assignments_api import create_tenant, start_assignment
 
 
@@ -11,11 +11,7 @@ def create_owner_property(client, suffix: str, csrf: str) -> tuple[dict, dict]:
     property_response = create_property(client, f"Finance property {suffix}", csrf)
     assert property_response.status_code == 201, property_response.text
     property_id = property_response.json()["id"]
-    room_response = client.post(
-        f"/api/v1/properties/{property_id}/rooms",
-        headers={**ORIGIN, "X-CSRF-Token": csrf},
-        json={"name": "Finance room", "room_type": "single", "rent_amount": "1000.00"},
-    )
+    room_response = create_room(client, property_id, csrf, name="Finance room", rent_amount="1000.00")
     assert room_response.status_code == 201, room_response.text
     return property_response.json(), room_response.json()
 

@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import select
 
-from test_auth_api import ORIGIN, PASSWORD, create_property, register
+from test_auth_api import ORIGIN, PASSWORD, create_property, create_room, register
 
 
 def create_property_with_rooms(client, csrf_token: str, name: str, room_names: tuple[str, ...]):
@@ -16,16 +16,7 @@ def create_property_with_rooms(client, csrf_token: str, name: str, room_names: t
     property_id = property_response.json()["id"]
     rooms = []
     for room_name in room_names:
-        room_response = client.post(
-            f"/api/v1/properties/{property_id}/rooms",
-            headers={**ORIGIN, "X-CSRF-Token": csrf_token},
-            json={
-                "name": room_name,
-                "room_type": "single",
-                "rent_amount": "6500.00",
-                "status": "available",
-            },
-        )
+        room_response = create_room(client, property_id, csrf_token, name=room_name)
         assert room_response.status_code == 201, room_response.text
         rooms.append(room_response.json())
     return property_id, rooms
@@ -271,11 +262,7 @@ def test_owner_property_and_room_updates_validate_scope_csrf_and_occupancy(clien
     assert property_response.status_code == 201
     property_record = property_response.json()
     property_id = property_record["id"]
-    rooms = client.post(
-        f"/api/v1/properties/{property_id}/rooms",
-        headers={**ORIGIN, "X-CSRF-Token": csrf_a},
-        json={"name": "Update Room", "room_type": "single", "rent_amount": "6500.00", "status": "available"},
-    )
+    rooms = create_room(client, property_id, csrf_a, name="Update Room")
     assert rooms.status_code == 201
     room = rooms.json()
 
@@ -318,7 +305,7 @@ def test_owner_property_and_room_updates_validate_scope_csrf_and_occupancy(clien
     updated_room = client.patch(
         f"/api/v1/rooms/{room['id']}",
         headers={**ORIGIN, "X-CSRF-Token": csrf_a},
-        json={"name": "Updated Room", "room_type": "studio", "rent_amount": "8200.50"},
+        json={"name": "Updated Room", "room_style": "studio", "bathroom_access": "private", "rent_amount": "8200.50"},
     )
     assert updated_room.status_code == 200, updated_room.text
     assert updated_room.json()["name"] == "Updated Room"

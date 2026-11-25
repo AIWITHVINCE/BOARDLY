@@ -4,7 +4,7 @@ from uuid import uuid4
 
 from sqlalchemy import select
 
-from test_auth_api import ORIGIN, PASSWORD, create_property, register
+from test_auth_api import ORIGIN, PASSWORD, create_property, create_room, register
 
 
 def verify_owner(database_session, email: str) -> None:
@@ -40,16 +40,7 @@ def create_active_property_with_room(client, csrf_token: str, database_session, 
     )
     assert property_response.status_code == 201, property_response.text
     property_record = property_response.json()
-    room_response = client.post(
-        f"/api/v1/properties/{property_record['id']}/rooms",
-        headers={**ORIGIN, "X-CSRF-Token": csrf_token},
-        json={
-            "name": "Room 01",
-            "room_type": "single",
-            "rent_amount": "6500.00",
-            "status": "available",
-        },
-    )
+    room_response = create_room(client, property_record["id"], csrf_token, name="Room 01")
     assert room_response.status_code == 201, room_response.text
     return property_record, room_response.json()
 
