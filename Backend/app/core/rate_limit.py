@@ -66,8 +66,12 @@ def check_login_allowed(
     now: datetime,
     *,
     registration: bool = False,
+    password_reset: bool = False,
 ) -> None:
-    prefix = "registration_" if registration else ""
+    if registration and password_reset:
+        raise ValueError("A limiter flow can only use one prefix.")
+    throttled_message = "Too many requests. Try again later." if password_reset else "Too many sign-in attempts. Try again later."
+    prefix = "password_reset_" if password_reset else "registration_" if registration else ""
     account_type, source_type = prefix + "account", prefix + "source"
     keys = [(account_type, account_digest), (source_type, source_digest)]
     _lock_keys(db, keys)
@@ -87,14 +91,14 @@ def check_login_allowed(
             retry_after = max(1, math.ceil((window_end - now).total_seconds()))
             raise HTTPException(
                 status_code=429,
-                detail="Too many sign-in attempts. Try again later.",
+                detail=throttled_message,
                 headers={"Retry-After": str(retry_after)},
             )
         if now < row.next_allowed_at:
             retry_after = max(1, math.ceil((row.next_allowed_at - now).total_seconds()))
             raise HTTPException(
                 status_code=429,
-                detail="Too many sign-in attempts. Try again later.",
+                detail=throttled_message,
                 headers={"Retry-After": str(retry_after)},
             )
 
@@ -106,9 +110,12 @@ def record_login_failure(
     now: datetime,
     *,
     registration: bool = False,
+    password_reset: bool = False,
 ) -> None:
     cutoff = now - WINDOW
-    prefix = "registration_" if registration else ""
+    if registration and password_reset:
+        raise ValueError("A limiter flow can only use one prefix.")
+    prefix = "password_reset_" if password_reset else "registration_" if registration else ""
     for key_type, digest, limit in (
         (prefix + "account", account_digest, ACCOUNT_FAILURE_LIMIT),
         (prefix + "source", source_digest, SOURCE_FAILURE_LIMIT),

@@ -179,7 +179,7 @@ These are launch requirements. Several protections are implemented and locally t
 
 The frontend build and lint commands pass locally. Authenticated owner management and financial screens use backend APIs; connected public listing discovery can read live API data. The owner dashboard preview and many renter actions remain mock or unavailable.
 
-Boardly is not ready for public production deployment. Production hosting/database configuration, account recovery and lifecycle, privacy decisions, backup/restore, monitoring, rollback, and browser-level end-to-end verification remain incomplete. The newest verification workflow also needs isolated database-backed test execution.
+Boardly is not ready for public production deployment. Resend-backed password recovery is implemented but requires production credentials, a verified sender, and a configured HTTPS app URL. Account export and reversible closure-review requests are implemented, while closure processing, comprehensive correction procedures, and record-level retention/deletion decisions remain incomplete. Production hosting/database configuration, privacy/legal review, backup/restore, monitoring, rollback, and deployment verification also remain incomplete.
 
 A frontend demo deployment may be possible before those components exist, but it must not be presented as a fully functioning production service.
 

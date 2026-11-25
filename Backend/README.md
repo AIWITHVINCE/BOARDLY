@@ -31,7 +31,7 @@ The backend is planned to handle:
 | Frontend | React, TypeScript, Vite | Existing |
 | Email verification | To be determined | Deferred |
 
-The approved PostgreSQL schema, additive authentication and tenant-lifecycle migrations, owner registration/login, server-side sessions, CSRF protection, shared login throttling, and owner-scoped property/room/tenant/assignment persistence are implemented and tested on a disposable local PostgreSQL database. Financial APIs, production database configuration, deployment configuration, and password recovery remain unimplemented.
+The approved PostgreSQL schema, additive authentication and tenant-lifecycle migrations, owner/renter registration/login, server-side sessions, CSRF protection, shared login throttling, and owner-scoped property/room/tenant/assignment persistence are implemented and tested on a disposable local PostgreSQL database. Resend-backed password recovery, account export, and reversible closure requests are implemented. The account export has documented scope exclusions; closure processing and retention/deletion rules remain incomplete. Production configuration and deployment remain unverified.
 
 The invitation-only enrollment gate and additive invitation migration are implemented in the current local worktree; their database-backed verification is pending because no dedicated test database URL is configured in this environment.
 
@@ -80,7 +80,7 @@ Private database credentials and other secrets must remain on the backend side.
 - [ ] Ollama integration.
 - [x] PostgreSQL schema tests.
 - [x] Authentication/authorization tests for the implemented workflows.
-- [ ] Production configuration, recovery, broader security review, and deployment checks.
+- [ ] Production Resend credentials/sender and HTTPS URL configuration, broader security review, and deployment checks.
 
 ## 7. Local runtime configuration
 
@@ -92,7 +92,13 @@ Login throttling requires BOARDLY_RATE_LIMIT_HMAC_KEY to contain at least 32 byt
 
 Expired or revoked session records can be removed with python -m app.maintenance cleanup-security-records. Expired login limiter rows are also removed during login checks and by the same maintenance command. Schedule the cleanup command operationally after deployment; scheduling and hosting details remain undecided.
 
-Password recovery is intentionally unavailable until an email-delivery mechanism is approved. Authenticated password changes are implemented and revoke all active sessions.
+Password recovery is implemented for owner and renter accounts through Resend. Set these backend environment variables to enable it:
+
+- `BOARDLY_RESEND_API_KEY` — use a sending-only key scoped to the verified sender domain.
+- `BOARDLY_EMAIL_FROM` — verified sender address, optionally with a display name.
+- `BOARDLY_PUBLIC_APP_URL` — the app origin used for reset links; HTTPS is required outside explicit development mode.
+
+The key belongs only in the backend environment or a secrets manager. In `compose.yaml`, local `.env` values are passed to the backend container; no Resend credential is stored in the repository. The API returns the same response for unknown and active addresses, stores only a digest of each 30-minute single-use token, rate-limits requests by keyed email and direct client address, revokes sessions after reset, and clears expired token records with `python -m app.maintenance cleanup-security-records`. Reset tokens are placed in the URL fragment so they are not sent to the web server in HTTP requests. Resend receives the recipient email and reset message content to deliver the email.
 
 ## 8. Database commands
 
@@ -171,3 +177,22 @@ for development and staging tests. Before production, replace or validate this
 storage boundary with encrypted access-controlled object storage, malware
 scanning, backup/restore handling, and a reviewed deletion process. Do not use
 real identity documents in local development or the current test environment.
+
+### Local container stack
+
+The repository includes a production-style local/staging container layout in
+the root `compose.yaml`. It runs PostgreSQL, applies Alembic migrations, runs
+the FastAPI backend, and serves the Vite build through Nginx. Copy the
+placeholder values from the repository-root `.env.example` into a local
+ignored `.env` only after replacing them with local-only values, then run:
+
+```powershell
+docker compose up --build
+```
+
+The frontend is available at `http://localhost:8080`. The compose file does
+not copy `.env` files into either image, and the backend receives database and
+signing values only as container environment variables. Do not use this local
+configuration for a public deployment. Production still needs an approved
+secret manager, HTTPS, CORS review, database backups/restoration, monitoring,
+and a reviewed encrypted document-storage boundary.

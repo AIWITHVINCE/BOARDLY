@@ -8,6 +8,9 @@ const CONNECTED_CONFIG_MESSAGE = 'Connected mode is unavailable because its API 
 const INVITATION_ONLY_MESSAGE = 'Owner registration is invitation-only during the pilot. Contact the Boardly team for an invitation.'
 
 function validateApiOrigin(value: string | undefined, isDevelopment: boolean): string | null {
+  // Container builds use Nginx to proxy same-origin /api requests to FastAPI.
+  if (value === '/') return ''
+
   if (!value
     || value.trim() !== value
     || [...value].some((character) => character.charCodeAt(0) <= 0x20 || character.charCodeAt(0) === 0x7f)
@@ -45,7 +48,7 @@ export function resolveFrontendMode(
   if (configuredMode?.trim().toLowerCase() !== 'connected') return { kind: 'demo' }
 
   const apiOrigin = validateApiOrigin(configuredApiOrigin, isDevelopment)
-  return apiOrigin
+  return apiOrigin !== null
     ? { kind: 'connected', apiOrigin }
     : { kind: 'unavailable', message: CONNECTED_CONFIG_MESSAGE }
 }
@@ -169,6 +172,23 @@ export async function authRequest<T>(path: string, options: RequestInit = {}): P
   return responseData<T>(response)
 }
 
+export async function authRequestBlob(path: string): Promise<Blob> {
+  if (frontendMode.kind === 'demo') throw new UserFacingError(DEMO_BACKEND_MESSAGE)
+  if (frontendMode.kind === 'unavailable') throw new UserFacingError(frontendMode.message)
+  const response = await fetch(`${frontendMode.apiOrigin}${path}`, { credentials: 'include' })
+  if (!response.ok) {
+    let detail: unknown = null
+    try {
+      const data = await response.json() as { detail?: unknown }
+      detail = data.detail
+    } catch {
+      // Fall through to the shared safe status message.
+    }
+    throw createApiError(response.status, detail)
+  }
+  return response.blob()
+}
+
 export async function establishSession(path: '/api/v1/auth/login' | '/api/v1/auth/register' | '/api/v1/auth/renter/register', email: string, password: string) {
   // This client guard is a UI boundary only; the backend must enforce invitations before deployment.
   if (frontendMode.kind === 'connected' && path === '/api/v1/auth/register') {
@@ -194,6 +214,21 @@ export async function logoutSession() {
   } finally {
     csrfToken = null
   }
+}
+
+export async function requestPasswordReset(email: string) {
+  return authRequest<{ message: string }>('/api/v1/auth/password/reset/request', {
+    method: 'POST',
+    body: JSON.stringify({ email }),
+  })
+}
+
+export async function confirmPasswordReset(token: string, newPassword: string) {
+  await authRequest<void>('/api/v1/auth/password/reset/confirm', {
+    method: 'POST',
+    body: JSON.stringify({ token, new_password: newPassword }),
+  })
+  csrfToken = null
 }
 
 export function clearCsrfToken() {

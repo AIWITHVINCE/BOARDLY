@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import re
+from datetime import timedelta
 from typing import Annotated
+from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from pwdlib import exceptions as pwd_exceptions
 from sqlalchemy import select
@@ -22,8 +24,10 @@ from app.core.security import (
     revoke_user_sessions,
     set_session_cookie,
     token_digest,
+    new_token,
     utc_now,
 )
+from app.core.email_delivery import EmailDeliveryError, ensure_password_reset_available, send_password_reset_email
 from app.core.rate_limit import (
     account_key,
     check_login_allowed,
@@ -32,16 +36,19 @@ from app.core.rate_limit import (
     source_key,
     registration_account_key,
     registration_source_key,
+    limiter_key,
 )
 from app.db.models import (
     BoardlySession,
     Owner,
     OwnerInvitation,
+    PasswordResetToken,
     Subscription,
     SubscriptionPlan,
     User,
 )
 from app.db.session import get_db
+from app.db.session import get_session_factory
 
 
 router = APIRouter(prefix="/api/v1/auth", tags=["authentication"])
@@ -78,6 +85,49 @@ class RenterRegistrationCredentials(Credentials):
 class PasswordChange(BaseModel):
     current_password: Annotated[str, Field(min_length=1, max_length=128)]
     new_password: Password
+
+
+class PasswordResetRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    email: Email
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: str) -> str:
+        normalized = value.strip().lower()
+        if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", normalized):
+            raise ValueError("Enter a valid email address.")
+        return normalized
+
+
+class PasswordResetConfirmation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    token: Annotated[str, Field(min_length=20, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")]
+    new_password: Password
+
+
+class PasswordResetAccepted(BaseModel):
+    message: str = "If an account matches that email, password reset instructions will be sent."
+
+
+RESET_TOKEN_LIFETIME = timedelta(minutes=30)
+
+
+def _deliver_reset_email(email: str, raw_token: str, token_id: UUID) -> None:
+    try:
+        send_password_reset_email(email, raw_token, token_id)
+    except EmailDeliveryError:
+        with get_session_factory()() as db:
+            reset_token = db.scalar(
+                select(PasswordResetToken)
+                .where(PasswordResetToken.id == token_id)
+                .with_for_update()
+            )
+            if reset_token is not None and reset_token.consumed_at is None:
+                reset_token.consumed_at = utc_now()
+                db.commit()
 
 
 class SessionResponse(BaseModel):
@@ -326,7 +376,7 @@ def change_password(
     payload: PasswordChange,
     response: Response,
     request: Request,
-    authenticated: AuthenticatedOwner = Depends(get_authenticated_owner),
+    authenticated: AuthenticatedUser = Depends(get_authenticated_user),
     db: Session = Depends(get_db),
 ) -> Response:
     request.state.event_category = "password_change"
@@ -337,8 +387,112 @@ def change_password(
     if not valid:
         request.state.outcome = "failure"
         raise _safe_credential_failure()
-    authenticated.user.password_hash = password_hash.hash(payload.new_password)
-    revoke_user_sessions(db, authenticated.user.id)
+    now = utc_now()
+    user = db.scalar(select(User).where(User.id == authenticated.user.id).with_for_update())
+    if user is None or user.account_state != "active":
+        request.state.outcome = "failure"
+        raise HTTPException(status_code=401, detail="Authentication required.")
+    user.password_hash = password_hash.hash(payload.new_password)
+    for token in db.scalars(select(PasswordResetToken).where(
+        PasswordResetToken.user_id == user.id,
+        PasswordResetToken.consumed_at.is_(None),
+    ).with_for_update()):
+        token.consumed_at = now
+    revoke_user_sessions(db, user.id)
+    db.commit()
+    clear_session_cookie(response)
+    response.status_code = 204
+    request.state.outcome = "success"
+    return response
+
+
+@router.post("/password/reset/request", response_model=PasswordResetAccepted, status_code=202)
+def request_password_reset(
+    payload: PasswordResetRequest,
+    request: Request,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+) -> PasswordResetAccepted:
+    request.state.event_category = "password_recovery"
+    require_trusted_origin(request)
+    # Check configuration before looking up the address so an unset provider
+    # cannot create an account-existence side channel.
+    ensure_password_reset_available()
+    now = utc_now()
+    source = request.client.host if request.client is not None else "unknown"
+    account_digest = limiter_key("password_reset_account", payload.email)
+    source_digest = limiter_key("password_reset_source", source)
+    try:
+        check_login_allowed(db, account_digest, source_digest, now, password_reset=True)
+        record_login_failure(db, account_digest, source_digest, now, password_reset=True)
+        db.commit()
+    except HTTPException:
+        db.rollback()
+        raise
+
+    user = db.scalar(select(User).where(User.email == payload.email))
+    if user is not None and user.account_state == "active":
+        token_now = utc_now()
+        for previous in db.scalars(select(PasswordResetToken).where(
+            PasswordResetToken.user_id == user.id,
+            PasswordResetToken.consumed_at.is_(None),
+        ).with_for_update()):
+            previous.consumed_at = token_now
+        raw_token = new_token()
+        reset_token = PasswordResetToken(
+            user_id=user.id,
+            token_hash=token_digest(raw_token),
+            created_at=token_now,
+            expires_at=token_now + RESET_TOKEN_LIFETIME,
+        )
+        db.add(reset_token)
+        db.flush()
+        token_id = reset_token.id
+        db.commit()
+        background_tasks.add_task(_deliver_reset_email, user.email, raw_token, token_id)
+    request.state.outcome = "success"
+    return PasswordResetAccepted()
+
+
+@router.post("/password/reset/confirm", status_code=204)
+def confirm_password_reset(
+    payload: PasswordResetConfirmation,
+    response: Response,
+    request: Request,
+    db: Session = Depends(get_db),
+) -> Response:
+    request.state.event_category = "password_recovery"
+    require_trusted_origin(request)
+    now = utc_now()
+    candidate = db.scalar(
+        select(PasswordResetToken)
+        .where(PasswordResetToken.token_hash == token_digest(payload.token))
+    )
+    if candidate is None:
+        request.state.outcome = "failure"
+        raise HTTPException(status_code=400, detail="This password reset link is invalid or expired.")
+    user = db.scalar(select(User).where(User.id == candidate.user_id).with_for_update())
+    if user is None or user.account_state != "active":
+        request.state.outcome = "failure"
+        raise HTTPException(status_code=400, detail="This password reset link is invalid or expired.")
+    reset_token = db.scalar(
+        select(PasswordResetToken)
+        .where(PasswordResetToken.id == candidate.id)
+        .with_for_update()
+    )
+    if reset_token is None or reset_token.consumed_at is not None or reset_token.expires_at <= now:
+        request.state.outcome = "failure"
+        raise HTTPException(status_code=400, detail="This password reset link is invalid or expired.")
+
+    user.password_hash = password_hash.hash(payload.new_password)
+    reset_token.consumed_at = now
+    for other in db.scalars(select(PasswordResetToken).where(
+        PasswordResetToken.user_id == user.id,
+        PasswordResetToken.id != reset_token.id,
+        PasswordResetToken.consumed_at.is_(None),
+    ).with_for_update()):
+        other.consumed_at = now
+    revoke_user_sessions(db, user.id, now)
     db.commit()
     clear_session_cookie(response)
     response.status_code = 204

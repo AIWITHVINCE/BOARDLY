@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+from csv import writer
 from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
+from io import StringIO
 from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
@@ -539,6 +542,216 @@ def recent_payments(
             }
         )
     return {"items": items}
+
+
+def _report_property_filter(property_id: UUID | None, owner_id: UUID, db: Session) -> None:
+    if property_id is not None:
+        owned_property(db, property_id, owner_id)
+
+
+def _report_period(from_date: date, to_date: date) -> tuple[datetime, datetime]:
+    if from_date > to_date:
+        raise HTTPException(status_code=422, detail="The start date must not be after the end date.")
+    start = datetime.combine(from_date, time.min, tzinfo=timezone.utc)
+    end = datetime.combine(to_date + timedelta(days=1), time.min, tzinfo=timezone.utc)
+    return start, end
+
+
+def _report_money(value: Decimal) -> str:
+    return f"{value.quantize(Decimal('0.01')):.2f}"
+
+
+def _report_rows(rows: dict[str, Decimal]) -> list[dict[str, str]]:
+    return [
+        {"category": category, "amount": _report_money(amount)}
+        for category, amount in sorted(rows.items(), key=lambda item: item[0].lower())
+        if amount != 0
+    ]
+
+
+def _financial_report_payload(
+    db: Session,
+    owner_id: UUID,
+    from_date: date,
+    to_date: date,
+    property_id: UUID | None,
+) -> dict:
+    start, end = _report_period(from_date, to_date)
+    date_filter_income = [
+        IncomeEntry.owner_id == owner_id,
+        IncomeEntry.received_date.between(from_date, to_date),
+        or_(IncomeEntry.voided_at.is_(None), IncomeEntry.voided_at >= end),
+    ]
+    date_filter_expenses = [
+        Expense.owner_id == owner_id,
+        Expense.paid_date.between(from_date, to_date),
+        or_(Expense.voided_at.is_(None), Expense.voided_at >= end),
+    ]
+    if property_id is not None:
+        date_filter_income.append(IncomeEntry.property_id == property_id)
+        date_filter_expenses.append(Expense.property_id == property_id)
+
+    income_by_category: dict[str, Decimal] = {}
+    expense_by_category: dict[str, Decimal] = {}
+    periods: dict[str, dict[str, Decimal]] = {}
+
+    def period_bucket(value: date) -> dict[str, Decimal]:
+        return periods.setdefault(value.strftime("%Y-%m"), {"income": Decimal("0"), "expenses": Decimal("0")})
+
+    for received_date, category, amount in db.execute(
+        select(IncomeEntry.received_date, IncomeEntry.category, IncomeEntry.amount)
+        .where(*date_filter_income)
+    ).all():
+        income_by_category[category] = income_by_category.get(category, Decimal("0")) + amount
+        period_bucket(received_date)["income"] += amount
+
+    for paid_date, category, amount in db.execute(
+        select(Expense.paid_date, Expense.category, Expense.amount)
+        .where(*date_filter_expenses)
+    ).all():
+        expense_by_category[category] = expense_by_category.get(category, Decimal("0")) + amount
+        period_bucket(paid_date)["expenses"] += amount
+
+    receipt_statement = (
+        select(RentReceipt.received_at, RentReceipt.amount)
+        .join(RentCharge, RentCharge.id == RentReceipt.charge_id)
+        .join(RoomAssignment, RoomAssignment.id == RentCharge.assignment_id)
+        .join(Room, Room.id == RoomAssignment.room_id)
+        .where(
+            RentReceipt.owner_id == owner_id,
+            RentCharge.owner_id == owner_id,
+            RoomAssignment.owner_id == owner_id,
+            Room.owner_id == owner_id,
+            RentReceipt.received_at >= start,
+            RentReceipt.received_at < end,
+        )
+    )
+    reversal_statement = (
+        select(RentReceiptReversal.reversed_at, RentReceiptReversal.amount)
+        .join(RentReceipt, RentReceipt.id == RentReceiptReversal.receipt_id)
+        .join(RentCharge, RentCharge.id == RentReceipt.charge_id)
+        .join(RoomAssignment, RoomAssignment.id == RentCharge.assignment_id)
+        .join(Room, Room.id == RoomAssignment.room_id)
+        .where(
+            RentReceiptReversal.owner_id == owner_id,
+            RentReceipt.owner_id == owner_id,
+            RentCharge.owner_id == owner_id,
+            RoomAssignment.owner_id == owner_id,
+            Room.owner_id == owner_id,
+            RentReceiptReversal.reversed_at >= start,
+            RentReceiptReversal.reversed_at < end,
+        )
+    )
+    if property_id is not None:
+        receipt_statement = receipt_statement.where(Room.property_id == property_id)
+        reversal_statement = reversal_statement.where(Room.property_id == property_id)
+
+    for received_at, amount in db.execute(receipt_statement).all():
+        income_by_category["Rent"] = income_by_category.get("Rent", Decimal("0")) + amount
+        period_bucket(received_at.date())["income"] += amount
+    for reversed_at, amount in db.execute(reversal_statement).all():
+        income_by_category["Rent"] = income_by_category.get("Rent", Decimal("0")) - amount
+        period_bucket(reversed_at.date())["income"] -= amount
+
+    total_income = sum(income_by_category.values(), Decimal("0"))
+    total_expenses = sum(expense_by_category.values(), Decimal("0"))
+    return {
+        "period": {"from": from_date.isoformat(), "to": to_date.isoformat()},
+        "property_id": str(property_id) if property_id else None,
+        "currency": "PHP",
+        "basis": "cash",
+        "totals": {
+            "rent_received": _report_money(income_by_category.get("Rent", Decimal("0"))),
+            "other_income": _report_money(total_income - income_by_category.get("Rent", Decimal("0"))),
+            "total_income": _report_money(total_income),
+            "expenses": _report_money(total_expenses),
+            "net_cash_result": _report_money(total_income - total_expenses),
+        },
+        "income_by_category": _report_rows(income_by_category),
+        "expenses_by_category": _report_rows(expense_by_category),
+        "period_breakdown": [
+            {
+                "period": period,
+                "income": _report_money(values["income"]),
+                "expenses": _report_money(values["expenses"]),
+                "net_cash_result": _report_money(values["income"] - values["expenses"]),
+            }
+            for period, values in sorted(periods.items())
+        ],
+    }
+
+
+@router.get("/reports/financial")
+def financial_report(
+    from_date: date = Query(alias="from"),
+    to_date: date = Query(alias="to"),
+    property_id: UUID | None = Query(default=None),
+    authenticated: AuthenticatedOwner = Depends(get_authenticated_owner),
+    db: Session = Depends(get_db),
+) -> dict:
+    owner_id = authenticated.owner.id
+    _report_property_filter(property_id, owner_id, db)
+    return _financial_report_payload(db, owner_id, from_date, to_date, property_id)
+
+
+@router.get("/reports/financial.csv")
+def financial_report_csv(
+    from_date: date = Query(alias="from"),
+    to_date: date = Query(alias="to"),
+    property_id: UUID | None = Query(default=None),
+    authenticated: AuthenticatedOwner = Depends(get_authenticated_owner),
+    db: Session = Depends(get_db),
+) -> StreamingResponse:
+    owner_id = authenticated.owner.id
+    _report_property_filter(property_id, owner_id, db)
+    report = _financial_report_payload(db, owner_id, from_date, to_date, property_id)
+    content = StringIO()
+    csv = writer(content)
+    csv.writerow(["Period", "Income category", "Income", "Expense category", "Expenses", "Net cash result"])
+    income = {item["category"]: item["amount"] for item in report["income_by_category"]}
+    expenses = {item["category"]: item["amount"] for item in report["expenses_by_category"]}
+    for row in report["period_breakdown"]:
+        csv.writerow([row["period"], "; ".join(f"{key}: {value}" for key, value in income.items()), row["income"], "; ".join(f"{key}: {value}" for key, value in expenses.items()), row["expenses"], row["net_cash_result"]])
+    return StreamingResponse(
+        iter([content.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": "attachment; filename=boardly-financial-report.csv"},
+    )
+
+
+@router.get("/reports/occupancy")
+def occupancy_report(
+    from_date: date = Query(alias="from"),
+    to_date: date = Query(alias="to"),
+    property_id: UUID | None = Query(default=None),
+    authenticated: AuthenticatedOwner = Depends(get_authenticated_owner),
+    db: Session = Depends(get_db),
+) -> dict:
+    _report_period(from_date, to_date)
+    owner_id = authenticated.owner.id
+    _report_property_filter(property_id, owner_id, db)
+    statement = select(Property).where(Property.owner_id == owner_id)
+    if property_id is not None:
+        statement = statement.where(Property.id == property_id)
+    properties = db.scalars(statement.order_by(Property.name)).all()
+    items = []
+    for property_record in properties:
+        total_rooms = db.scalar(select(func.count(Room.id)).where(Room.owner_id == owner_id, Room.property_id == property_record.id)) or 0
+        occupied_rooms = db.scalar(
+            select(func.count(func.distinct(RoomAssignment.room_id)))
+            .join(Room, Room.id == RoomAssignment.room_id)
+            .where(RoomAssignment.owner_id == owner_id, RoomAssignment.state == "active", Room.property_id == property_record.id)
+        ) or 0
+        available_rooms = max(0, total_rooms - occupied_rooms)
+        items.append({
+            "property_id": str(property_record.id),
+            "property_name": property_record.name,
+            "total_rooms": total_rooms,
+            "occupied_rooms": occupied_rooms,
+            "available_rooms": available_rooms,
+            "occupancy_rate": _report_money(Decimal(occupied_rooms * 100) / total_rooms) if total_rooms else "0.00",
+        })
+    return {"period": {"from": from_date.isoformat(), "to": to_date.isoformat()}, "items": items}
 
 
 @router.get("/audit-events")

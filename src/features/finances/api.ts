@@ -1,4 +1,4 @@
-import { authRequest } from '../auth/api'
+import { authRequest, authRequestBlob } from '../auth/api'
 import type { PropertyOption, RoomAssignmentRecord } from '../tenants/api'
 
 export type ChargeRecord = {
@@ -84,6 +84,28 @@ export type AuditEvent = {
   reason: string | null
 }
 
+export type FinancialReport = {
+  period: { from: string; to: string }
+  property_id: string | null
+  currency: string
+  basis: string
+  totals: {
+    rent_received: string
+    other_income: string
+    total_income: string
+    expenses: string
+    net_cash_result: string
+  }
+  income_by_category: { category: string; amount: string }[]
+  expenses_by_category: { category: string; amount: string }[]
+  period_breakdown: { period: string; income: string; expenses: string; net_cash_result: string }[]
+}
+
+export type OccupancyReport = {
+  period: { from: string; to: string }
+  items: { property_id: string; property_name: string; total_rooms: number; occupied_rooms: number; available_rooms: number; occupancy_rate: string }[]
+}
+
 const getItems = <T>(path: string) => authRequest<{ items: T[] }>(path)
 const post = <T>(path: string, body: unknown) => authRequest<T>(path, { method: 'POST', body: JSON.stringify(body) })
 
@@ -116,3 +138,9 @@ export const getSummary = (from: string, to: string, propertyId?: string) => {
 export const listRecentPayments = (propertyId?: string) =>
   authRequest<{ items: RecentPayment[] }>(`/api/v1/dashboard/recent-payments?limit=5${propertyId ? `&property_id=${encodeURIComponent(propertyId)}` : ''}`)
 export const listAuditEvents = () => getItems<AuditEvent>('/api/v1/audit-events?limit=50')
+export const getFinancialReport = (from: string, to: string, propertyId?: string) =>
+  authRequest<FinancialReport>(`/api/v1/reports/financial?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}${propertyId ? `&property_id=${encodeURIComponent(propertyId)}` : ''}`)
+export const getOccupancyReport = (from: string, to: string, propertyId?: string) =>
+  authRequest<OccupancyReport>(`/api/v1/reports/occupancy?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}${propertyId ? `&property_id=${encodeURIComponent(propertyId)}` : ''}`)
+export const downloadFinancialReport = (from: string, to: string, propertyId?: string) =>
+  authRequestBlob(`/api/v1/reports/financial.csv?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}${propertyId ? `&property_id=${encodeURIComponent(propertyId)}` : ''}`)

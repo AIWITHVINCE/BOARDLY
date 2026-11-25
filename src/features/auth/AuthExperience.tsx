@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, FormEvent } from 'react'
 import boardlyLogo from '../../assets/boardly-logo.png'
 import '../../styles/AuthExperience.css'
-import { establishSession, formatUserError, getFrontendMode, restoreSession } from './api'
+import { confirmPasswordReset, establishSession, formatUserError, getFrontendMode, requestPasswordReset, restoreSession } from './api'
 import type { AuthResponse } from './api'
 
 const PILOT_INVITATION_MESSAGE = 'Owner registration is invitation-only during the pilot. Contact the Boardly team for an invitation.'
@@ -14,7 +14,7 @@ type Props = {
   onRenterAuthenticated: (session: AuthResponse) => void
 }
 
-type Screen = 'landing' | 'login' | 'register' | 'owner-register' | 'forgot' | 'pending' | 'owner-access'
+type Screen = 'landing' | 'login' | 'register' | 'owner-register' | 'forgot' | 'reset' | 'pending' | 'owner-access'
 type SignupRole = 'renter' | 'owner'
 type OwnerStep = 1 | 2 | 3 | 4
 type OwnerAccount = {
@@ -133,7 +133,8 @@ function formatFileSize(size: number) {
 
 function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated, onRenterAuthenticated }: Props) {
   const connected = getFrontendMode().kind === 'connected'
-  const [screen, setScreen] = useState<Screen>('landing')
+  const [screen, setScreen] = useState<Screen>(() => new URLSearchParams(window.location.hash.slice(1)).has('reset_token') ? 'reset' : 'landing')
+  const [resetToken, setResetToken] = useState(() => new URLSearchParams(window.location.hash.slice(1)).get('reset_token') ?? '')
   const [signupRole, setSignupRole] = useState<SignupRole>('renter')
   const [ownerStep, setOwnerStep] = useState<OwnerStep>(1)
   const [showPassword, setShowPassword] = useState(false)
@@ -164,6 +165,11 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated, o
     ownershipProof: null,
     permit: null,
   })
+
+  useEffect(() => {
+    if (!new URLSearchParams(window.location.hash.slice(1)).has('reset_token')) return
+    window.history.replaceState(null, '', window.location.pathname)
+  }, [])
 
   useEffect(() => {
     if (!selectedPlan) return
@@ -385,6 +391,46 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated, o
     }
   }
 
+  const submitPasswordResetRequest = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const values = new FormData(event.currentTarget)
+    const email = String(values.get('email') ?? '').trim()
+    if (!isValidEmail(email)) {
+      setFieldErrors({ email: 'Enter a valid email address.' })
+      return
+    }
+    setFieldErrors({})
+    setFormMessage('')
+    try {
+      const result = await requestPasswordReset(email)
+      setFormMessage(result.message)
+    } catch (error) {
+      setFormMessage(formatUserError(error, 'Unable to request a password reset. Please try again.'))
+    }
+  }
+
+  const submitPasswordReset = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const values = new FormData(event.currentTarget)
+    const errors: Record<string, string> = {}
+    validatePassword(values, errors)
+    setFieldErrors(errors)
+    if (!resetToken) {
+      setFormMessage('This password reset link is missing or invalid. Request a new link to continue.')
+      return
+    }
+    if (Object.keys(errors).length) return
+    setFormMessage('')
+    try {
+      await confirmPasswordReset(resetToken, String(values.get('password') ?? ''))
+      setResetToken('')
+      setScreen('login')
+      setFormMessage('Your password was updated. Sign in with your new password.')
+    } catch (error) {
+      setFormMessage(formatUserError(error, 'This password reset link is invalid or expired. Request a new link to continue.'))
+    }
+  }
+
   const submitOwnerRegistration = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (connected) {
@@ -598,13 +644,18 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated, o
         <button className="public-register-button auth-full-button" type="submit">Create account</button>
       </form>
       <p className="auth-switch">Already registered? <button type="button" onClick={openLogin}>Log in</button></p>
-      <p className="auth-demo-disclaimer">Password recovery is not available yet. Do not use an account you cannot afford to lose access to.</p>
+      <p className="auth-demo-disclaimer">Account recovery works in connected mode. Demo preview accounts do not have saved credentials.</p>
     </main>
   </div>
 
   if (screen === 'forgot') return <div className="auth-shell">
     <header className="auth-topbar"><button className="auth-back-home" type="button" onClick={openLogin}>← Back to log in</button><img src={boardlyLogo} alt="Boardly" /></header>
-    <main className="auth-card auth-small-card"><span className="auth-kicker">ACCOUNT HELP</span><h1>Password recovery</h1><p>Self-service recovery is not available yet because Boardly has no approved email delivery mechanism. Contact the Boardly administrator for assistance.</p><button className="public-register-button auth-full-button" type="button" onClick={openLogin}>Return to log in</button><p className="auth-demo-disclaimer">Password recovery is required before public release.</p></main>
+    <main className="auth-card auth-small-card"><span className="auth-kicker">ACCOUNT HELP</span><h1>Password recovery</h1><p>{connected ? 'Enter your account email. If it matches an active account, Boardly will send a one-time reset link.' : 'Password recovery is available in connected mode. This static demo has no account credentials.'}</p>{connected && <form className="auth-form" onSubmit={(event) => void submitPasswordResetRequest(event)} noValidate><label className="auth-label">Email<input name="email" type="email" autoComplete="email" required />{renderError('email')}</label>{formMessage && <div className="auth-inline-notice" role="status">{formMessage}</div>}<button className="public-register-button auth-full-button" type="submit">Send reset link</button></form>}<button className="auth-back-home" type="button" onClick={openLogin}>Return to log in</button></main>
+  </div>
+
+  if (screen === 'reset') return <div className="auth-shell">
+    <header className="auth-topbar"><button className="auth-back-home" type="button" onClick={openLogin}>← Back to log in</button><img src={boardlyLogo} alt="Boardly" /></header>
+    <main className="auth-card auth-small-card"><span className="auth-kicker">ACCOUNT HELP</span><h1>Choose a new password</h1><p>The reset link works once and expires after 30 minutes.</p>{connected && <form className="auth-form" onSubmit={(event) => void submitPasswordReset(event)} noValidate><label className="auth-label">New password<input name="password" type="password" autoComplete="new-password" minLength={12} maxLength={128} required />{renderError('password')}</label><label className="auth-label">Confirm new password<input name="confirmPassword" type="password" autoComplete="new-password" minLength={12} maxLength={128} required />{renderError('confirmPassword')}</label>{formMessage && <div className="auth-inline-notice" role="status">{formMessage}</div>}<button className="public-register-button auth-full-button" type="submit">Update password</button></form>}{!connected && <p>Password reset is unavailable in this static demo.</p>}</main>
   </div>
 
   if (screen === 'login') return <div className="auth-shell">

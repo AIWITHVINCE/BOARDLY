@@ -23,6 +23,7 @@ from app.db.queries import check_database_connection
 from app.db.session import get_db
 from app.routers.assignments import router as assignments_router
 from app.routers.auth import router as auth_router
+from app.routers.account import router as account_router
 from app.routers.tenants import router as tenants_router
 from app.routers.rent import router as rent_router
 from app.routers.financial import router as financial_router
@@ -363,6 +364,7 @@ app.add_middleware(
     allow_headers=["Content-Type", "X-CSRF-Token"],
 )
 app.include_router(auth_router)
+app.include_router(account_router)
 app.include_router(tenants_router)
 app.include_router(assignments_router)
 app.include_router(rent_router)

@@ -7,6 +7,7 @@ import '../styles/App.css'
 import OwnerPropertySetup from '../features/properties/OwnerPropertySetup'
 import TenantManagement from '../features/tenants/TenantManagement'
 import FinanceManagement from '../features/finances/FinanceManagement'
+import ReportsManagement from '../features/finances/ReportsManagement'
 import { authRequest, formatUserError, getFrontendMode, logoutSession } from '../features/auth/api'
 import type { AuthResponse } from '../features/auth/api'
 import { fetchPublicListings } from '../features/listings/api'
@@ -16,6 +17,7 @@ import type { DashboardSummary, RecentPayment } from '../features/finances/api'
 import type { PropertyOption } from '../features/tenants/api'
 import VerificationManagement from '../features/verification/VerificationManagement'
 import ReviewerDashboard from '../features/verification/ReviewerDashboard'
+import AccountPrivacyControls from '../features/account/AccountPrivacyControls'
 
 const AuthExperience = lazy(() => import('../features/auth/AuthExperience'))
 
@@ -625,6 +627,7 @@ function AuthenticatedRenterWorkspace({ session, onLogout }: { session: AuthResp
       </form></section>
       <section className="panel"><h2>My requests</h2>{requests.length === 0 ? <p>No stay requests yet.</p> : <div className="connected-renter-requests">{requests.map((request) => <article key={request.id}><strong>{request.property_name} · {request.room_name}</strong><span>{request.status}</span>{request.owner_response && <p>{request.owner_response}</p>}</article>)}</div>}</section>
     </div>}
+    <AccountPrivacyControls />
     <p className="auth-demo-disclaimer">Only your requests are visible here. Owners can see requests for their own properties only.</p>
   </div>
 }
@@ -674,7 +677,7 @@ function OwnerStayRequests() {
   </section>
 }
 
-type ConnectedOwnerSection = 'Dashboard' | 'Properties & rooms' | 'Tenants' | 'Stay requests' | 'Finance' | 'Verification' | 'Settings'
+type ConnectedOwnerSection = 'Dashboard' | 'Properties & rooms' | 'Tenants' | 'Stay requests' | 'Finance' | 'Reports' | 'Verification' | 'Settings'
 
 function AuthenticatedOwnerWorkspace({
   session,
@@ -706,6 +709,7 @@ function AuthenticatedOwnerWorkspace({
     { label: 'Tenants', icon: 'users' },
     { label: 'Stay requests', icon: 'clock' },
     { label: 'Finance', icon: 'chart' },
+    { label: 'Reports', icon: 'receipt' },
     { label: 'Verification', icon: 'shield' },
     { label: 'Settings', icon: 'settings' },
   ]
@@ -732,12 +736,14 @@ function AuthenticatedOwnerWorkspace({
       {activeSection === 'Tenants' && <TenantManagement />}
       {activeSection === 'Stay requests' && <OwnerStayRequests />}
       {activeSection === 'Finance' && <FinanceManagement />}
+      {activeSection === 'Reports' && <ReportsManagement />}
       {activeSection === 'Verification' && <VerificationManagement />}
       {activeSection === 'Settings' && <section className="connected-owner-settings panel">
         <div className="page-heading"><div><span className="eyebrow">WORKSPACE PREFERENCES</span><h1>Settings</h1><p className="welcome-copy">Manage the appearance of your authenticated owner workspace.</p></div></div>
         <div className="connected-owner-setting-row"><div><strong>Dashboard theme</strong><p>Boardly uses a clear light theme for consistent visibility.</p></div><div className="connected-owner-setting-actions"><button type="button" className="selected" aria-pressed="true" onClick={() => onAppearanceChange({ theme: 'light', accentColor: accentPalettes.light[0].hex })}>Light</button></div></div>
         <div className="connected-owner-setting-row"><div><strong>Accent color</strong><p>Choose a readable accent for buttons and highlights.</p></div><div className="connected-owner-accent-options">{accentPalettes.light.map((option) => <button key={option.hex} type="button" aria-label={`Use ${option.name} accent`} aria-pressed={appearance.accentColor === option.hex} className={appearance.accentColor === option.hex ? 'selected' : ''} style={{ '--accent-option': option.hex } as CSSProperties} onClick={() => onAppearanceChange({ theme: appearance.theme, accentColor: option.hex })}><span />{option.name}</button>)}</div></div>
         <div className="connected-owner-setting-row"><div><strong>Account access</strong><p>Signed in as {session.email}. {session.is_verified ? 'Public owner features are available.' : 'Public owner features require verification.'}</p></div><button className="button button-secondary" type="button" onClick={() => void handleLogout()}>Log out</button></div>
+        <AccountPrivacyControls />
       </section>}
       <p className="auth-demo-disclaimer">Use synthetic records only in local development until Boardly's tenant privacy notice and retention schedule are finalized. Manual rent receipts are owner-recorded and are not electronically verified.</p>
     </main>

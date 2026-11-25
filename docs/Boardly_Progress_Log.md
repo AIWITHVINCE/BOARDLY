@@ -933,3 +933,124 @@
 - The workflow verifies browser reload persistence and backend stop/start persistence for property, room, tenant, rent charge, receipt, income, expense, and audit records, plus owner isolation, CSRF rejection, and expired-session behavior.
 - Validation: `npm.cmd run test:e2e -- tests/e2e/owner-workflow.spec.ts` **PASS (1/1, 46.7s)** against local disposable `boardly_test`; no production database was used.
 - Remaining limitation: this is a local integration verification. Hosted deployment, production database recovery, monitoring, and privacy/security review remain outstanding.
+
+## Remaining mock-data boundary reviewed — 2026-11-20
+
+- Reviewed the remaining mock-data operations against the approved backend contracts.
+- Confirmed that the authenticated owner workspace uses live APIs for the dashboard summary, owner properties and rooms, tenants and assignments, financial records, stay requests, and verification. Authenticated renter listing discovery and stay-request history also use live APIs.
+- Kept the separate seeded owner/renter preview intentionally mock-only. Messaging, AI assistant responses, profile/settings persistence, report export, and owner listing-management actions do not currently have approved backend contracts, schemas, or authorization rules; converting them would require a separate design and owner approval.
+- Validation: `npm.cmd run build` **PASS** with the existing Vite large-chunk advisory; full `tests/e2e/frontend-mode.spec.ts` **13/14 passed**, with one transient temporary-Vite navigation timeout; the isolated failed test **PASS (1/1)** on retry. Connected dashboard, property scoping, renter, logout, reviewer, and API-error coverage passed.
+- No production credentials, production database, security configuration, privacy policy, or unsupported API contract was changed.
+
+## Production-style container definitions — 2026-11-20
+
+- Added a root frontend `Dockerfile`, a non-root FastAPI `Backend/Dockerfile`,
+  `compose.yaml`, Nginx routing, and Docker ignore files for local/staging
+  validation.
+- The compose stack contains PostgreSQL, a one-shot Alembic migration service,
+  the backend, and the frontend. The frontend is exposed on localhost port
+  8080 by default and `/api/` is proxied internally to FastAPI.
+- Database credentials and the rate-limit signing key are required through the
+  local environment and are never copied into images or committed to source.
+  `.env.example` contains placeholders only; no real `.env` values were read,
+  printed, or added to the project.
+- Verification uploads use a private non-root container directory for this
+  local/staging image. Encrypted production object storage, malware scanning,
+  backups, monitoring, HTTPS, and secret-manager configuration remain pending.
+- Validation: `git diff --check` passed. Docker client inspection confirmed the
+  Docker daemon is unavailable in this environment, so the image build and
+  `docker compose up` were not run. No production services or credentials were
+  touched.
+- Follow-up run: `docker compose up --build` was attempted without a local
+  `.env` or process environment values and was safely rejected during Compose
+  interpolation because `POSTGRES_PASSWORD` and
+  `BOARDLY_RATE_LIMIT_HMAC_KEY` are required. No image build, container start,
+  database connection, or secret exposure occurred.
+
+## Container environment mapping reviewed — 2026-11-20
+
+- Inspected the repository-root `.env` without printing any values. It contains
+  six non-empty variables, including `BOARDLY_DB_PASSWORD` and
+  `BOARDLY_RATE_LIMIT_HMAC_KEY`.
+- Updated `compose.yaml` to consume the existing `BOARDLY_DB_*` names and to
+  force the container database host to the internal `db` service. Secret values
+  remain outside source control and were not included in this log.
+- Validation: Compose interpolation now succeeds using the ignored `.env`.
+  `docker compose up --build` reaches Docker startup but cannot connect to the
+  local Docker engine because the `docker_engine` pipe is unavailable. No
+  containers were started and no environment values were printed.
+- Retry: Docker Compose was run again using the ignored `.env` as requested;
+  the same Docker engine connection error occurred before any image build or
+  container startup. No `.env` value was exposed or written to the repository.
+
+## Docker frontend build-context permission issue — 2026-11-20
+
+- Reproduced the frontend build attempt and inspected the root build context.
+- The root `.dockerignore` excluded `Backend/.pytest_cache` but did not
+  explicitly exclude the repository-root `.pytest_cache` or virtualenv paths.
+  On Windows, Docker can fail while traversing a protected cache directory
+  before the build begins.
+- Added explicit root and recursive exclusions for `.pytest_cache` and `.venv`.
+- The retry progressed past the earlier Docker-engine connection issue but
+  reported a separate Docker credential-helper failure (`A specified logon
+  session does not exist`). This is a Docker Desktop credential configuration
+  issue, not an application or secret-file error.
+- After the ignore-rule fix, `docker compose build frontend` no longer reports
+  the `.pytest_cache` access-denied error. It still stops at Docker's
+  credential helper before pulling the public base image.
+- Retest after the Docker Desktop restart: the Docker client remains installed,
+  but no server version is available and the `docker_engine` named pipe cannot
+  be reached. The frontend build therefore still cannot start. The build
+  context permission fix remains applied.
+
+## Nginx frontend asset MIME fix — 2026-11-20
+
+- Confirmed that the frontend image copied Vite's generated `dist` files into
+  `/usr/share/nginx/html`, including the JavaScript and CSS assets referenced by
+  `index.html`.
+- Found the root cause of the blank page: the custom `nginx.conf` did not
+  include `/etc/nginx/mime.types`, so JavaScript and CSS responses defaulted to
+  `text/plain`. Its SPA fallback could also return `index.html` for a missing
+  asset request.
+- Added the MIME include and an `/assets/` route that returns `404` for missing
+  files and enables immutable caching for hashed Vite assets. SPA fallback
+  remains enabled for application routes.
+- Docker rebuild/browser verification remains pending until the Docker engine
+  is available.
+- Static validation: Compose configuration and `git diff --check` pass. The
+  frontend rebuild attempt remains blocked by Docker's credential helper
+  (`A specified logon session does not exist`) before the image build starts.
+
+## Frontend blank-page configuration review — 2026-11-20
+
+- Re-inspected `Dockerfile`, `nginx.conf`, `vite.config.ts`, the generated
+  `dist/index.html`, and the generated asset directory.
+- Confirmed that the Dockerfile copies `/app/dist` to Nginx's document root,
+  Vite generates root-relative `/assets/...` URLs, and every referenced JS/CSS
+  file exists in the build output.
+- Confirmed the Nginx MIME mapping and strict asset route fix is present. No
+  additional Dockerfile or Vite change was necessary.
+- Validation: `npm.cmd run build` **PASS**. The existing Vite large-chunk
+  advisory remains non-blocking. Live browser verification requires rebuilding
+  the Docker image after the Docker engine credential issue is resolved.
+
+## Live container UI verification — 2026-11-20
+
+- Docker access was restored through the local Docker engine and the frontend
+  image built successfully with the corrected Nginx configuration.
+- PostgreSQL and FastAPI started healthy; the frontend served `index.html` with
+  HTTP 200, JavaScript with `application/javascript`, and CSS with `text/css`.
+  Missing assets returned 404 instead of the SPA fallback.
+- The remaining UI message is a separate configuration issue: the production
+  Vite build receives a local HTTP API origin, while frontend validation allows
+  HTTP only during Vite development mode. The application therefore keeps
+  connected mode safe and refuses to send requests.
+- Proposed next change: use same-origin `/api` requests through Nginx in the
+  container, accepting a relative API base without weakening HTTPS validation.
+  This requires owner approval because it changes the authenticated API-origin
+  configuration and validation contract.
+- Compose run verification: `docker compose up -d` completed with PostgreSQL
+  healthy, FastAPI healthy, frontend healthy, and migrations exited
+  successfully. The live browser page loads but displays the expected
+  connected-mode unavailable message until the approved same-origin API
+  configuration is implemented.

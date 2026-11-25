@@ -130,6 +130,34 @@ def test_income_expense_replacements_dashboard_and_audit_are_owner_scoped(client
     assert historical_summary["expenses_paid"] == "550.00"
     assert client.get("/api/v1/dashboard/summary?from=2026-10-25&to=2026-10-24").status_code == 422
 
+    financial_report = client.get(
+        f"/api/v1/reports/financial?from={report_start.isoformat()}&to={report_end.isoformat()}&property_id={property_a['id']}"
+    )
+    assert financial_report.status_code == 200
+    assert financial_report.json()["totals"] == {
+        "rent_received": "350.00",
+        "other_income": "800.00",
+        "total_income": "1150.00",
+        "expenses": "250.00",
+        "net_cash_result": "900.00",
+    }
+    assert financial_report.json()["period_breakdown"]
+    assert client.get(
+        f"/api/v1/reports/financial.csv?from={report_start.isoformat()}&to={report_end.isoformat()}&property_id={property_a['id']}"
+    ).headers["content-type"].startswith("text/csv")
+    occupancy_report = client.get(
+        f"/api/v1/reports/occupancy?from={report_start.isoformat()}&to={report_end.isoformat()}&property_id={property_a['id']}"
+    )
+    assert occupancy_report.status_code == 200
+    assert occupancy_report.json()["items"] == [{
+        "property_id": property_a["id"],
+        "property_name": property_a["name"],
+        "total_rooms": 1,
+        "occupied_rooms": 1,
+        "available_rooms": 0,
+        "occupancy_rate": "100.00",
+    }]
+
     events = client.get(f"/api/v1/audit-events?entity_type=income_entry&entity_id={income_original.json()['id']}").json()["items"]
     assert {event["action"] for event in events} >= {"income_entry_created", "income_entry_voided"}
 
@@ -144,6 +172,9 @@ def test_income_expense_replacements_dashboard_and_audit_are_owner_scoped(client
     assert income_b.status_code == 201
     assert client.get(f"/api/v1/properties/{property_a['id']}/income").status_code == 404
     assert client.get(f"/api/v1/properties/{property_a['id']}/expenses").status_code == 404
+    assert client.get(
+        f"/api/v1/reports/financial?from=2026-10-01&to=2026-10-24&property_id={property_a['id']}"
+    ).status_code == 404
     assert client.post(
         f"/api/v1/income/{income_original.json()['id']}/void",
         headers={**ORIGIN, "X-CSRF-Token": csrf_b},

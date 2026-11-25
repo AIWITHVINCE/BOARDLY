@@ -84,6 +84,7 @@ This roadmap organizes Boardly's development into phases. Each phase should be t
 - [x] Connect authentication and property/room setup to the API.
 - [x] Connect owner tenant and financial workflows to their implemented APIs.
 - [x] Connect public renter listing discovery to the public listings API in connected mode.
+- [x] Connect owner financial and occupancy reports, including authenticated CSV export, to existing normalized financial records.
 - [ ] Replace remaining mock-data operations with API calls where an approved backend contract exists.
 - [x] Add loading, success, empty, and error states to the connected workflows.
 - [x] Show specific actionable API validation/conflict messages while hiding unexpected development/server details from users.
@@ -94,14 +95,25 @@ This roadmap organizes Boardly's development into phases. Each phase should be t
 - [x] Implement the approved renter account, stay-request submission, renter request history, and owner-scoped accept/decline API contract.
 - [x] Define the approved renter-account and stay-request contract: authenticated renter accounts, owner-scoped request visibility, room/property validation, and stored renter contact details.
 
-**Current limitation:** The seeded owner dashboard and renter preview still contain mock data. The authenticated owner workspace and authenticated renter stay-request workflow use backend APIs. Public listing browsing can load live API data. Renter messaging, retention automation, spam protection, and production privacy-policy decisions remain incomplete.
+### Account lifecycle and privacy controls — in progress
+
+- [x] Add authenticated account export for account identity, owner profile metadata, verification metadata, subscription summary, and the account's own renter requests; return explicit scope exclusions.
+- [x] Add reversible account-closure review requests that do not disable accounts or remove linked records.
+- [x] Select Resend and implement expiring single-use password reset tokens and owner/renter recovery screens. Delivery requires backend environment configuration and a verified sender.
+- [ ] Define correction paths for all account-held personal data, including renter request contact fields.
+- [ ] Decide record-level retention and deletion/anonymization behavior for account closure and tenant records; obtain qualified Philippine privacy/legal review before processing closure requests.
+
+**Current limitation:** The authenticated owner workspace, authenticated renter stay-request workflow, and public listing browsing use backend APIs wherever an approved contract exists. The separate seeded owner/renter preview remains intentionally mock-only. Its messaging, AI assistant, profile/settings persistence, report export, and listing-management operations have no approved backend contract yet and must not be presented as live. Retention automation, spam protection, and production privacy-policy decisions remain incomplete.
 
 **Completion goal:** The frontend uses real backend data for implemented features.
 
 ## Phase 7: Prepare for Deployment
 
-**Status: Planned**
+**Status: In progress — container definitions added; deployment verification remains**
 
+- [x] Add production-style local/staging container definitions for frontend, backend, migrations, and PostgreSQL.
+- [ ] Verify same-origin `/api` routing through Nginx in rebuilt containers.
+- [x] Keep credentials and signing keys outside images and source control.
 - [ ] Verify the production frontend build.
 - [ ] Configure production environment variables.
 - [ ] Deploy the backend.

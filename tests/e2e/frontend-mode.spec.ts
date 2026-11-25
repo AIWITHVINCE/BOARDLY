@@ -102,6 +102,24 @@ async function mockApi(route: Route, authenticated: boolean) {
     return
   }
 
+  if (url.pathname === '/api/v1/reports/financial') {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        period: { from: '2026-01-01', to: '2026-01-31' }, property_id: null, currency: 'PHP', basis: 'cash',
+        totals: { rent_received: '0.00', other_income: '0.00', total_income: '0.00', expenses: '0.00', net_cash_result: '0.00' },
+        income_by_category: [], expenses_by_category: [], period_breakdown: [],
+      }),
+    })
+    return
+  }
+
+  if (url.pathname === '/api/v1/reports/occupancy') {
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ period: { from: '2026-01-01', to: '2026-01-31' }, items: [] }) })
+    return
+  }
+
   if (url.pathname === '/api/v1/verification/me') {
     await route.fulfill({
       status: 200,
@@ -478,6 +496,11 @@ test('authenticated owner workspace navigates between real sections and settings
     await page.getByRole('button', { name: 'Finance' }).click()
     await expect(page.getByRole('heading', { name: 'Owner finances' })).toBeVisible()
 
+    await page.getByRole('button', { name: 'Reports' }).click()
+    await expect(page.getByRole('heading', { name: 'Reports' })).toBeVisible()
+    expect(requests.apiRequests).toContain('GET /api/v1/reports/financial')
+    expect(requests.apiRequests).toContain('GET /api/v1/reports/occupancy')
+
     await page.getByRole('button', { name: 'Verification' }).click()
     await expect(page.getByRole('heading', { name: 'Owner verification' })).toBeVisible()
 
@@ -569,6 +592,7 @@ test('API origin validation accepts only absolute origins and permits HTTP local
     expect(api.resolveFrontendMode(undefined, apiOrigin, false)).toEqual({ kind: 'demo' })
     expect(api.resolveFrontendMode('not-connected', undefined, false)).toEqual({ kind: 'demo' })
     expect(api.resolveFrontendMode('connected', apiOrigin, false)).toEqual({ kind: 'connected', apiOrigin })
+    expect(api.resolveFrontendMode('connected', '/', false)).toEqual({ kind: 'connected', apiOrigin: '' })
     expect(api.resolveFrontendMode('connected', 'http://localhost:8000', true)).toEqual({ kind: 'connected', apiOrigin: 'http://localhost:8000' })
 
     for (const invalidOrigin of [undefined, '/api', 'https://user:pass@api.boardly.test', 'https://api.boardly.test/v1', 'https://api.boardly.test/.', 'https://api.boardly.test?x=1', 'https://api.boardly.test?', 'https://api.boardly.test#fragment', 'https://api.boardly.test#', 'https://api.boardly.test\n', 'http://api.boardly.test', 'http://localhost:8000']) {

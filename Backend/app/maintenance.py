@@ -15,6 +15,7 @@ from app.core.security import token_digest, utc_now
 from app.db.models import (
     BoardlySession,
     OwnerInvitation,
+    PasswordResetToken,
     VerificationCase,
     VerificationDocument,
 )
@@ -37,6 +38,9 @@ def cleanup_expired_security_records() -> tuple[int, int]:
                 )
             )
         ).rowcount or 0
+        deleted_reset_tokens = db.execute(
+            delete(PasswordResetToken).where(PasswordResetToken.expires_at <= now)
+        ).rowcount or 0
         db.commit()
     logger.info(
         "security_record_cleanup",
@@ -45,6 +49,7 @@ def cleanup_expired_security_records() -> tuple[int, int]:
             "outcome": "success",
             "expired_limit_records": deleted_limits,
             "expired_sessions": deleted_sessions,
+            "expired_password_reset_tokens": deleted_reset_tokens,
         },
     )
     return deleted_limits, deleted_sessions

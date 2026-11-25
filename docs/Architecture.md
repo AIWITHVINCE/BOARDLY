@@ -39,7 +39,7 @@ The frontend lives at the repository root in `src/`; the implemented FastAPI bac
 
 ## 4. Current System Boundaries
 
-The React frontend and FastAPI backend are implemented. Email/password owner and renter registration, database-backed server-side sessions, CSRF protection, shared login throttling, authenticated property/room/tenant/assignment persistence, renter stay requests, owner-scoped request decisions, rent-charge/manual receipt/reversal APIs, income/expense APIs, cash-basis dashboard summaries, and owner-scoped authorization are implemented. The authenticated owner property, tenant, finance, dashboard, and renter request screens use APIs, and the frontend browser tests cover renter request submission, owner workspace navigation, and authenticated persistence across browser reload and backend restart. Backend tests pass against disposable local PostgreSQL. Public listing reads are available to connected renter discovery. Production hosting/database configuration, password recovery, renter messaging, automated retention, spam protection, and connected AI are not implemented. Verification UI/API exists and is locally database-tested; production operations remain outstanding.
+The React frontend and FastAPI backend are implemented. Email/password owner and renter registration, database-backed server-side sessions, CSRF protection, shared login throttling, authenticated property/room/tenant/assignment persistence, renter stay requests, owner-scoped request decisions, rent-charge/manual receipt/reversal APIs, income/expense APIs, cash-basis dashboard summaries, on-demand financial and occupancy reports, Resend-backed password recovery, and owner-scoped authorization are implemented. Account export and reversible closure-review requests are also available; actual closure processing, complete correction procedures, and data retention/deletion rules remain pending. The connected owner and renter experiences use APIs for implemented workflows. Production hosting/database configuration, renter messaging, automated retention, spam protection, and connected AI are not implemented. Verification UI/API exists; production operations remain outstanding.
 
 
 ### Frontend
@@ -51,7 +51,7 @@ A FastAPI application exists in `Backend/`, with `/`, `/health`, `/api/v1/auth/*
 Local PostgreSQL tests cover authentication, persisted session expiry/revocation, CSRF, shared login limits, cross-owner isolation, tenant lifecycle, assignments, and privacy-sensitive logging. This does not establish production readiness or complete Boardly business logic.
 
 ### Database
-PostgreSQL is the selected relational database. SQLAlchemy models and Alembic revisions define 20 application tables. The confirmed local development database and dedicated local test database are both at revision `ea73c4d2b961`; Alembic reports no schema drift. That revision widens `login_attempts.key_type` to 32 characters so registration limiter keys fit. Authentication and owner property/room/tenant/assignment/rent/income/expense API access are database-backed. Financial summary API calculations are server-side; the sample dashboard and renter experiences still use mock state. No production database is configured or connected.
+PostgreSQL is the selected relational database. SQLAlchemy models and Alembic revisions define 20 application tables. The confirmed local development database and dedicated local test database are both at revision `ea73c4d2b961`; Alembic reports no schema drift. That revision widens `login_attempts.key_type` to 32 characters so registration limiter keys fit. Authentication and owner property/room/tenant/assignment/rent/income/expense API access are database-backed. Financial summary, financial report, CSV export, and occupancy report calculations are server-side and use the existing normalized records; no report table or permanent report-file storage is added. The seeded demo preview still uses mock state. No production database is configured or connected.
 
 ### AI Services
 A production-connected AI service has not been implemented. AI features remain subject to architecture planning and approval.
@@ -60,7 +60,7 @@ A production-connected AI service has not been implemented. AI features remain s
 
 Current implementation and remaining areas:
 
-- **Frontend:** authenticated owner property, tenant, finance, and dashboard workflows use APIs. The connected owner dashboard loads owner-scoped summaries, selected-property room occupancy, property records, and receipt-level recent rent activity. Public renter listing browsing is connected in configured connected mode. The seeded owner preview and renter request/message actions remain demo/mock or unavailable.
+- **Frontend:** authenticated owner property, tenant, finance, dashboard, and reports workflows use APIs. The connected owner dashboard loads owner-scoped summaries, selected-property room occupancy, property records, and receipt-level recent rent activity. The connected Reports section loads date-filtered financial and occupancy reports and downloads a CSV through the authenticated API. Public renter listing browsing is connected in configured connected mode. The seeded owner preview and renter message actions remain demo/mock or unavailable.
 - **Backend:** implemented email/password auth, database sessions, CSRF, shared login throttling, owner-scoped property/room/tenant/assignment APIs, rent charges/manual receipts/reversals, income/expenses, audit events, cash-basis summaries, verification workflow APIs, and public listing reads. The backend suite is validated against disposable local PostgreSQL; production deployment remains unverified.
 - **Database:** PostgreSQL models and migrations cover property, room, tenant, session, assignment, rent, income, expense, audit, login-limit, invitation, and verification records. Core owner workflows were tested against disposable local PostgreSQL; there is no production database.
 - **AI services:** not implemented; assistant and recommendation features remain planned and approval-gated.
@@ -73,6 +73,32 @@ The production hosting provider, domain, HTTPS configuration, environment-variab
 
 These decisions must be evaluated during architecture planning rather than assumed to be implemented.
 
+### Container architecture — implemented for local/staging validation
+
+The repository now has a production-style container layout without embedding
+secrets:
+
+- Root `Dockerfile`: builds the React/Vite frontend with Node and serves the
+  static result through Nginx.
+- `Backend/Dockerfile`: installs the FastAPI dependencies, runs as a non-root
+  user, and exposes the backend health check through `/ready`.
+- `compose.yaml`: starts PostgreSQL, runs `alembic upgrade head` in a one-shot
+  migration service, then starts the backend and frontend services on an
+  internal Docker network.
+- `nginx.conf`: serves the single-page application and proxies `/api/` to the
+  backend so browser requests use the same origin.
+- Container builds set `VITE_API_BASE_URL=/`; the frontend normalizes that
+  marker to a same-origin request base. Absolute API origins remain supported
+  outside the container setup and retain HTTPS validation.
+- `.dockerignore` files exclude `.env` files, local virtual environments,
+  caches, tests, and development artifacts from build contexts.
+
+Database passwords and signing keys are required environment variables and are
+not stored in source control. `.env.example` contains placeholders only. The
+compose stack is a local/staging deployment aid; it is not evidence that
+production hosting, HTTPS, backups, monitoring, secret management, or
+encrypted verification-document storage has been completed.
+
 ## 6. Architecture Maintenance
 
 Update this document whenever the actual project structure or system design changes. Clearly distinguish implemented components from planned components.
@@ -81,7 +107,7 @@ Update this document whenever the actual project structure or system design chan
 
 ### Current Data Flow
 
-The authenticated owner workspace and authenticated renter request screen use the shared session-cookie/CSRF client to access backend APIs. The connected owner dashboard reads the authenticated summary endpoint with an optional owner-owned property filter, property/room records, and a receipt-level recent-payments endpoint. Connected public listing discovery reads public listing data from the backend. The seeded owner dashboard preview remains in-memory mock state, and renter messaging is not connected. The stay-request migration and owner/renter authorization are validated against disposable local PostgreSQL; production database operations remain pending.
+The authenticated owner workspace and authenticated renter request screen use the shared session-cookie/CSRF client to access backend APIs. The connected owner dashboard reads the authenticated summary endpoint with an optional owner-owned property filter, property/room records, and a receipt-level recent-payments endpoint. The connected Reports section reads owner-scoped financial and occupancy endpoints and requests CSV export without storing generated files. Connected public listing discovery reads public listing data from the backend. The seeded owner dashboard preview remains in-memory mock state, and renter messaging is not connected. The stay-request migration and owner/renter authorization are validated against disposable local PostgreSQL; production database operations remain pending.
 
 1. Initial sample records are defined in `App.tsx`, including tenants, rooms, expenses, property location, and example listings.
 2. `loadDashboardData()` combines the initial data into the dashboard state.
@@ -104,6 +130,10 @@ The authenticated owner workspace and authenticated renter request screen use th
 React frontend → FastAPI backend → PostgreSQL
 
 The backend validates requests, enforces permissions, and applies business rules before saving or retrieving records. Any future AI feature must use approved backend tools and authorized data.
+
+### Account recovery and privacy controls — partial implementation
+
+The backend sends owner and renter password reset messages through Resend when the backend-only provider settings are configured. Tokens are hashed at rest, expire after 30 minutes, are single-use, and revoke all user sessions when consumed. Account export and reversible closure-review requests are available in connected workspaces. The current export explicitly excludes owner-managed tenant/property/financial records and verification document contents. Closure requests do not disable accounts or delete/anonymize records. Closure processing, complete correction procedures, record-level retention/deletion rules, and qualified Philippine privacy/legal review remain outstanding.
 
 ## 8. Architecture Decisions and Change Control
 
