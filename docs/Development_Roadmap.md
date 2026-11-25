@@ -99,9 +99,14 @@ This roadmap organizes Boardly's development into phases. Each phase should be t
 
 - [x] Add authenticated account export for account identity, owner profile metadata, verification metadata, subscription summary, and the account's own renter requests; return explicit scope exclusions.
 - [x] Add reversible account-closure review requests that do not disable accounts or remove linked records.
+- [x] Add password-confirmed closure that disables sign-in and revokes sessions, plus a separate limited privacy-reviewer queue.
+- [ ] Define account closure completion, support/appeal handling, active-property handoff, and record-level retention before implementing deletion or anonymization.
 - [x] Select Resend and implement expiring single-use password reset tokens and owner/renter recovery screens. Delivery requires backend environment configuration and a verified sender.
 - [ ] Define correction paths for all account-held personal data, including renter request contact fields.
 - [ ] Decide record-level retention and deletion/anonymization behavior for account closure and tenant records; obtain qualified Philippine privacy/legal review before processing closure requests.
+- [x] Set verification-document deletion eligibility to 24 hours after a final decision and add a retryable cleanup service that checks every 15 minutes.
+- [x] Persist Compose verification files in a private named volume across backend container replacement.
+- [ ] Verify verification cleanup and persistent-volume behavior; decide production backup-copy expiry, encryption, and restoration procedures before launch.
 
 **Current limitation:** The authenticated owner workspace, authenticated renter stay-request workflow, and public listing browsing use backend APIs wherever an approved contract exists. The separate seeded owner/renter preview remains intentionally mock-only. Its messaging, AI assistant, profile/settings persistence, report export, and listing-management operations have no approved backend contract yet and must not be presented as live. Retention automation, spam protection, and production privacy-policy decisions remain incomplete.
 

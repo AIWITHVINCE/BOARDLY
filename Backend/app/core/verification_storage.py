@@ -77,4 +77,6 @@ def document_path(storage_key: str) -> Path:
 
 
 def delete_document(storage_key: str) -> None:
-    document_path(storage_key).unlink(missing_ok=True)
+    if not re.fullmatch(r"[0-9a-f]{32}\.upload", storage_key):
+        raise HTTPException(status_code=404, detail="Document not found.")
+    (storage_directory() / storage_key).unlink(missing_ok=True)

@@ -170,6 +170,24 @@ test('missing and invalid mode use the fictional demo without API requests', asy
   }
 })
 
+test('demo login opens the renter preview without API requests', async ({ page }) => {
+  const app = await startModeServer(undefined, apiOrigin)
+  try {
+    const requests = await interceptRequests(page, (route) => mockApi(route, false))
+    await page.goto(app.baseUrl)
+    await page.getByRole('button', { name: 'Log in' }).first().click()
+    await page.getByLabel('Email').fill('renter@example.test')
+    await page.locator('input[name="password"]').fill('demo-password')
+    await page.getByRole('button', { name: 'Log in', exact: true }).click()
+
+    await expect(page.getByRole('heading', { name: 'Find a place to call home' })).toBeVisible()
+    await expect(page.getByText(/No account was authenticated/)).toBeVisible()
+    expect(requests.apiRequests).toEqual([])
+  } finally {
+    await app.close()
+  }
+})
+
 test('demo registration cannot authenticate or claim success', async ({ page }) => {
   const app = await startModeServer(undefined, apiOrigin)
   try {

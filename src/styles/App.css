@@ -1795,7 +1795,14 @@ tbody tr:last-child td {
   height: 103px;
   place-items: center;
   background: linear-gradient(135deg, #f3f8fd, #e8f2fc);
+  overflow: hidden;
 }
+
+.room-card-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.room-photo-label { position: absolute; z-index: 1; top: 7px; left: 8px; padding: 4px 7px; border-radius: 12px; background: #ffffffed; color: #4d6478; font-size: 8px; font-weight: 650; }
+.room-card-illustration.has-room-photo .room-card-door { display: none; }
+.room-card-illustration .room-status { z-index: 1; }
+.room-detail-photo-wrap { margin-bottom: 10px; }
 
 .room-illustration-vacant {
   background: linear-gradient(135deg, #eff8ff, #dceeff);
@@ -2863,6 +2870,13 @@ tbody tr:last-child td {
 .listing-cover { position: relative; display: flex; height: 91px; align-items: center; justify-content: center; background: linear-gradient(135deg, #d9ecfb, #edf6fd 55%, #cde3f4); }
 .listing-cover-sunrise-boarding { background: linear-gradient(135deg, #f5e9d8, #fff7e9 55%, #e6d5bb); }
 .listing-cover-garden-house { background: linear-gradient(135deg, #dcefe4, #f1f8ed 55%, #c5e1ce); }
+.listing-cover.has-photo { overflow: hidden; background: #dbe5ed; }
+.listing-cover.has-photo .listing-cover-mark { display: none; }
+.listing-cover-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.listing-photo-label { position: absolute; z-index: 1; top: 9px; left: 9px; padding: 5px 8px; border-radius: 15px; background: #ffffffed; color: #4d6478; font-size: 8px; font-weight: 650; }
+.listing-detail-photo-wrap { display: grid; gap: 5px; margin: 0; }
+.listing-detail-photo { display: block; width: 100%; max-height: 300px; border-radius: 10px; object-fit: cover; }
+.listing-detail-photo-wrap figcaption { color: #64758b; font-size: 11px; }
 .listing-cover-mark { display: grid; width: 45px; height: 48px; place-items: center; border: 1.5px solid #6da9d7; border-radius: 21px 21px 3px 3px; background: #ffffffb5; color: #4b92c9; }
 .listing-available { position: absolute; top: 9px; right: 9px; padding: 5px 8px; border-radius: 15px; background: #ffffffed; color: #4d7b9d; font-size: 8px; font-weight: 650; }
 .listing-card-body { display: grid; gap: 8px; padding: 11px 12px 12px; }
@@ -3739,6 +3753,11 @@ h1 { color: #111d31; font-size: clamp(28px, 2.4vw, 36px); }
 .account-privacy-controls { margin-top: 20px; padding: 18px; }
 .account-privacy-controls .panel-heading { margin-bottom: 8px; }
 .account-privacy-controls .auth-demo-disclaimer { margin: 8px 0 0; }
+.account-closure-confirmation { display: grid; gap: 12px; padding: 16px; margin-top: 12px; border: 1px solid #dbe5ef; border-radius: 12px; background: #f8fafc; }
+.account-closure-confirmation h3, .account-closure-confirmation p { margin: 0; }
+.account-closure-confirmation > label:not(.account-closure-acknowledgment) { display: grid; gap: 6px; max-width: 420px; }
+.account-closure-confirmation input[type="password"] { min-height: 42px; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 8px; }
+.account-closure-acknowledgment { display: flex; align-items: flex-start; gap: 8px; }
 .connected-owner-setting-row { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 20px 0; border-top: 1px solid var(--connected-line); }
 .connected-owner-setting-row p { margin: 5px 0 0; color: var(--connected-muted); }
 .connected-owner-setting-actions, .connected-owner-accent-options { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }

@@ -2,24 +2,42 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from typing import Any
-from fastapi import APIRouter, Depends, HTTPException
+from uuid import UUID
+from fastapi import APIRouter, Depends, HTTPException, Response
+from pydantic import BaseModel, ConfigDict, Field, SecretStr
+from pwdlib import exceptions as pwd_exceptions
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.security import AuthenticatedUser, get_authenticated_user
+from app.core.security import (
+    AuthenticatedUser,
+    clear_session_cookie,
+    deactivate_user,
+    get_authenticated_privacy_reviewer,
+    get_authenticated_user,
+    password_hash,
+    utc_now,
+)
 from app.db.models import (
     AccountClosureRequest,
     Owner,
     StayRequest,
     Subscription,
     SubscriptionPlan,
+    User,
     VerificationCase,
 )
 from app.db.session import get_db
 
 
 router = APIRouter(prefix="/api/v1/account", tags=["account and privacy"])
+
+
+class ClosureConfirmation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    password: SecretStr = Field(min_length=1, max_length=128)
 
 
 def _timestamp(value: datetime | None) -> str | None:
@@ -108,8 +126,10 @@ def export_account_data(
 
 def _closure_payload(record: AccountClosureRequest) -> dict[str, str | None]:
     return {
+        "id": str(record.id),
         "status": record.status,
         "requested_at": record.created_at.isoformat(),
+        "confirmed_at": _timestamp(record.confirmed_at),
         "reviewed_at": _timestamp(record.reviewed_at),
     }
 
@@ -179,4 +199,94 @@ def cancel_account_closure_request(
     record.updated_at = datetime.now(timezone.utc)
     db.commit()
     db.refresh(record)
+    return {"request": _closure_payload(record)}
+
+
+@router.post("/closure-request/confirm")
+def confirm_account_closure(
+    payload: ClosureConfirmation,
+    response: Response,
+    authenticated: AuthenticatedUser = Depends(get_authenticated_user),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    user = db.scalar(select(User).where(User.id == authenticated.user.id).with_for_update())
+    record = db.scalar(
+        select(AccountClosureRequest)
+        .where(
+            AccountClosureRequest.user_id == authenticated.user.id,
+            AccountClosureRequest.status == "pending",
+        )
+        .with_for_update()
+    )
+    if user is None or record is None:
+        raise HTTPException(status_code=404, detail="No pending account closure request was found.")
+    try:
+        valid_password = password_hash.verify(payload.password.get_secret_value(), user.password_hash)
+    except (pwd_exceptions.UnknownHashError, ValueError):
+        valid_password = False
+    if not valid_password:
+        raise HTTPException(status_code=401, detail="The password is incorrect.")
+
+    now = utc_now()
+    record.status = "confirmed"
+    record.confirmed_at = now
+    record.updated_at = now
+    deactivate_user(db, user, now)
+    db.commit()
+    clear_session_cookie(response)
+    return {"request": _closure_payload(record)}
+
+
+@router.get("/reviewer/closure-requests")
+def list_closure_requests_for_review(
+    authenticated: AuthenticatedUser = Depends(get_authenticated_privacy_reviewer),
+    db: Session = Depends(get_db),
+) -> dict[str, list[dict[str, str | None]]]:
+    records = db.scalars(
+        select(AccountClosureRequest)
+        .where(AccountClosureRequest.status.in_(["confirmed", "under_review"]))
+        .where(AccountClosureRequest.user_id != authenticated.user.id)
+        .order_by(AccountClosureRequest.confirmed_at, AccountClosureRequest.id)
+    ).all()
+    users = {
+        user.id: user.email
+        for user in db.scalars(
+            select(User).where(User.id.in_([record.user_id for record in records]))
+        ).all()
+    } if records else {}
+    return {
+        "items": [
+            {
+                **_closure_payload(record),
+                "email": users.get(record.user_id),
+            }
+            for record in records
+        ]
+    }
+
+
+@router.post("/reviewer/closure-requests/{request_id}/start")
+def start_closure_review(
+    request_id: UUID,
+    authenticated: AuthenticatedUser = Depends(get_authenticated_privacy_reviewer),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    record = db.scalar(
+        select(AccountClosureRequest)
+        .where(AccountClosureRequest.id == request_id)
+        .with_for_update()
+    )
+    if record is None:
+        raise HTTPException(status_code=404, detail="Closure request not found.")
+    if record.user_id == authenticated.user.id:
+        raise HTTPException(status_code=403, detail="Reviewers cannot review their own closure request.")
+    if record.status == "confirmed":
+        record.status = "under_review"
+        record.reviewed_at = utc_now()
+        record.reviewer_user_id = authenticated.user.id
+        record.updated_at = record.reviewed_at
+        db.commit()
+        db.refresh(record)
+    elif record.status != "under_review":
+        raise HTTPException(status_code=409, detail="This closure request is not awaiting review.")
     return {"request": _closure_payload(record)}

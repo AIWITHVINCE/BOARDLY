@@ -61,7 +61,7 @@ A production-connected AI service has not been implemented. AI features remain s
 Current implementation and remaining areas:
 
 - **Frontend:** authenticated owner property, tenant, finance, dashboard, and reports workflows use APIs. The connected owner dashboard loads owner-scoped summaries, selected-property room occupancy, property records, and receipt-level recent rent activity. The connected Reports section loads date-filtered financial and occupancy reports and downloads a CSV through the authenticated API. Public renter listing browsing is connected in configured connected mode. The seeded owner preview and renter message actions remain demo/mock or unavailable.
-- **Backend:** implemented email/password auth, database sessions, CSRF, shared login throttling, owner-scoped property/room/tenant/assignment APIs, rent charges/manual receipts/reversals, income/expenses, audit events, cash-basis summaries, verification workflow APIs, and public listing reads. The backend suite is validated against disposable local PostgreSQL; production deployment remains unverified.
+- **Backend:** implemented email/password auth, database sessions, CSRF, shared login throttling, owner-scoped property/room/tenant/assignment APIs, rent charges/manual receipts/reversals, income/expenses, audit events, cash-basis summaries, verification workflow APIs, and public listing reads. Verification files use a persistent Compose volume; final decisions set a 24-hour deletion deadline, checked every 15 minutes by a cleanup service. Production deployment remains unverified.
 - **Database:** PostgreSQL models and migrations cover property, room, tenant, session, assignment, rent, income, expense, audit, login-limit, invitation, and verification records. Core owner workflows were tested against disposable local PostgreSQL; there is no production database.
 - **AI services:** not implemented; assistant and recommendation features remain planned and approval-gated.
 
@@ -69,7 +69,7 @@ Current implementation and remaining areas:
 
 The development environment and production deployment are separate concerns.
 
-The production hosting provider, domain, HTTPS configuration, environment-variable management, database hosting, backup strategy, monitoring, and deployment process have not been implemented. A preview architecture has been documented as a proposal, not deployed.
+The production hosting provider, domain, HTTPS configuration, environment-variable management, database hosting, backup strategy, monitoring, and deployment process have not been implemented. The Compose verification volume supports local/staging persistence only; backup-copy expiry and production storage protection remain undecided. A preview architecture has been documented as a proposal, not deployed.
 
 These decisions must be evaluated during architecture planning rather than assumed to be implemented.
 
@@ -133,7 +133,7 @@ The backend validates requests, enforces permissions, and applies business rules
 
 ### Account recovery and privacy controls — partial implementation
 
-The backend sends owner and renter password reset messages through Resend when the backend-only provider settings are configured. Tokens are hashed at rest, expire after 30 minutes, are single-use, and revoke all user sessions when consumed. Account export and reversible closure-review requests are available in connected workspaces. The current export explicitly excludes owner-managed tenant/property/financial records and verification document contents. Closure requests do not disable accounts or delete/anonymize records. Closure processing, complete correction procedures, record-level retention/deletion rules, and qualified Philippine privacy/legal review remain outstanding.
+The backend sends owner and renter password reset messages through Resend when the backend-only provider settings are configured. Tokens are hashed at rest, expire after 30 minutes, are single-use, and revoke all user sessions when consumed. Account export and reversible closure requests are available in connected workspaces. A user may confirm closure with a password re-check; confirmation disables sign-in and revokes sessions. A dedicated privacy-reviewer role can see a limited closure queue and mark a request under review. This phase does not delete or anonymize linked records or complete closure. The current export explicitly excludes owner-managed tenant/property/financial records and verification document contents. Correction paths, record-level retention/deletion rules, active-property handoff, and qualified Philippine privacy/legal review remain outstanding.
 
 ## 8. Architecture Decisions and Change Control
 

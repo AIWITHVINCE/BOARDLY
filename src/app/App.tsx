@@ -18,6 +18,7 @@ import type { PropertyOption } from '../features/tenants/api'
 import VerificationManagement from '../features/verification/VerificationManagement'
 import ReviewerDashboard from '../features/verification/ReviewerDashboard'
 import AccountPrivacyControls from '../features/account/AccountPrivacyControls'
+import PrivacyClosureDashboard from '../features/account/PrivacyClosureDashboard'
 
 const AuthExperience = lazy(() => import('../features/auth/AuthExperience'))
 
@@ -65,6 +66,7 @@ type Room = {
   status: 'Occupied' | 'Vacant' | 'Reserved'
   amenities: string[]
   tenant?: string
+  imageUrl?: string
 }
 
 type Expense = {
@@ -207,7 +209,9 @@ const initialTenants: Tenant[] = [
   { name: 'Daniel Reyes', initials: 'DR', room: 'Room 01', amount: 6500, dueDate: sampleDate(24), status: 'Paid', color: 'blue' },
 ]
 
-const initialRooms: Room[] = [
+const demoRoomPhotos = Array.from({ length: 8 }, (_, index) => `/demo-rooms/room-${String(index + 1).padStart(2, '0')}.jpg`)
+
+const initialRooms = ([
   { name: 'Room 01', type: 'Single · Shared bath', rent: 6500, status: 'Occupied', amenities: ['Free Wi-Fi'], tenant: 'Daniel Reyes' },
   { name: 'Room 02', type: 'Single · Private bath', rent: 8500, status: 'Occupied', amenities: ['Air conditioning'], tenant: 'Sofia Reyes' },
   { name: 'Room 03', type: 'Shared · 2 beds', rent: 5000, status: 'Vacant', amenities: ['Free Wi-Fi'] },
@@ -221,7 +225,7 @@ const initialRooms: Room[] = [
   { name: 'Room 18', type: 'Single · Private bath', rent: 8000, status: 'Occupied', amenities: ['Air conditioning'], tenant: 'Liam Flores' },
   { name: 'Room 20', type: 'Single · Shared bath', rent: 7500, status: 'Occupied', amenities: [], tenant: 'Mia Bautista' },
   { name: 'Room 22', type: 'Single · Shared bath', rent: 8000, status: 'Occupied', amenities: [], tenant: 'Ethan Lim' },
-]
+] satisfies Room[]).map((room, index) => ({ ...room, imageUrl: demoRoomPhotos[index % demoRoomPhotos.length] }))
 
 const initialExpenses: Expense[] = [
   { id: 'expense-electricity', item: 'Electricity', category: 'Utilities', date: sampleDate(-3), amount: 8000 },
@@ -248,6 +252,7 @@ const renterAmenityOptions = [...new Set([...propertyAmenityOptions, ...roomAmen
 const otherListings = [
   {
     id: 'sunrise-boarding',
+    imageUrl: '/demo-properties/property-2.jpg',
     name: 'Sunrise Boarding House',
     owner: 'Jamie Dela Cruz',
     address: '45 A. Mabini Street',
@@ -265,6 +270,7 @@ const otherListings = [
   },
   {
     id: 'garden-house',
+    imageUrl: '/demo-properties/property-3.jpg',
     name: 'Garden House',
     owner: 'Jamie Dela Cruz',
     address: '18 Jacinto Extension',
@@ -280,9 +286,13 @@ const otherListings = [
     genderPolicy: 'Women only' as GenderPolicy,
     rooms: [{ name: 'Room 02 · Shared', rent: 5000, amenities: ['Free Wi-Fi'] }, { name: 'Room 05 · Single', rent: 7500, amenities: ['Study desk', 'Wardrobe'] }],
   },
-]
+].map((listing, listingIndex) => ({
+  ...listing,
+  rooms: listing.rooms.map((room, roomIndex) => ({ ...room, imageUrl: demoRoomPhotos[4 + listingIndex * 2 + roomIndex] })),
+}))
 
 type MarketListing = MapProperty & {
+  imageUrl?: string
   owner: string
   barangay: string
   province: string
@@ -291,7 +301,7 @@ type MarketListing = MapProperty & {
   amenities: string[]
   curfew: string
   genderPolicy: GenderPolicy
-  rooms: { name: string; rent: number; amenities: string[] }[]
+  rooms: { name: string; rent: number; amenities: string[]; imageUrl?: string }[]
   isOwnerProperty: boolean
 }
 
@@ -565,7 +575,7 @@ type ConnectedRenterRequest = {
   created_at: string
 }
 
-function AuthenticatedRenterWorkspace({ session, onLogout }: { session: AuthResponse; onLogout: () => void }) {
+function AuthenticatedRenterWorkspace({ session, onLogout, onClosureConfirmed }: { session: AuthResponse; onLogout: () => void; onClosureConfirmed: (requestId: string) => void }) {
   const [listings, setListings] = useState<PublicListing[]>([])
   const [requests, setRequests] = useState<ConnectedRenterRequest[]>([])
   const [selectedPropertyId, setSelectedPropertyId] = useState('')
@@ -648,7 +658,7 @@ function AuthenticatedRenterWorkspace({ session, onLogout }: { session: AuthResp
       </form></section>
       <section className="panel"><h2>My requests</h2>{requests.length === 0 ? <p>No stay requests yet.</p> : <div className="connected-renter-requests">{requests.map((request) => <article key={request.id}><strong>{request.property_name} · {request.room_name}</strong><span>{request.status}</span>{request.owner_response && <p>{request.owner_response}</p>}</article>)}</div>}</section>
     </div>}
-    <AccountPrivacyControls />
+    <AccountPrivacyControls onClosureConfirmed={onClosureConfirmed} />
     <p className="auth-demo-disclaimer">Only your requests are visible here. Owners can see requests for their own properties only.</p>
   </div>
 }
@@ -703,11 +713,13 @@ type ConnectedOwnerSection = 'Dashboard' | 'Properties & rooms' | 'Tenants' | 'S
 function AuthenticatedOwnerWorkspace({
   session,
   onLogout,
+  onClosureConfirmed,
   appearance,
   onAppearanceChange,
 }: {
   session: AuthResponse
   onLogout: () => void
+  onClosureConfirmed: (requestId: string) => void
   appearance: { theme: AppearanceTheme; accentColor: string }
   onAppearanceChange: (appearance: { theme: AppearanceTheme; accentColor: string }) => void
 }) {
@@ -764,7 +776,7 @@ function AuthenticatedOwnerWorkspace({
         <div className="connected-owner-setting-row"><div><strong>Dashboard theme</strong><p>Boardly uses a clear light theme for consistent visibility.</p></div><div className="connected-owner-setting-actions"><button type="button" className="selected" aria-pressed="true" onClick={() => onAppearanceChange({ theme: 'light', accentColor: accentPalettes.light[0].hex })}>Light</button></div></div>
         <div className="connected-owner-setting-row"><div><strong>Accent color</strong><p>Choose a readable accent for buttons and highlights.</p></div><div className="connected-owner-accent-options">{accentPalettes.light.map((option) => <button key={option.hex} type="button" aria-label={`Use ${option.name} accent`} aria-pressed={appearance.accentColor === option.hex} className={appearance.accentColor === option.hex ? 'selected' : ''} style={{ '--accent-option': option.hex } as CSSProperties} onClick={() => onAppearanceChange({ theme: appearance.theme, accentColor: option.hex })}><span />{option.name}</button>)}</div></div>
         <div className="connected-owner-setting-row"><div><strong>Account access</strong><p>Signed in as {session.email}. {session.is_verified ? 'Public owner features are available.' : 'Public owner features require verification.'}</p></div><button className="button button-secondary" type="button" onClick={() => void handleLogout()}>Log out</button></div>
-        <AccountPrivacyControls />
+        <AccountPrivacyControls onClosureConfirmed={onClosureConfirmed} />
       </section>}
       <p className="auth-demo-disclaimer">Use synthetic records only in local development until Boardly's tenant privacy notice and retention schedule are finalized. Manual rent receipts are owner-recorded and are not electronically verified.</p>
     </main>
@@ -775,6 +787,7 @@ function App() {
   const frontendMode = getFrontendMode()
   const [dashboardVisible, setDashboardVisible] = useState(false)
   const [authenticatedSession, setAuthenticatedSession] = useState<AuthResponse | null>(null)
+  const [closureReceipt, setClosureReceipt] = useState<string | null>(null)
   const [activeNav, setActiveNav] = useState('Dashboard')
   const [dashboardData, setDashboardData] = useState(loadDashboardData)
   const [appMode, setAppMode] = useState<'owner' | 'renter'>('owner')
@@ -893,6 +906,11 @@ function App() {
     setDashboardVisible(false)
   }, [frontendMode.kind])
 
+  const finishClosureConfirmation = useCallback((requestId: string) => {
+    setAuthenticatedSession(null)
+    setClosureReceipt(requestId)
+  }, [])
+
   const { tenants, rooms, expenses } = dashboardData
   const listingSourceLabel = frontendMode.kind === 'connected' ? 'Live listings' : 'Demo listings'
   const visibleNavItems = appMode === 'owner' ? ownerNavItems : renterNavItems
@@ -904,6 +922,7 @@ function App() {
   const demoListings: MarketListing[] = [
     {
       id: 'maple-house',
+      imageUrl: '/demo-properties/property-1.jpg',
       name: 'Boardly Residence',
       owner: 'Jamie Dela Cruz',
       address: dashboardData.location.address,
@@ -917,7 +936,7 @@ function App() {
       amenities: dashboardData.propertyAmenities,
       curfew: dashboardData.curfew,
       genderPolicy: dashboardData.genderPolicy,
-      rooms: rooms.filter((room) => room.status === 'Vacant').map((room) => ({ name: room.name, rent: room.rent, amenities: room.amenities })),
+      rooms: rooms.filter((room) => room.status === 'Vacant').map((room) => ({ name: room.name, rent: room.rent, amenities: room.amenities, imageUrl: room.imageUrl })),
       isOwnerProperty: true,
     },
     ...otherListings.map((listing) => ({
@@ -1380,20 +1399,28 @@ function App() {
     setNotice('')
   }
 
+  if (closureReceipt) {
+    return <main className="auth-shell"><section className="auth-card" role="status"><span className="auth-kicker">CLOSURE REQUEST CONFIRMED</span><h1>You are signed out</h1><p>Your sign-in has been disabled and your request is queued for privacy review. Your linked records were not deleted or changed.</p><p>Save this request reference for follow-up:</p><code>{closureReceipt}</code></section></main>
+  }
+
   if (frontendMode.kind === 'unavailable') {
     return <main className="auth-shell"><section className="auth-card" role="alert"><span className="auth-kicker">CONNECTED MODE</span><h1>Owner sign-in is unavailable.</h1><p>{frontendMode.message}</p><p>Demo mode was not opened because connected mode was explicitly requested.</p></section></main>
   }
 
   if (authenticatedSession && frontendMode.kind === 'connected') {
+    if (authenticatedSession.platform_role === 'privacy_reviewer') {
+      return <PrivacyClosureDashboard onLogout={() => setAuthenticatedSession(null)} />
+    }
     if (authenticatedSession.platform_role === 'verification_reviewer' || authenticatedSession.platform_role === 'verification_admin') {
       return <ReviewerDashboard onLogout={() => setAuthenticatedSession(null)} />
     }
     if (authenticatedSession.platform_role === 'renter') {
-      return <AuthenticatedRenterWorkspace session={authenticatedSession} onLogout={() => setAuthenticatedSession(null)} />
+      return <AuthenticatedRenterWorkspace session={authenticatedSession} onLogout={() => setAuthenticatedSession(null)} onClosureConfirmed={finishClosureConfirmation} />
     }
     return <AuthenticatedOwnerWorkspace
       session={authenticatedSession}
       onLogout={() => setAuthenticatedSession(null)}
+      onClosureConfirmed={finishClosureConfirmation}
       appearance={appearance}
       onAppearanceChange={setAppearance}
     />
@@ -1625,7 +1652,10 @@ function App() {
               <div className="room-card-grid">
                 {visibleRooms.map((room) => (
                   <article className="room-card" key={room.name}>
-                    <div className={`room-card-illustration room-illustration-${room.status.toLowerCase()}`}><span className="room-card-door"><Icon name="door" size={27} /></span><span className={`status-pill room-status ${room.status.toLowerCase()}`}><i />{room.status}</span></div>
+                    <div className={`room-card-illustration room-illustration-${room.status.toLowerCase()}${room.imageUrl ? ' has-room-photo' : ''}`}>
+                      {room.imageUrl && <img className="room-card-photo" src={room.imageUrl} alt={`${room.name} example photo`} onError={(event) => { const cover = event.currentTarget.parentElement; cover?.classList.remove('has-room-photo'); cover?.querySelector('.room-photo-label')?.remove(); event.currentTarget.remove() }} />}
+                      <span className="room-card-door"><Icon name="door" size={27} /></span>{room.imageUrl && <span className="room-photo-label">Example photo</span>}<span className={`status-pill room-status ${room.status.toLowerCase()}`}><i />{room.status}</span>
+                    </div>
                     <div className="room-card-content"><div className="room-card-title"><div><h3>{room.name}</h3><span>{room.type}</span></div><button className="icon-button row-more" aria-label={`Options for ${room.name}`} type="button" onClick={() => openModal({ type: 'room-status', room })}><Icon name="dots" /></button></div><div className="room-card-footer"><span>{room.tenant ?? 'Available to rent'}</span><strong>{formatPeso(room.rent)}<small>/mo</small></strong></div>{room.amenities.length > 0 && <div className="room-card-amenities">{room.amenities.slice(0, 2).map((amenity) => <span key={amenity}>{amenity}</span>)}{room.amenities.length > 2 && <span>+{room.amenities.length - 2}</span>}</div>}<button className="room-edit-button" type="button" onClick={() => openModal({ type: 'room-status', room })}>Edit room &amp; amenities</button></div>
                   </article>
                 ))}
@@ -1771,7 +1801,7 @@ function App() {
             </section>
             <section className="panel section-panel">
               <div className="panel-header"><div><h2>Available rooms</h2><p>Review the rent and amenities before you publish.</p></div></div>
-              <div className="room-card-grid">{rooms.filter((room) => room.status === 'Vacant').map((room) => <article className="room-card" key={room.name}><div className="room-card-illustration room-illustration-vacant"><span className="room-card-door"><Icon name="door" size={27} /></span><span className="status-pill room-status vacant"><i />Vacant</span></div><div className="room-card-content"><div className="room-card-title"><div><h3>{room.name}</h3><span>{room.type}</span></div></div><div className="room-card-footer"><span>{room.amenities.join(' · ') || 'No amenities added'}</span><strong>{formatPeso(room.rent)}<small>/mo</small></strong></div><button className="room-edit-button" type="button" onClick={() => openModal({ type: 'room-status', room })}>Update room</button></div></article>)}</div>
+              <div className="room-card-grid">{rooms.filter((room) => room.status === 'Vacant').map((room) => <article className="room-card" key={room.name}><div className={`room-card-illustration room-illustration-vacant${room.imageUrl ? ' has-room-photo' : ''}`}>{room.imageUrl && <img className="room-card-photo" src={room.imageUrl} alt={`${room.name} example photo`} onError={(event) => { const cover = event.currentTarget.parentElement; cover?.classList.remove('has-room-photo'); cover?.querySelector('.room-photo-label')?.remove(); event.currentTarget.remove() }} />}<span className="room-card-door"><Icon name="door" size={27} /></span>{room.imageUrl && <span className="room-photo-label">Example photo</span>}<span className="status-pill room-status vacant"><i />Vacant</span></div><div className="room-card-content"><div className="room-card-title"><div><h3>{room.name}</h3><span>{room.type}</span></div></div><div className="room-card-footer"><span>{room.amenities.join(' · ') || 'No amenities added'}</span><strong>{formatPeso(room.rent)}<small>/mo</small></strong></div><button className="room-edit-button" type="button" onClick={() => openModal({ type: 'room-status', room })}>Update room</button></div></article>)}</div>
               {availableRoomCount > 0 && <p className="vacancy-alert"><Icon name="bell" size={16} /> You have {availableRoomCount} room{availableRoomCount === 1 ? '' : 's'} to fill. Make sure the listing details are up to date.</p>}
             </section>
           </> : activeNav === 'Listings' ? <>
@@ -1942,8 +1972,10 @@ function App() {
                       setRequestRoom(listing.rooms[0]?.name ?? '')
                     }}
                   >
-                    <span className={`listing-cover listing-cover-${listing.id}`}>
+                    <span className={`listing-cover listing-cover-${listing.id}${listing.imageUrl ? ' has-photo' : ''}`}>
+                      {listing.imageUrl && <img className="listing-cover-photo" src={listing.imageUrl} alt={`${listing.name} example property photo`} onError={(event) => { const cover = event.currentTarget.parentElement; cover?.classList.remove('has-photo'); cover?.querySelector('.listing-photo-label')?.remove(); event.currentTarget.remove() }} />}
                       <span className="listing-cover-mark"><Icon name="door" size={21} /></span>
+                      {listing.imageUrl && <span className="listing-photo-label">Example photo</span>}
                       <span className="listing-available">{listing.rooms.length} available</span>
                     </span>
                     <span className="listing-card-body">
@@ -1985,6 +2017,7 @@ function App() {
                 </section>
                 {selectedListing && <section className="panel listing-detail-panel">
                   <div className="listing-detail-heading"><div><span className="detail-eyebrow">BOARDING HOUSE</span><h2>{selectedListing.name}</h2></div><span className="owner-initial-avatar">JD</span></div>
+                  {selectedListing.imageUrl && <figure className="listing-detail-photo-wrap"><img className="listing-detail-photo" src={selectedListing.imageUrl} alt={`${selectedListing.name} example property photo`} onError={(event) => { event.currentTarget.parentElement?.remove() }} /><figcaption>Example property photo</figcaption></figure>}
                   <p className="listing-description">{selectedListing.description}</p>
                   <div className="exact-address"><Icon name="map" size={16} /><span><strong>{selectedListing.address}</strong><small>{selectedListing.barangay}, {selectedListing.city}, {selectedListing.province} {selectedListing.postalCode}</small></span></div>
                   <div className="listing-info-block">
@@ -2003,6 +2036,7 @@ function App() {
                     <label>Sample renter<input required value={renterName} disabled aria-label="Fictional sample renter" /></label>
                     <label>Phone number <span className="optional-label">not collected in preview</span><input type="tel" disabled placeholder="Not collected in this preview" /></label>
                     <label>Choose a room<select required value={selectedListingRoom?.name ?? ''} onChange={(event) => setRequestRoom(event.target.value)}>{selectedListing.rooms.map((room) => <option key={room.name} value={room.name}>{room.name} · ₱{room.rent.toLocaleString('en-PH')}/mo</option>)}</select></label>
+                    {selectedListingRoom?.imageUrl && <figure className="listing-detail-photo-wrap room-detail-photo-wrap"><img className="listing-detail-photo" src={selectedListingRoom.imageUrl} alt={`${selectedListingRoom.name} example room photo`} onError={(event) => { event.currentTarget.parentElement?.remove() }} /><figcaption>Example room photo</figcaption></figure>}
                     {selectedListingRoom && <div className="room-amenity-summary"><strong>Room amenities</strong><div className="amenity-chip-row">{selectedListingRoom.amenities.length
                       ? selectedListingRoom.amenities.map((amenity) => <span className="amenity-chip" key={amenity}>{amenity}</span>)
                       : <span className="detail-empty-value">No room amenities listed</span>}</div></div>}

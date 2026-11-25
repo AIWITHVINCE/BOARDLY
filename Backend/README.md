@@ -167,16 +167,42 @@ email. Registration limits use separate account/source counters (5 and 30 per
 15-minute window) from login-failure counters.
 
 Owner verification currently requires a National ID and business permit. Files
-are stored outside the static frontend path and are retained for 30 days after
-the final review decision. Run document cleanup only from a trusted maintenance
-environment; this retention rule must remain synchronized with the approved
-privacy notice and operational deletion procedure.
+are stored outside the static frontend path in the persistent
+`boardly-verification-documents` Docker volume when using Compose. Final review
+decisions set a 24-hour deletion deadline. The `verification-cleanup` service
+checks every 15 minutes; a file deletion failure leaves the case record for a
+later retry. This means normal cleanup occurs by approximately 24 hours and 15
+minutes after the final decision. The database migration updates existing
+finalized cases to the same deadline. It does not delete copies in backups.
 
-The current implementation uses a configurable private local storage directory
-for development and staging tests. Before production, replace or validate this
-storage boundary with encrypted access-controlled object storage, malware
-scanning, backup/restore handling, and a reviewed deletion process. Do not use
-real identity documents in local development or the current test environment.
+The Compose volume provides persistence across backend container replacement,
+not a production backup or recovery plan. Production storage encryption,
+backup expiry, malware scanning, monitoring, and restoration procedures remain
+to be decided and verified. Do not use real identity documents in local
+development or the current test environment.
+
+### Account closure review
+
+Users may request closure while signed in, then confirm it by re-entering their
+password. Confirmation disables the account, revokes its sessions, and places
+the request in the privacy-review queue. A privacy reviewer can view the
+request's account email and mark it under review. This phase does not delete or
+anonymize account, tenant, property, financial, or verification records, and it
+does not complete the closure. Record-level retention and active-property
+handoff rules still require approval and legal review.
+
+To provision a reviewer, first create a dedicated renter account with no stay
+requests. On a trusted operator machine, run:
+
+```powershell
+python -m app.maintenance grant-privacy-reviewer --email reviewer@example.test
+python -m app.maintenance revoke-privacy-reviewer --email reviewer@example.test
+```
+
+The command refuses accounts with stay-request or closure history. Privacy
+reviewers have a separate application role and cannot use owner endpoints or
+verification-review endpoints. Revocation restores the renter role and revokes
+all active sessions. Do not promote a personal renter account.
 
 ### Local container stack
 

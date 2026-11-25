@@ -50,6 +50,28 @@ services: # Run this application
       BOARDLY_RESEND_API_KEY: ${BOARDLY_RESEND_API_KEY:-}
       BOARDLY_EMAIL_FROM: ${BOARDLY_EMAIL_FROM:-}
       BOARDLY_PUBLIC_APP_URL: ${BOARDLY_PUBLIC_APP_URL:-http://localhost:8080}
+    volumes:
+      - boardly-verification-documents:/app/private_verification_documents
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks: [boardly-internal]
+
+  verification-cleanup:
+    build:
+      context: ./Backend
+      dockerfile: Dockerfile
+    environment:
+      BOARDLY_ENV: ${BOARDLY_ENV:-development}
+      BOARDLY_DB_HOST: db
+      BOARDLY_DB_PORT: 5432
+      BOARDLY_DB_NAME: ${BOARDLY_DB_NAME:-boardly}
+      BOARDLY_DB_USER: ${BOARDLY_DB_USER:-boardly}
+      BOARDLY_DB_PASSWORD: ${BOARDLY_DB_PASSWORD:?Set BOARDLY_DB_PASSWORD in your local environment or ignored .env file}
+      BOARDLY_RATE_LIMIT_HMAC_KEY: ${BOARDLY_RATE_LIMIT_HMAC_KEY:?Set BOARDLY_RATE_LIMIT_HMAC_KEY to a local-only random value}
+    command: ["sh", "-c", "while true; do python -m app.maintenance cleanup-verification-documents; sleep 900; done"]
+    volumes:
+      - boardly-verification-documents:/app/private_verification_documents
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -71,6 +93,7 @@ services: # Run this application
 
 volumes:
   boardly-postgres-data:
+  boardly-verification-documents:
 
 networks:
   boardly-internal:

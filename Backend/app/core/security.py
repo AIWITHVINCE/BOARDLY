@@ -170,6 +170,8 @@ def get_authenticated_owner(
     authenticated: AuthenticatedUser = Depends(get_authenticated_user),
     db: Session = Depends(get_db),
 ) -> AuthenticatedOwner:
+    if authenticated.user.platform_role != "owner":
+        raise HTTPException(status_code=403, detail="Owner access is unavailable.")
     owner = db.scalar(select(Owner).where(Owner.user_id == authenticated.user.id))
     if owner is None:
         raise HTTPException(status_code=403, detail="Owner access is unavailable.")
@@ -192,6 +194,14 @@ def get_authenticated_reviewer(
         "verification_admin",
     }:
         raise HTTPException(status_code=403, detail="Verification staff access is required.")
+    return authenticated
+
+
+def get_authenticated_privacy_reviewer(
+    authenticated: AuthenticatedUser = Depends(get_authenticated_user),
+) -> AuthenticatedUser:
+    if authenticated.user.platform_role != "privacy_reviewer":
+        raise HTTPException(status_code=403, detail="Privacy review access is required.")
     return authenticated
 
 

@@ -43,7 +43,7 @@ class User(TimestampMixin, Base):
     __table_args__ = (
         CheckConstraint("email = lower(btrim(email))", name="normalized_email"),
         CheckConstraint(
-            "platform_role IN ('owner', 'renter', 'verification_reviewer', 'verification_admin')",
+            "platform_role IN ('owner', 'renter', 'verification_reviewer', 'verification_admin', 'privacy_reviewer')",
             name="valid_platform_role",
         ),
         UniqueConstraint("email", name="email"),
@@ -498,7 +498,10 @@ class BoardlySession(TimestampMixin, Base):
 class AccountClosureRequest(Base):
     __tablename__ = "account_closure_requests"
     __table_args__ = (
-        CheckConstraint("status IN ('pending', 'withdrawn', 'completed')", name="valid_status"),
+        CheckConstraint(
+            "status IN ('pending', 'withdrawn', 'confirmed', 'under_review', 'completed')",
+            name="valid_status",
+        ),
         ForeignKeyConstraint(["user_id"], ["users.id"], ondelete="CASCADE"),
         Index(
             "uq_account_closure_requests_pending_user",
@@ -514,7 +517,9 @@ class AccountClosureRequest(Base):
     status: Mapped[str] = mapped_column(String(16), nullable=False, server_default="pending")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
+    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reviewer_user_id: Mapped[UUID | None] = mapped_column(Uuid, ForeignKey("users.id"))
 
 
 class PasswordResetToken(Base):

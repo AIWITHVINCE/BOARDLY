@@ -234,7 +234,7 @@ def decide_review_case(
     case.reviewer_user_id = authenticated.user.id
     case.reviewer_note = payload.reason
     case.finalized_at = now if payload.decision in FINAL_DECISIONS else None
-    case.retention_until = now + timedelta(days=30) if payload.decision in FINAL_DECISIONS else None
+    case.retention_until = now + timedelta(hours=24) if payload.decision in FINAL_DECISIONS else None
     owner = db.scalar(select(Owner).where(Owner.id == case.owner_id).with_for_update())
     if owner is None:
         raise HTTPException(status_code=404, detail="Owner not found.")

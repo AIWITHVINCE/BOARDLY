@@ -382,6 +382,10 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated, o
     setFieldErrors(errors)
     if (Object.keys(errors).length) return
     setFormMessage('')
+    if (!connected) {
+      onEnterRenter('', 'Demo log-in opened the renter preview. No account was authenticated or information stored.')
+      return
+    }
     try {
       const result = await establishSession('/api/v1/auth/login', email, password)
       if (result.platform_role === 'renter') onRenterAuthenticated(result)
