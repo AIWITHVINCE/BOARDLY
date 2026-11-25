@@ -440,6 +440,152 @@ def test_password_change_revokes_all_sessions(client):
     assert client.get("/api/v1/properties").status_code == 401
 
 
+def test_password_reset_request_is_generic_and_stores_only_token_digest(
+    client, database_session, monkeypatch
+):
+    from app.core.security import token_digest
+    from app.db.models import LoginAttempt, PasswordResetToken
+    from app.routers import auth as auth_router
+
+    monkeypatch.setattr(auth_router, "ensure_password_reset_available", lambda: None)
+    deliveries: list[tuple[str, str, object]] = []
+    monkeypatch.setattr(
+        auth_router,
+        "send_password_reset_email",
+        lambda email, token, token_id: deliveries.append((email, token, token_id)),
+    )
+    email = f"{uuid4()}@example.test"
+    register(client, email)
+
+    unknown = client.post(
+        "/api/v1/auth/password/reset/request",
+        headers=ORIGIN,
+        json={"email": f"unknown-{uuid4()}@example.test"},
+    )
+    assert unknown.status_code == 202
+    unknown_body = unknown.json()
+
+    # Clear only the inter-request delay so the same source can exercise a
+    # different address without sleeping in the test.
+    for attempt in database_session.scalars(
+        select(LoginAttempt).where(LoginAttempt.key_type == "password_reset_source")
+    ):
+        attempt.next_allowed_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+    database_session.commit()
+
+    known = client.post(
+        "/api/v1/auth/password/reset/request",
+        headers=ORIGIN,
+        json={"email": email.upper()},
+    )
+    assert known.status_code == 202
+    assert known.json() == unknown_body
+    assert len(deliveries) == 1
+    delivered_email, raw_token, token_id = deliveries[0]
+    assert delivered_email == email
+    stored = database_session.get(PasswordResetToken, token_id)
+    assert stored is not None
+    assert stored.token_hash == token_digest(raw_token)
+    assert raw_token not in stored.token_hash
+
+
+def test_password_reset_expires_rejects_replay_and_revokes_sessions(
+    client, database_session, monkeypatch
+):
+    from app.core.security import token_digest, utc_now
+    from app.db.models import LoginAttempt, PasswordResetToken
+    from app.routers import auth as auth_router
+
+    monkeypatch.setattr(auth_router, "ensure_password_reset_available", lambda: None)
+    deliveries: list[tuple[str, str, object]] = []
+    monkeypatch.setattr(
+        auth_router,
+        "send_password_reset_email",
+        lambda email, token, token_id: deliveries.append((email, token, token_id)),
+    )
+    email = f"{uuid4()}@example.test"
+    csrf_token, _ = register(client, email)
+
+    requested = client.post(
+        "/api/v1/auth/password/reset/request",
+        headers=ORIGIN,
+        json={"email": email},
+    )
+    assert requested.status_code == 202
+    first_token = deliveries[-1][1]
+    first_record = database_session.scalar(
+        select(PasswordResetToken).where(
+            PasswordResetToken.token_hash == token_digest(first_token)
+        )
+    )
+    assert first_record is not None
+    first_record.created_at = utc_now() - timedelta(minutes=2)
+    first_record.expires_at = utc_now() - timedelta(seconds=1)
+    database_session.commit()
+
+    expired = client.post(
+        "/api/v1/auth/password/reset/confirm",
+        headers=ORIGIN,
+        json={"token": first_token, "new_password": "New safe password 2026!"},
+    )
+    assert expired.status_code == 400
+
+    for attempt in database_session.scalars(
+        select(LoginAttempt).where(
+            LoginAttempt.key_type.in_(["password_reset_account", "password_reset_source"])
+        )
+    ):
+        attempt.next_allowed_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+    database_session.commit()
+
+    requested_again = client.post(
+        "/api/v1/auth/password/reset/request",
+        headers=ORIGIN,
+        json={"email": email},
+    )
+    assert requested_again.status_code == 202
+    second_token = deliveries[-1][1]
+    new_password = "New safe password 2026!"
+    confirmed = client.post(
+        "/api/v1/auth/password/reset/confirm",
+        headers=ORIGIN,
+        json={"token": second_token, "new_password": new_password},
+    )
+    assert confirmed.status_code == 204
+    assert client.get("/api/v1/auth/session").status_code == 401
+
+    replay = client.post(
+        "/api/v1/auth/password/reset/confirm",
+        headers=ORIGIN,
+        json={"token": second_token, "new_password": "Another safe password 2026!"},
+    )
+    assert replay.status_code == 400
+    login = client.post(
+        "/api/v1/auth/login",
+        headers=ORIGIN,
+        json={"email": email, "password": new_password},
+    )
+    assert login.status_code == 200
+
+
+def test_renter_can_change_password_and_revoke_sessions(client):
+    email = f"{uuid4()}@example.test"
+    registered = client.post(
+        "/api/v1/auth/renter/register",
+        headers=ORIGIN,
+        json={"email": email, "password": PASSWORD},
+    )
+    assert registered.status_code == 201
+    csrf_token = registered.json()["csrf_token"]
+    changed = client.post(
+        "/api/v1/auth/password",
+        headers={**ORIGIN, "X-CSRF-Token": csrf_token},
+        json={"current_password": PASSWORD, "new_password": "Renter changed password 2026!"},
+    )
+    assert changed.status_code == 204
+    assert client.get("/api/v1/auth/session").status_code == 401
+
+
 def test_auth_and_csrf_origins_are_exact(client):
     rejected_registration = client.post(
         "/api/v1/auth/register",

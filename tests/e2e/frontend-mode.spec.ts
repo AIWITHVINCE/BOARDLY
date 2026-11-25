@@ -218,6 +218,94 @@ test('connected mode restores an authenticated session before showing the owner 
   }
 })
 
+test('owner sample workspace actions work without sending data to the backend', async ({ page }) => {
+  const app = await startModeServer(undefined, apiOrigin)
+  try {
+    const requests = await interceptRequests(page, (route) => mockApi(route, false))
+    await page.goto(app.baseUrl, { waitUntil: 'domcontentloaded' })
+    await page.getByRole('button', { name: 'Preview owner dashboard (mock data)' }).first().click()
+
+    await expect(page.getByText('10 of 13 rooms')).toBeVisible()
+    await page.getByRole('button', { name: 'Rooms', exact: true }).click()
+    await page.getByRole('button', { name: 'Add a room' }).click()
+    await page.getByLabel('Room name').fill('Preview Room 30')
+    await page.getByLabel('Monthly rent').fill('7200')
+    await page.getByRole('button', { name: 'Save to preview' }).click()
+    await expect(page.getByRole('heading', { name: 'Preview Room 30' })).toBeVisible()
+    await expect(page.getByRole('status')).toContainText('Sample changes updated in this preview only')
+
+    await page.getByRole('button', { name: 'Tenants', exact: true }).click()
+    await page.getByRole('button', { name: 'Add a tenant' }).click()
+    await page.getByLabel('Tenant name').fill('Preview Tenant')
+    await page.getByLabel('Assign vacant room').selectOption('Room 03')
+    await page.getByLabel('Monthly rent').fill('5000')
+    await page.getByRole('button', { name: 'Save to preview' }).click()
+    await expect(page.getByText('Preview Tenant')).toBeVisible()
+    await expect(page.getByText('Room 03').first()).toBeVisible()
+
+    await page.getByRole('button', { name: 'Expenses', exact: true }).click()
+    await page.getByRole('button', { name: 'Add an expense' }).click()
+    await page.getByLabel('Expense name').fill('Preview repair')
+    await page.getByLabel('Amount').fill('1250')
+    await page.getByRole('button', { name: 'Save to preview' }).click()
+    await expect(page.getByText('Preview repair')).toBeVisible()
+
+    const exportPromise = page.waitForEvent('download')
+    await page.getByRole('button', { name: 'Dashboard', exact: true }).click()
+    await page.getByRole('button', { name: 'Export report' }).click()
+    const download = await exportPromise
+    expect(download.suggestedFilename()).toBe('boardly-property-report.csv')
+    expect(requests.apiRequests).toEqual([])
+    expect(requests.externalRequests).toEqual([])
+  } finally {
+    await app.close()
+  }
+})
+
+test('renter sample requests and messages work only in the page preview', async ({ page }) => {
+  const app = await startModeServer(undefined, apiOrigin)
+  try {
+    const requests = await interceptRequests(page, (route) => mockApi(route, false))
+    await page.goto(app.baseUrl, { waitUntil: 'domcontentloaded' })
+    await page.getByRole('button', { name: 'Log in' }).first().click()
+    await page.getByRole('button', { name: 'Open renter mock preview' }).click()
+
+    await expect(page.getByRole('heading', { name: 'Find a place to call home' })).toBeVisible()
+    await page.getByLabel('Note to owner').fill('Fictional visit request for the interface preview.')
+    await page.getByRole('button', { name: 'Add sample request' }).click()
+    await expect(page.getByRole('heading', { name: 'My requests' })).toBeVisible()
+    await expect(page.getByText('Fictional visit request for the interface preview.')).toBeVisible()
+
+    await page.getByRole('button', { name: 'Find a room', exact: true }).click()
+    await page.getByRole('button', { name: 'Message owner' }).click()
+    await page.getByRole('button', { name: 'Messages', exact: true }).click()
+    await page.getByLabel('Write a sample message').fill('Fictional follow-up message.')
+    await page.getByRole('button', { name: 'Send sample message' }).click()
+    await expect(page.locator('.thread-messages').getByText('Fictional follow-up message.', { exact: true })).toBeVisible()
+    expect(requests.apiRequests).toEqual([])
+    expect(requests.externalRequests.every((origin) => new URL(origin).hostname.endsWith('.tile.openstreetmap.org'))).toBe(true)
+  } finally {
+    await app.close()
+  }
+})
+
+test('owner sample dashboard fits a mobile viewport and keeps key actions reachable', async ({ page }) => {
+  const app = await startModeServer(undefined, apiOrigin)
+  try {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto(app.baseUrl, { waitUntil: 'domcontentloaded' })
+    await page.getByRole('button', { name: 'Preview owner dashboard (mock data)' }).first().click()
+    await expect(page.getByRole('heading', { name: /Good (morning|afternoon|evening), Jamie/ })).toBeVisible()
+    const dimensions = await page.evaluate(() => ({ viewport: window.innerWidth, document: document.documentElement.scrollWidth }))
+    expect(dimensions.document).toBeLessThanOrEqual(dimensions.viewport)
+    await page.getByRole('button', { name: 'Rooms', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'Rooms', exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Add a room' })).toBeVisible()
+  } finally {
+    await app.close()
+  }
+})
+
 test('renter account can submit and review a stay request without exposing owner data', async ({ page }) => {
   const app = await startModeServer('connected', apiOrigin)
   let authenticated = false

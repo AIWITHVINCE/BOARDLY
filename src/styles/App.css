@@ -3226,6 +3226,8 @@ h1 { color: #111d31; font-size: clamp(28px, 2.4vw, 36px); }
   .breadcrumb { min-width: 0; flex: 0 1 auto; font-size: 12px; }
   .breadcrumb > span:first-child, .breadcrumb-separator { display: none; }
   .breadcrumb strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .app-shell .stat-foot { align-items: flex-start; flex-wrap: wrap; gap: 4px 6px; line-height: 1.35; white-space: normal; }
+  .app-shell .stat-foot-end { display: none; }
 }
 
 .property-overview-grid {
