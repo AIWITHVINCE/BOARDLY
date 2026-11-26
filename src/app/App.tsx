@@ -169,7 +169,7 @@ type RentPayment = {
   amount: number
   period: string
   paidAt: string
-  method: 'GCash demo' | 'Maya demo'
+  method: 'Owner-recorded sample'
 }
 
 type DashboardData = {
@@ -1300,20 +1300,9 @@ function App() {
       saveDashboardData({ ...dashboardData, requests: nextRequests })
       return
     }
-    if (tenants.some((tenant) => tenant.name.toLowerCase() === request.renterName.toLowerCase())) {
-      setNotice(`Cannot accept this request: ${request.renterName} is already on the tenant list.`)
+    if (dashboardData.tenants.some((tenant) => tenant.name.toLowerCase() === request.renterName.toLowerCase())) {
+      setNotice(`Cannot approve this request: ${request.renterName} already has an active tenant record in this preview.`)
       return
-    }
-    const initials = request.renterName.split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? '').join('')
-    const tenant: Tenant = {
-      name: request.renterName,
-      initials,
-      room: request.roomName,
-      amount: request.monthlyRent,
-      dueDate: nextRentDueDate(),
-      status: 'Due soon',
-      presence_status: 'unknown',
-      color: 'blue',
     }
     const existingRoom = rooms.find((room) => room.name === request.roomName)
     const roomAlreadyBooked = dashboardData.requests.some((item) =>
@@ -1326,24 +1315,22 @@ function App() {
       return
     }
     const nextRooms = existingRoom
-      ? rooms.map((room) => room.name === request.roomName ? { ...room, status: 'Occupied' as const, tenant: request.renterName } : room)
+      ? rooms.map((room) => room.name === request.roomName ? { ...room, status: 'Reserved' as const, tenant: undefined } : room)
       : [...rooms, {
         name: request.roomName,
         room_number: request.roomName.match(/\bRoom\s+([A-Za-z0-9-]+)/i)?.[1] ?? 'NEW',
         bed_count: 1,
         type: 'Boarding room',
         rent: request.monthlyRent,
-        status: 'Occupied' as const,
+        status: 'Reserved' as const,
         amenities: [],
-        tenant: request.renterName,
       }]
     saveDashboardData({
       ...dashboardData,
-      tenants: [...tenants, tenant],
       rooms: nextRooms,
       requests: nextRequests,
     })
-    setNotice(`Request ${status.toLowerCase()}.`)
+    setNotice('Request approved. The room is reserved until move-in is confirmed.')
   }
 
   const openModal = (nextModal: Exclude<ModalState, null>) => {
@@ -1371,11 +1358,28 @@ function App() {
 
   const confirmMoveIn = (request: StayRequest) => {
     if (request.status !== 'Accepted' || request.movedIn) return
+    const initials = request.renterName.split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? '').join('')
+    const existingTenant = dashboardData.tenants.some((tenant) => tenant.name.toLowerCase() === request.renterName.toLowerCase() && tenant.room === request.roomName)
+    const existingRoom = dashboardData.rooms.find((room) => room.name === request.roomName)
+    const tenant: Tenant = {
+      name: request.renterName,
+      initials,
+      room: request.roomName,
+      amount: request.monthlyRent,
+      dueDate: nextRentDueDate(),
+      status: 'Due soon',
+      presence_status: 'unknown',
+      color: 'blue',
+    }
     saveDashboardData({
       ...dashboardData,
+      tenants: existingTenant ? dashboardData.tenants : [...dashboardData.tenants, tenant],
+      rooms: existingRoom
+        ? dashboardData.rooms.map((room) => room.name === request.roomName ? { ...room, status: 'Occupied', tenant: request.renterName } : room)
+        : [...dashboardData.rooms, { name: request.roomName, room_number: 'NEW', bed_count: 1, type: 'Boarding room', rent: request.monthlyRent, status: 'Occupied', amenities: [], tenant: request.renterName }],
       requests: dashboardData.requests.map((item) => item.id === request.id ? { ...item, movedIn: true } : item),
     })
-    setNotice('Move-in status updated.')
+    setNotice('Move-in confirmed. The renter is now linked to the owner’s tenant and rent records.')
   }
 
   const submitModal = (event: FormEvent<HTMLFormElement>) => {
@@ -1451,7 +1455,29 @@ function App() {
       saveDashboardData({ ...dashboardData, expenses: [expense, ...dashboardData.expenses] })
     } else if (modal?.type === 'payment') {
       const paidTenant = modal.tenant
-      updateTenant({ ...paidTenant, status: 'Paid' })
+      const linkedRequest = dashboardData.requests.find((request) => request.status === 'Accepted'
+        && request.movedIn
+        && request.renterName.toLowerCase() === paidTenant.name.toLowerCase()
+        && request.roomName === paidTenant.room)
+      const nextPayment: RentPayment | null = linkedRequest ? {
+        id: crypto.randomUUID(),
+        requestId: linkedRequest.id,
+        renterName: linkedRequest.renterName,
+        propertyName: linkedRequest.propertyName,
+        roomName: linkedRequest.roomName,
+        amount: paidTenant.amount,
+        period: currentPeriod,
+        paidAt: currentRequestDate(),
+        method: 'Owner-recorded sample',
+      } : null
+      const payments = nextPayment
+        ? [...dashboardData.payments.filter((payment) => payment.requestId !== nextPayment.requestId || payment.period !== nextPayment.period), nextPayment]
+        : dashboardData.payments
+      saveDashboardData({
+        ...dashboardData,
+        tenants: dashboardData.tenants.map((tenant) => tenant.name === paidTenant.name && tenant.room === paidTenant.room ? { ...tenant, status: 'Paid' } : tenant),
+        payments,
+      })
     } else if (modal?.type === 'room-status') {
       const room = modal.room
       const status = value('status') as Room['status']
@@ -1472,7 +1498,7 @@ function App() {
     }
 
     closeModal()
-    setNotice(modal?.type === 'payment' ? 'Rent status updated.' : '')
+    setNotice(modal?.type === 'payment' ? 'Sample rent status updated. Any linked renter can see the owner-recorded receipt.' : '')
   }
 
   const downloadReport = () => {
@@ -1613,6 +1639,7 @@ function App() {
         <header className="topbar">
           <div className="breadcrumb"><span>{appMode === 'owner' ? 'Owner workspace' : 'Room finder'}</span><span className="breadcrumb-separator">/</span><strong>{activeNav}</strong></div>
           <div className="topbar-actions">
+            <button className="preview-role-switch" type="button" onClick={() => { setAppMode(appMode === 'owner' ? 'renter' : 'owner'); setActiveNav(appMode === 'owner' ? 'Find a room' : 'Dashboard'); scrollDemoContentToTop('smooth') }}>Switch to {appMode === 'owner' ? 'renter' : 'owner'} view</button>
             {appMode === 'owner' && <label className="property-select">
               <span className="property-dot" />
               <select aria-label="Select property" defaultValue="maple">
@@ -1845,6 +1872,10 @@ function App() {
                 {visibleTenants.length === 0 && <p className="empty-state">No payments match this filter.</p>}
               </div>
             </section>
+            <section className="panel section-panel preview-shared-receipts">
+              <div className="panel-header"><div><h2>Shared renter receipts</h2><p>Owner-recorded sample receipts also appear in the linked renter’s My payments view.</p></div><span className="demo-tag">{dashboardData.payments.length} sample receipts</span></div>
+              {dashboardData.payments.length ? <div className="renter-payment-list">{[...dashboardData.payments].reverse().map((payment) => <article className="renter-payment-row" key={payment.id}><span className="payment-history-icon"><Icon name="receipt" size={17} /></span><div className="renter-payment-info"><strong>{payment.renterName}</strong><span>{payment.propertyName} · {payment.roomName} · {payment.period}</span><small>{payment.method} · {payment.paidAt}</small></div><strong className="renter-payment-amount">{formatPeso(payment.amount)}</strong><span className="request-status status-accepted">Recorded</span></article>)}</div> : <div className="empty-state"><strong>No sample receipts yet</strong><p>After a renter confirms move-in, mark their rent as paid to show the shared receipt here and in the renter preview.</p></div>}
+            </section>
 
           </> : activeNav === 'Expenses' ? <>
             <PageHeading
@@ -1971,7 +2002,7 @@ function App() {
             </section>
           </> : activeNav === 'Owner profile' ? <>
             <PageHeading eyebrow="OWNER PROFILE" title="Owner profile" description="Your contact details and verification status." />
-            <section className="panel profile-preview-card"><div className="avatar owner-avatar profile-preview-avatar">JD</div><div><span className="detail-eyebrow">OWNER PROFILE</span><h2>Jamie Dela Cruz</h2><p>Property owner · Boardly Residence</p><dl className="connected-owner-profile-details"><div><dt>Account email</dt><dd>jamie.delacruz@example.com</dd></div><div><dt>Phone number</dt><dd>Not added</dd></div><div><dt>Verification status</dt><dd>Not verified</dd></div></dl></div></section>
+            <section className="panel profile-preview-card"><div className="avatar owner-avatar profile-preview-avatar">JD</div><div><div className="profile-preview-heading"><span className="detail-eyebrow">OWNER PROFILE</span><span className="profile-preview-sample-badge">Presentation sample</span></div><h2>Jamie Dela Cruz</h2><p>Property owner · Boardly Residence</p><dl className="connected-owner-profile-details"><div><dt>Account email</dt><dd>jamie.delacruz@example.com</dd></div><div><dt>Phone number</dt><dd>+63 917 000 0000</dd></div><div><dt>Verification status</dt><dd>Sample account · not verified</dd></div></dl><p className="profile-preview-sample-note">Fictional details for the panel presentation. No real owner information is shown.</p></div></section>
           </> : activeNav === 'Settings' ? <>
             <PageHeading eyebrow="WORKSPACE PREFERENCES" title="Settings" description="Choose colors that make your workspace comfortable to use." />
             <section className="panel settings-preview-card">
@@ -2213,17 +2244,17 @@ function App() {
             <PageHeading
               eyebrow="RENT PAYMENT HISTORY"
               title="My payments"
-              description="Sample payment history is fictional. This demo cannot make or record rent payments."
+              description="Review fictional receipts recorded by the owner in this shared presentation demo."
               action={<span className="demo-tag">{renterPayments.length} sample entries</span>}
             />
-            <p className="demo-payment-notice" id="demo-payment-unavailable"><Icon name="wallet" size={15} /> Payments are unavailable. No payment was made and no receipt can be created in this frontend demo.</p>
+            <p className="demo-payment-notice" id="demo-payment-unavailable"><Icon name="wallet" size={15} /> Sample receipts are not real transactions. No money is moved and no payment provider is connected.</p>
             <section className="panel renter-payments-panel">
               {renterPayments.length ? <div className="renter-payment-list">{[...renterPayments].reverse().map((payment) => <article className="renter-payment-row" key={payment.id}>
                 <span className="payment-history-icon"><Icon name="receipt" size={17} /></span>
                 <div className="renter-payment-info"><strong>{payment.propertyName}</strong><span>{payment.roomName} · {payment.period}</span><small>{payment.method} · {payment.paidAt}</small></div>
                 <strong className="renter-payment-amount">{formatPeso(payment.amount)}</strong>
                 <span className="request-status status-accepted">Paid</span>
-              </article>)}</div> : <div className="empty-state"><span className="empty-icon"><Icon name="receipt" size={20} /></span><strong>No payment records in this sample</strong><p>Payments are unavailable because this demo has no backend. Sample rent statuses elsewhere are fictional and do not represent transactions.</p><button className="button button-primary" type="button" onClick={() => setActiveNav(acceptedRenterRequests.length ? 'My stay' : 'Find a room')}>{acceptedRenterRequests.length ? 'Go to My stay' : 'Find a room'}</button></div>}
+              </article>)}</div> : <div className="empty-state"><span className="empty-icon"><Icon name="receipt" size={20} /></span><strong>No sample receipts yet</strong><p>After the owner records a sample receipt, it will appear here. This preview does not process payments.</p><button className="button button-primary" type="button" onClick={() => setActiveNav(acceptedRenterRequests.length ? 'My stay' : 'Find a room')}>{acceptedRenterRequests.length ? 'Go to My stay' : 'Find a room'}</button></div>}
             </section>
           </> : activeNav === 'Stay requests' || activeNav === 'My requests' ? <>
             <PageHeading
@@ -2339,7 +2370,7 @@ function App() {
               </>}
               {modal.type === 'payment' && <div className="payment-confirmation">
                 <span className="payment-confirm-icon"><Icon name="receipt" size={21} /></span>
-                <div><strong>{modal.tenant.name} · {modal.tenant.room}</strong><span>Update the fictional rent status in this preview. No payment will be processed.</span></div>
+                <div><strong>{modal.tenant.name} · {modal.tenant.room}</strong><span>Record a fictional receipt for this preview. No payment will be processed; a linked renter can see the sample receipt.</span></div>
               </div>}
               {modal.type === 'room-status' && <>
                 <div className="payment-confirmation">

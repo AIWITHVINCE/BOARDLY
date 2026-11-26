@@ -77,12 +77,12 @@ export default function OwnerProfile({ email }: { email: string }) {
       <div className="owner-profile-hero-copy">
         <span className="eyebrow">ACCOUNT DETAILS</span>
         <h1 id="owner-profile-title">Your owner profile</h1>
-        <p>Keep your account contact details up to date.</p>
+        <p>Manage the details connected to your owner account.</p>
       </div>
       {profile && <span className={`owner-profile-status ${verificationClass}`}><span aria-hidden="true" />{verificationLabel}</span>}
     </header>
-    {error && <p role="alert" className="connected-owner-alert">{error}</p>}
-    {message && <p role="status" className="storage-notice">{message}</p>}
+    {error && <p role="alert" className="connected-owner-alert owner-profile-feedback">{error}</p>}
+    {message && <p role="status" className="storage-notice owner-profile-feedback">{message}</p>}
     {!profile && !error && <div className="owner-profile-loading" role="status"><span className="owner-profile-spinner" aria-hidden="true" />Loading your profile...</div>}
     {profile && <div className="owner-profile-content">
       <section className="owner-profile-card" aria-labelledby="owner-profile-account-heading">
