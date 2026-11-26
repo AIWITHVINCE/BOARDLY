@@ -66,6 +66,10 @@ Current implementation and remaining areas:
 - **Database:** PostgreSQL models and migrations cover property, room, tenant, session, assignment, rent, income, expense, audit, login-limit, invitation, and verification records. Core owner workflows were tested against disposable local PostgreSQL; there is no production database.
 - **AI services:** not implemented; assistant and recommendation features remain planned and approval-gated.
 
+### Subscription plan enforcement
+
+The existing subscription catalog assigns new authenticated owners to Free. Plan limits for property and room creation are checked by the FastAPI API, and Pro-only income, expense, and financial-report endpoints reject Free subscriptions. Free rent-charge access is limited to the current month. The sample-data frontend can preview all three tiers, but preview selection is in-memory only and does not update a subscription. No payment provider or paid-plan activation workflow is configured. Premium AI features are not integrated.
+
 ### Deployment and Environment Boundaries
 
 The development environment and production deployment are separate concerns.

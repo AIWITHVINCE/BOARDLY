@@ -14,6 +14,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.money import Money
+from app.core.plan_access import get_owner_plan, owner_local_date, require_owner_plan
 from app.core.security import AuthenticatedOwner, get_authenticated_owner, utc_now
 from app.db.models import (
     AuditEvent,
@@ -198,6 +199,7 @@ def list_income(
     authenticated: AuthenticatedOwner = Depends(get_authenticated_owner),
     db: Session = Depends(get_db),
 ) -> dict:
+    require_owner_plan(db, authenticated.owner.id, "pro")
     owned_property(db, property_id, authenticated.owner.id)
     statement = select(IncomeEntry).where(
         IncomeEntry.property_id == property_id,
@@ -216,6 +218,7 @@ def create_income(
     authenticated: AuthenticatedOwner = Depends(get_authenticated_owner),
     db: Session = Depends(get_db),
 ) -> dict:
+    require_owner_plan(db, authenticated.owner.id, "pro")
     owned_property(db, property_id, authenticated.owner.id)
     entry = IncomeEntry(
         property_id=property_id,
@@ -242,6 +245,7 @@ def void_income(
     authenticated: AuthenticatedOwner = Depends(get_authenticated_owner),
     db: Session = Depends(get_db),
 ) -> dict:
+    require_owner_plan(db, authenticated.owner.id, "pro")
     entry = db.scalar(
         select(IncomeEntry)
         .where(IncomeEntry.id == entry_id, IncomeEntry.owner_id == authenticated.owner.id)
@@ -266,6 +270,7 @@ def list_expenses(
     authenticated: AuthenticatedOwner = Depends(get_authenticated_owner),
     db: Session = Depends(get_db),
 ) -> dict:
+    require_owner_plan(db, authenticated.owner.id, "pro")
     owned_property(db, property_id, authenticated.owner.id)
     statement = select(Expense).where(
         Expense.property_id == property_id,
@@ -284,6 +289,7 @@ def create_expense(
     authenticated: AuthenticatedOwner = Depends(get_authenticated_owner),
     db: Session = Depends(get_db),
 ) -> dict:
+    require_owner_plan(db, authenticated.owner.id, "pro")
     owned_property(db, property_id, authenticated.owner.id)
     entry = Expense(
         property_id=property_id,
@@ -310,6 +316,7 @@ def void_expense(
     authenticated: AuthenticatedOwner = Depends(get_authenticated_owner),
     db: Session = Depends(get_db),
 ) -> dict:
+    require_owner_plan(db, authenticated.owner.id, "pro")
     entry = db.scalar(
         select(Expense)
         .where(Expense.id == entry_id, Expense.owner_id == authenticated.owner.id)
@@ -340,8 +347,14 @@ def dashboard_summary(
     db: Session = Depends(get_db),
 ) -> dict:
     owner_id = authenticated.owner.id
+    plan = get_owner_plan(db, owner_id)
     if from_date > to_date:
         raise HTTPException(status_code=422, detail="The start date must not be after the end date.")
+    if plan.code == "free":
+        today = owner_local_date()
+        current_month_start = date(today.year, today.month, 1)
+        if from_date != current_month_start or to_date != today:
+            raise HTTPException(status_code=403, detail="Free plan dashboards are limited to the current month.")
     if property_id is not None:
         owned_property(db, property_id, owner_id)
     end_exclusive = datetime.combine(to_date + timedelta(days=1), time.min, tzinfo=timezone.utc)
@@ -475,11 +488,11 @@ def dashboard_summary(
         "rooms": {"total": active_rooms, "occupied": occupied_rooms},
         "rent_charges_due": f"{charges_due:.2f}",
         "rent_received_net": f"{rent_received:.2f}",
-        "other_income_received": f"{other_income:.2f}",
-        "expenses_paid": f"{expenses_paid:.2f}",
-        "outstanding_as_of_end": f"{outstanding:.2f}",
-        "overdue_as_of_end": f"{overdue:.2f}",
-        "net_cash_result": f"{rent_received + other_income - expenses_paid:.2f}",
+        "other_income_received": f"{other_income:.2f}" if plan.code != "free" else None,
+        "expenses_paid": f"{expenses_paid:.2f}" if plan.code != "free" else None,
+        "outstanding_as_of_end": f"{outstanding:.2f}" if plan.code != "free" else None,
+        "overdue_as_of_end": f"{overdue:.2f}" if plan.code != "free" else None,
+        "net_cash_result": f"{rent_received + other_income - expenses_paid:.2f}" if plan.code != "free" else None,
     }
 
 
@@ -491,6 +504,7 @@ def recent_payments(
     db: Session = Depends(get_db),
 ) -> dict:
     owner_id = authenticated.owner.id
+    plan = get_owner_plan(db, owner_id)
     if property_id is not None:
         owned_property(db, property_id, owner_id)
     statement = (
@@ -511,6 +525,12 @@ def recent_payments(
         .order_by(RentReceipt.received_at.desc(), RentReceipt.created_at.desc())
         .limit(limit)
     )
+    if plan.code == "free":
+        today = owner_local_date()
+        statement = statement.where(
+            RentReceipt.received_at >= datetime(today.year, today.month, 1, tzinfo=timezone.utc),
+            RentReceipt.received_at < datetime.combine(today + timedelta(days=1), time.min, tzinfo=timezone.utc),
+        )
     if property_id is not None:
         statement = statement.where(Property.id == property_id)
 
@@ -689,6 +709,7 @@ def financial_report(
     authenticated: AuthenticatedOwner = Depends(get_authenticated_owner),
     db: Session = Depends(get_db),
 ) -> dict:
+    require_owner_plan(db, authenticated.owner.id, "pro")
     owner_id = authenticated.owner.id
     _report_property_filter(property_id, owner_id, db)
     return _financial_report_payload(db, owner_id, from_date, to_date, property_id)
@@ -702,6 +723,7 @@ def financial_report_csv(
     authenticated: AuthenticatedOwner = Depends(get_authenticated_owner),
     db: Session = Depends(get_db),
 ) -> StreamingResponse:
+    require_owner_plan(db, authenticated.owner.id, "pro")
     owner_id = authenticated.owner.id
     _report_property_filter(property_id, owner_id, db)
     report = _financial_report_payload(db, owner_id, from_date, to_date, property_id)
@@ -727,6 +749,7 @@ def occupancy_report(
     authenticated: AuthenticatedOwner = Depends(get_authenticated_owner),
     db: Session = Depends(get_db),
 ) -> dict:
+    require_owner_plan(db, authenticated.owner.id, "pro")
     _report_period(from_date, to_date)
     owner_id = authenticated.owner.id
     _report_property_filter(property_id, owner_id, db)

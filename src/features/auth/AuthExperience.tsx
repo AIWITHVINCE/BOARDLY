@@ -4,12 +4,13 @@ import boardlyLogo from '../../assets/boardly-logo.png'
 import '../../styles/AuthExperience.css'
 import { confirmPasswordReset, establishSession, formatUserError, getFrontendMode, requestPasswordReset, restoreSession } from './api'
 import type { AuthResponse } from './api'
+import type { OwnerPlanCode } from '../plans/planAccess'
 
 const PILOT_INVITATION_MESSAGE = 'Owner registration is invitation-only during the pilot. Contact the Boardly team for an invitation.'
 
 type Props = {
   onEnterRenter: (nickname: string, notice: string) => void
-  onPreviewOwner: () => void
+  onPreviewOwner: (plan?: OwnerPlanCode) => void
   onOwnerAuthenticated: (session: AuthResponse) => void
   onRenterAuthenticated: (session: AuthResponse) => void
 }
@@ -593,8 +594,8 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated, o
             <p>Boardly lets boarding-house owners start with essential management tools for free. As their business grows, they can upgrade to access advanced financial management and AI-assisted features.</p>
           </div>
         </div>
-        <p className="pricing-disclaimer">Prices shown are monthly subscription prices. Paid plan selection is a frontend preview; payment integration will be available soon.</p>
-        <button className="pricing-dashboard-preview" type="button" onClick={onPreviewOwner}>Preview owner dashboard (mock data)</button>
+        <p className="pricing-disclaimer">Prices shown are monthly. Pro and Premium selections open a sample preview only; no payment or subscription is created.</p>
+        <button className="pricing-dashboard-preview" type="button" onClick={() => onPreviewOwner('free')}>Preview Free owner dashboard (mock data)</button>
       </section>
       {selectedPlan && !connected && <div className="pricing-modal-backdrop" onMouseDown={(event) => {
         if (event.target === event.currentTarget) setSelectedPlan(null)
@@ -603,9 +604,9 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated, o
           <button className="pricing-modal-close" type="button" aria-label="Close plan confirmation" onClick={() => setSelectedPlan(null)}>×</button>
           <span className="pricing-modal-icon" aria-hidden="true">✓</span>
           <h2 id="pricing-modal-title">You selected the {selectedPlan} plan.</h2>
-          <p>Payment integration will be available soon.</p>
-          <small>No payment has been made, and no subscription has been started.</small>
-          <button className="public-register-button large" type="button" onClick={() => setSelectedPlan(null)}>Got it</button>
+          <p>Explore the owner workspace with this plan's sample feature access.</p>
+          <small>This is a mock-data preview. No payment or subscription will be created.</small>
+          <button className="public-register-button large" type="button" onClick={() => { onPreviewOwner(selectedPlan.toLowerCase() as OwnerPlanCode); setSelectedPlan(null) }}>Preview {selectedPlan}</button>
         </section>
       </div>}
     </main>
@@ -630,7 +631,7 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated, o
       <div className="pending-mark">i</div><span className="auth-kicker">OWNER ACCESS</span>
       <h1>{connected ? 'Pilot enrollment is invitation-only.' : 'Owner sign-in isn’t connected yet.'}</h1>
       <p>{connected ? 'Sign in with your invited pilot owner account. New owner accounts require an invitation; public registration is unavailable.' : 'This frontend preview cannot authenticate an owner or look up an application status. Choosing “Continue as Owner” does not grant owner access.'}</p>
-      {!connected && <><div className="security-notice"><strong>Want to explore the owner screens?</strong><span>Open the public sample dashboard preview. It uses mock data and is not an authenticated owner account.</span></div><button className="public-register-button" type="button" onClick={onPreviewOwner}>Preview owner dashboard (mock data)</button></>}
+      {!connected && <><div className="security-notice"><strong>Want to explore the owner screens?</strong><span>Open the public sample dashboard preview. It uses mock data and is not an authenticated owner account.</span></div><button className="public-register-button" type="button" onClick={() => onPreviewOwner('free')}>Preview owner dashboard (mock data)</button></>}
       <button className="auth-back-home owner-access-back" type="button" onClick={openLogin}>Back to log in</button>
     </main>
   </div>

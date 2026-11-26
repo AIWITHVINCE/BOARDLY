@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.core.security import AuthenticatedOwner, get_authenticated_owner, utc_now
 from app.core.money import Money
+from app.core.plan_access import get_owner_plan, owner_local_period
 from app.db.models import (
     AuditEvent,
     RentCharge,
@@ -135,7 +136,13 @@ def totals_for_charge(db: Session, charge_id: UUID, owner_id: UUID) -> tuple[Dec
     return receipts, reversals
 
 
-def charge_payload(db: Session, charge: RentCharge, as_of: date | None = None) -> dict:
+def charge_payload(
+    db: Session,
+    charge: RentCharge,
+    as_of: date | None = None,
+    *,
+    include_overdue: bool = True,
+) -> dict:
     receipts, reversals = totals_for_charge(db, charge.id, charge.owner_id)
     applied = receipts - reversals
     balance = min(charge.amount, max(Decimal("0.00"), charge.amount - applied)) if charge.state == "open" else Decimal("0.00")
@@ -149,7 +156,7 @@ def charge_payload(db: Session, charge: RentCharge, as_of: date | None = None) -
         "paid_amount": f"{max(Decimal('0.00'), applied):.2f}" if charge.state == "open" else "0.00",
         "outstanding_balance": f"{balance:.2f}",
         "status": charge.state,
-        "is_overdue": charge.state == "open" and balance > 0 and charge.due_date < today,
+        "is_overdue": include_overdue and charge.state == "open" and balance > 0 and charge.due_date < today,
         "void_reason": charge.void_reason,
         "voided_at": charge.voided_at.isoformat() if charge.voided_at else None,
         "predecessor_charge_id": str(charge.predecessor_charge_id) if charge.predecessor_charge_id else None,
@@ -214,12 +221,15 @@ def list_assignment_charges(
     )
     if assignment_exists is None:
         raise HTTPException(status_code=404, detail="Room assignment not found.")
+    statement = select(RentCharge).where(RentCharge.assignment_id == assignment_id, RentCharge.owner_id == owner_id)
+    plan = get_owner_plan(db, owner_id)
+    if plan.code == "free":
+        statement = statement.where(RentCharge.period == owner_local_period())
     charges = db.scalars(
-        select(RentCharge)
-        .where(RentCharge.assignment_id == assignment_id, RentCharge.owner_id == owner_id)
+        statement
         .order_by(RentCharge.period.desc(), RentCharge.created_at.desc())
     ).all()
-    return {"items": [charge_payload(db, charge, as_of) for charge in charges]}
+    return {"items": [charge_payload(db, charge, as_of, include_overdue=plan.code != "free") for charge in charges]}
 
 
 @router.get("/rent-charges")
@@ -230,13 +240,20 @@ def list_charges(
     authenticated: AuthenticatedOwner = Depends(get_authenticated_owner),
     db: Session = Depends(get_db),
 ) -> dict:
-    statement = select(RentCharge).where(RentCharge.owner_id == authenticated.owner.id)
+    owner_id = authenticated.owner.id
+    statement = select(RentCharge).where(RentCharge.owner_id == owner_id)
+    plan = get_owner_plan(db, owner_id)
+    if plan.code == "free":
+        current_period = owner_local_period()
+        if period is not None and period != current_period:
+            raise HTTPException(status_code=403, detail="Full rent payment history is available on the Pro plan.")
+        period = current_period
     if period is not None:
         statement = statement.where(RentCharge.period == period)
     if assignment_id is not None:
         statement = statement.where(RentCharge.assignment_id == assignment_id)
     charges = db.scalars(statement.order_by(RentCharge.due_date, RentCharge.period)).all()
-    return {"items": [charge_payload(db, charge, as_of) for charge in charges]}
+    return {"items": [charge_payload(db, charge, as_of, include_overdue=plan.code != "free") for charge in charges]}
 
 
 @router.post("/assignments/{assignment_id}/rent-charges", status_code=201)
@@ -254,6 +271,9 @@ def create_charge(
     )
     if assignment is None:
         raise HTTPException(status_code=404, detail="Room assignment not found.")
+    plan = get_owner_plan(db, owner_id)
+    if plan.code == "free" and payload.period != owner_local_period():
+        raise HTTPException(status_code=403, detail="Free plan rent tracking is limited to the current month.")
     duplicate = db.scalar(
         select(RentCharge.id).where(
             RentCharge.assignment_id == assignment_id,
@@ -294,7 +314,7 @@ def create_charge(
     add_audit(db, authenticated, "rent_charge_created", "rent_charge", charge.id)
     _commit_or_conflict(db, "A non-void charge already exists for this rental period.")
     db.refresh(charge)
-    return charge_payload(db, charge)
+    return charge_payload(db, charge, include_overdue=plan.code != "free")
 
 
 @router.get("/rent-charges/{charge_id}")
@@ -305,7 +325,10 @@ def get_charge(
     db: Session = Depends(get_db),
 ) -> dict:
     charge = owned_charge(db, charge_id, authenticated.owner.id)
-    return charge_payload(db, charge, as_of)
+    plan = get_owner_plan(db, authenticated.owner.id)
+    if plan.code == "free" and charge.period != owner_local_period():
+        raise HTTPException(status_code=403, detail="Full rent payment history is available on the Pro plan.")
+    return charge_payload(db, charge, as_of, include_overdue=plan.code != "free")
 
 
 @router.post("/rent-charges/{charge_id}/void")
@@ -316,6 +339,9 @@ def void_charge(
     db: Session = Depends(get_db),
 ) -> dict:
     charge = owned_charge(db, charge_id, authenticated.owner.id, lock=True)
+    plan = get_owner_plan(db, authenticated.owner.id)
+    if plan.code == "free" and charge.period != owner_local_period():
+        raise HTTPException(status_code=403, detail="Full rent payment history is available on the Pro plan.")
     if charge.state == "void":
         raise HTTPException(status_code=409, detail="The rent charge is already void.")
     receipts, reversals = totals_for_charge(db, charge.id, charge.owner_id)
@@ -327,7 +353,7 @@ def void_charge(
     add_audit(db, authenticated, "rent_charge_voided", "rent_charge", charge.id, payload.reason)
     db.commit()
     db.refresh(charge)
-    return charge_payload(db, charge)
+    return charge_payload(db, charge, include_overdue=plan.code != "free")
 
 
 @router.get("/rent-charges/{charge_id}/receipts")
@@ -337,6 +363,9 @@ def list_receipts(
     db: Session = Depends(get_db),
 ) -> dict:
     charge = owned_charge(db, charge_id, authenticated.owner.id)
+    plan = get_owner_plan(db, authenticated.owner.id)
+    if plan.code == "free" and charge.period != owner_local_period():
+        raise HTTPException(status_code=403, detail="Full rent payment history is available on the Pro plan.")
     receipts = db.scalars(
         select(RentReceipt)
         .where(RentReceipt.charge_id == charge.id, RentReceipt.owner_id == authenticated.owner.id)
@@ -353,6 +382,12 @@ def create_receipt(
     db: Session = Depends(get_db),
 ) -> dict:
     charge = owned_charge(db, charge_id, authenticated.owner.id, lock=True)
+    plan = get_owner_plan(db, authenticated.owner.id)
+    if plan.code == "free" and (
+        charge.period != owner_local_period()
+        or payload.received_date.strftime("%Y-%m") != owner_local_period()
+    ):
+        raise HTTPException(status_code=403, detail="Free plan rent tracking is limited to the current month.")
     if charge.state != "open":
         raise HTTPException(status_code=409, detail="Receipts cannot be applied to a void charge.")
     receipts, reversals = totals_for_charge(db, charge.id, charge.owner_id)
@@ -391,6 +426,15 @@ def reverse_receipt(
     )
     if receipt_ref is None:
         raise HTTPException(status_code=404, detail="Rent receipt not found.")
+    charge_period = db.scalar(
+        select(RentCharge.period).where(
+            RentCharge.id == receipt_ref.charge_id,
+            RentCharge.owner_id == owner_id,
+        )
+    )
+    plan = get_owner_plan(db, owner_id)
+    if plan.code == "free" and charge_period != owner_local_period():
+        raise HTTPException(status_code=403, detail="Full rent payment history is available on the Pro plan.")
     # Lock the charge to serialize all balance mutations, then lock the receipt
     # and calculate cumulative reversals in the same transaction.
     charge = owned_charge(db, receipt_ref.charge_id, owner_id, lock=True)

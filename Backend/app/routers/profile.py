@@ -63,6 +63,8 @@ def _serialize_profile(db: Session, authenticated: AuthenticatedOwner) -> dict[s
             "plan_name": plan.name,
             "monthly_price": str(plan.monthly_price),
             "currency": plan.currency,
+            "max_properties": plan.max_properties,
+            "max_rooms": plan.max_rooms,
         } if plan and subscription_record else None,
     }
 

@@ -11,12 +11,13 @@ from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core.logging_config import configure_logging
 from app.core.property_image_storage import delete_property_image, image_path, save_property_image
+from app.core.plan_access import get_owner_plan
 from app.core.security import AuthenticatedOwner, get_authenticated_owner
 from app.core.settings import get_settings
 from app.db.models import AuditEvent, Property, PropertyAmenity, PropertyPolicy, Room, RoomAmenity, RoomAssignment, StayRequest
@@ -570,6 +571,15 @@ def create_property(
             status_code=403,
             detail="Owner verification is required to publish a property.",
         )
+    plan = get_owner_plan(db, authenticated.owner.id, lock_subscription=True)
+    property_count = db.scalar(
+        select(func.count(Property.id)).where(Property.owner_id == authenticated.owner.id)
+    ) or 0
+    if plan.max_properties is not None and property_count >= plan.max_properties:
+        raise HTTPException(
+            status_code=403,
+            detail=f"Your {plan.name} plan allows up to {plan.max_properties} property. Upgrade your plan to add another.",
+        )
     image_storage_key = save_property_image(image)
     try:
         values = payload.model_dump(exclude={"amenities", "curfew", "gender_policy"})
@@ -773,6 +783,15 @@ def create_room(
     )
     if property_exists is None:
         raise HTTPException(status_code=404, detail="Property not found.")
+    plan = get_owner_plan(db, authenticated.owner.id, lock_subscription=True)
+    room_count = db.scalar(
+        select(func.count(Room.id)).where(Room.owner_id == authenticated.owner.id)
+    ) or 0
+    if plan.max_rooms is not None and room_count >= plan.max_rooms:
+        raise HTTPException(
+            status_code=403,
+            detail=f"Your {plan.name} plan allows up to {plan.max_rooms} rooms. Upgrade your plan to add another.",
+        )
     image_storage_key = save_property_image(image) if image is not None else None
     try:
         room = Room(

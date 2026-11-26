@@ -53,11 +53,11 @@ export type DashboardSummary = {
   rooms: { total: number; occupied: number }
   rent_charges_due: string
   rent_received_net: string
-  other_income_received: string
-  expenses_paid: string
-  outstanding_as_of_end: string
-  overdue_as_of_end: string
-  net_cash_result: string
+  other_income_received: string | null
+  expenses_paid: string | null
+  outstanding_as_of_end: string | null
+  overdue_as_of_end: string | null
+  net_cash_result: string | null
 }
 
 export type RecentPayment = {

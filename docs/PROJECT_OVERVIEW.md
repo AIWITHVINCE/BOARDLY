@@ -163,6 +163,14 @@ Boardly plans to use a **freemium subscription model**.
 
 These are proposed prices and feature tiers. They must be validated through actual MVP usage and willingness-to-pay testing before being treated as a proven business model.
 
+### MVP plan access behavior
+
+- New authenticated owner accounts are assigned to Free. The backend enforces the plan's property and room creation limits and restricts Pro financial and report APIs for Free accounts.
+- Free rent tracking is limited to the current month; full rent history is a Pro feature. Profile, settings, verification, and privacy/account controls remain available on every plan.
+- In the sample-data preview, owners can preview Free, Pro, or Premium feature access. Preview plan selection is temporary and uses fictional data; it does not create or change a subscription.
+- Pro and Premium subscription activation and payment processing are not implemented. AI integrations are also not implemented; the Premium AI screen remains a demonstration only.
+- The pricing page currently displays ₱99/month for Pro and ₱199/month for Premium, which differs from the proposed ₱100/₱190 figures above. The owner has not selected a final price.
+
 ## 9. Initial Market Focus
 
 Boardly's initial target market is boarding-house owners and operators in Surigao del Sur, Philippines, with students and workers as secondary users.

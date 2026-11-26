@@ -4022,3 +4022,22 @@ h1 { color: #111d31; font-size: clamp(28px, 2.4vw, 36px); }
   .connected-owner-account-menu > summary { gap: 4px; padding: 4px; }
   .connected-owner-account-menu .avatar { width: 34px; height: 34px; flex-basis: 34px; }
 }
+
+.preview-plan-badge { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 3px 8px; padding: 10px 12px; border: 1px solid #e0e9e1; border-radius: 12px; background: #f5f9f5; }
+.preview-plan-badge > span { color: #738274; font-size: 9px; font-weight: 800; letter-spacing: .1em; }
+.preview-plan-badge > strong { grid-column: 1; color: #264b39; font-size: 14px; }
+.preview-plan-badge > button { grid-column: 2; grid-row: 1 / span 2; padding: 6px 8px; border: 1px solid #d5e1d7; border-radius: 8px; background: #fff; color: #3e6f53; cursor: pointer; font: inherit; font-size: 10px; font-weight: 700; }
+.preview-plan-badge > button:hover { border-color: #80ae8d; background: #eef7f0; }
+.preview-plan-gate { display: grid; max-width: 650px; justify-items: start; gap: 12px; padding: clamp(24px, 5vw, 42px); margin: clamp(24px, 6vh, 70px) auto; text-align: left; }
+.preview-plan-gate-icon { display: grid; width: 48px; height: 48px; place-items: center; border-radius: 15px; background: color-mix(in srgb, var(--boardly-accent, #315fce) 12%, white); color: var(--boardly-accent, #315fce); font-size: 23px; }
+.preview-plan-gate h1 { margin: 0; color: var(--connected-ink, #17283e); font-size: clamp(23px, 3vw, 30px); letter-spacing: -.04em; }
+.preview-plan-gate p { max-width: 450px; margin: 0 0 4px; color: var(--connected-muted, #617188); line-height: 1.6; }
+.basic-owner-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.basic-owner-dashboard-grid { margin-top: 20px; }
+.basic-owner-dashboard-grid > .panel { padding: 20px; }
+.basic-plan-note { margin: 15px 0 0; color: var(--connected-muted, #617188); font-size: 12px; }
+.basic-payment-status { color: #68778a; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.basic-payment-status.is-paid { color: #187347; }
+.basic-owner-dashboard-grid .button-secondary { margin-top: 14px; }
+@media (max-width: 760px) { .basic-owner-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 520px) { .basic-owner-stats { grid-template-columns: 1fr; } .preview-plan-gate { margin-top: 14px; } }

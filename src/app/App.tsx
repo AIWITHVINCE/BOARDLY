@@ -20,6 +20,8 @@ import ReviewerDashboard from '../features/verification/ReviewerDashboard'
 import AccountPrivacyControls from '../features/account/AccountPrivacyControls'
 import PrivacyClosureDashboard from '../features/account/PrivacyClosureDashboard'
 import OwnerProfile from '../features/account/OwnerProfile'
+import { canUseOwnerPlanFeature, minimumPlanForFeature, normalizeOwnerPlan, ownerPlanNames } from '../features/plans/planAccess'
+import type { OwnerPlanCode, OwnerPlanFeature } from '../features/plans/planAccess'
 
 const AuthExperience = lazy(() => import('../features/auth/AuthExperience'))
 
@@ -351,6 +353,25 @@ const renterNavItems: { label: string; icon: IconName }[] = [
   { label: 'Messages', icon: 'message' },
 ]
 
+const previewNavFeatures: Partial<Record<string, OwnerPlanFeature>> = {
+  Expenses: 'expenses',
+  'Financial Overview': 'financial_overview',
+  Reports: 'reports',
+  Vacancies: 'vacancy_insights',
+  'AI Assistant': 'ai_assistant',
+}
+
+function PreviewPlanGate({ feature, plan, onViewPlans }: { feature: OwnerPlanFeature; plan: OwnerPlanCode; onViewPlans: () => void }) {
+  const requiredPlan = minimumPlanForFeature(feature)
+  return <section className="panel preview-plan-gate" aria-labelledby="preview-plan-gate-title">
+    <span className="preview-plan-gate-icon" aria-hidden="true">✦</span>
+    <span className="detail-eyebrow">{ownerPlanNames[requiredPlan].toUpperCase()} FEATURE</span>
+    <h1 id="preview-plan-gate-title">Included with {ownerPlanNames[requiredPlan]}</h1>
+    <p>This sample workspace is using the {ownerPlanNames[plan]} plan. Compare plans to preview this feature.</p>
+    <button className="button button-primary" type="button" onClick={onViewPlans}>Compare plans</button>
+  </section>
+}
+
 function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
   const paths: Record<IconName, ReactNode> = {
     grid: <><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></>,
@@ -476,7 +497,7 @@ function isGenderPolicy(value: string): value is GenderPolicy {
     || value === 'Separate rooms for men and women'
 }
 
-function ConnectedOwnerDashboard() {
+function ConnectedOwnerDashboard({ planCode }: { planCode: OwnerPlanCode }) {
   const [summary, setSummary] = useState<DashboardSummary | null>(null)
   const [properties, setProperties] = useState<PropertyOption[]>([])
   const [selectedPropertyId, setSelectedPropertyId] = useState('')
@@ -527,7 +548,7 @@ function ConnectedOwnerDashboard() {
   const occupiedRooms = summary?.rooms.occupied ?? rooms.filter((room) => room.status === 'occupied').length
   const totalRooms = summary?.rooms.total ?? rooms.length
   const occupancy = totalRooms > 0 ? Math.round((occupiedRooms / totalRooms) * 100) : 0
-  const money = (value: string | undefined) => formatPeso(Number(value ?? 0))
+  const money = (value: string | null | undefined) => formatPeso(Number(value ?? 0))
 
   return <section aria-labelledby="connected-dashboard-title">
     <div className="welcome-row page-heading">
@@ -542,16 +563,33 @@ function ConnectedOwnerDashboard() {
     <section className="stats-grid" aria-label="Live property summary">
       <article className="stat-card"><div className="stat-heading"><span>Occupancy</span><span className="stat-icon icon-lilac"><Icon name="door" size={17} /></span></div><div className="stat-value">{occupancy}<span className="stat-unit">%</span></div><div className="stat-foot"><span>{occupiedRooms} occupied</span><span className="stat-foot-end">{totalRooms} total rooms</span></div></article>
       <article className="stat-card"><div className="stat-heading"><span>Rent received</span><span className="stat-icon icon-green"><Icon name="receipt" size={17} /></span></div><div className="stat-value money">{money(summary?.rent_received_net)}</div><div className="stat-foot"><span>Cash basis</span><span className="stat-foot-end">This period</span></div></article>
-      <article className="stat-card"><div className="stat-heading"><span>Outstanding</span><span className="stat-icon icon-amber"><Icon name="clock" size={17} /></span></div><div className="stat-value money">{money(summary?.outstanding_as_of_end)}</div><div className="stat-foot"><span>{money(summary?.overdue_as_of_end)} overdue</span><span className="stat-foot-end">Needs follow-up</span></div></article>
-      <article className="stat-card"><div className="stat-heading"><span>Net cash result</span><span className="stat-icon icon-green"><Icon name="chart" size={17} /></span></div><div className="stat-value money">{money(summary?.net_cash_result)}</div><div className="stat-foot"><span>{money(summary?.expenses_paid)} expenses</span><span className="stat-foot-end">This period</span></div></article>
+      {planCode !== 'free' && <><article className="stat-card"><div className="stat-heading"><span>Outstanding</span><span className="stat-icon icon-amber"><Icon name="clock" size={17} /></span></div><div className="stat-value money">{money(summary?.outstanding_as_of_end)}</div><div className="stat-foot"><span>{money(summary?.overdue_as_of_end)} overdue</span><span className="stat-foot-end">Needs follow-up</span></div></article>
+      <article className="stat-card"><div className="stat-heading"><span>Net cash result</span><span className="stat-icon icon-green"><Icon name="chart" size={17} /></span></div><div className="stat-value money">{money(summary?.net_cash_result)}</div><div className="stat-foot"><span>{money(summary?.expenses_paid)} expenses</span><span className="stat-foot-end">This period</span></div></article></>}
     </section>
 
     <div className="connected-dashboard-grid">
       <section className="panel"><div className="panel-heading"><div><h2>Your properties</h2><p>Properties and rooms saved to your account.</p></div><span className="request-status status-accepted">{properties.length} {properties.length === 1 ? 'property' : 'properties'}</span></div>
         {properties.length === 0 ? <div className="empty-state"><strong>No properties yet</strong><p>Use the property setup section below to create your first property.</p></div> : <div className="connected-property-list">{properties.map((property) => { const propertyRooms = property.rooms ?? []; const propertyOccupied = propertyRooms.filter((room) => room.status === 'occupied').length; return <article className="connected-property-card" key={property.id}><div><strong>{property.name}</strong><p>{propertyRooms.length} {propertyRooms.length === 1 ? 'room' : 'rooms'} · {propertyOccupied} occupied</p></div><span>{propertyRooms.length - propertyOccupied} available</span></article> })}</div>}
       </section>
-      <section className="panel"><div className="panel-heading"><div><h2>Financial snapshot</h2><p>Deterministic backend totals for the selected property and period.</p></div></div><dl className="connected-financial-list"><div><dt>Rent charges due</dt><dd>{money(summary?.rent_charges_due)}</dd></div><div><dt>Other income</dt><dd>{money(summary?.other_income_received)}</dd></div><div><dt>Expenses paid</dt><dd>{money(summary?.expenses_paid)}</dd></div><div><dt>Calculation basis</dt><dd>{summary?.basis ?? 'Cash'}</dd></div></dl></section>
+      {planCode !== 'free' && <section className="panel"><div className="panel-heading"><div><h2>Financial snapshot</h2><p>Deterministic backend totals for the selected property and period.</p></div></div><dl className="connected-financial-list"><div><dt>Rent charges due</dt><dd>{money(summary?.rent_charges_due)}</dd></div><div><dt>Other income</dt><dd>{money(summary?.other_income_received)}</dd></div><div><dt>Expenses paid</dt><dd>{money(summary?.expenses_paid)}</dd></div><div><dt>Calculation basis</dt><dd>{summary?.basis ?? 'Cash'}</dd></div></dl></section>}
       <section className="panel"><div className="panel-heading"><div><h2>Recent rent payments</h2><p>Owner-recorded payments for the selected property.</p></div></div>{recentPayments.length === 0 ? <div className="empty-state"><strong>No recorded payments yet</strong><p>Payments will appear here after a rent receipt is recorded.</p></div> : <div className="connected-payment-list">{recentPayments.map((payment) => <article key={payment.id} className="connected-payment-row"><div><strong>{payment.tenant_name}</strong><p>{payment.room_name} Â· received {payment.received_date}</p></div><strong>{money(payment.net_amount)}</strong></article>)}</div>}</section>
+    </div>
+  </section>
+}
+
+function BasicOwnerDashboard({ rooms, tenants, onNavigate }: { rooms: Room[]; tenants: Tenant[]; onNavigate: (section: string) => void }) {
+  const occupied = rooms.filter((room) => room.status === 'Occupied').length
+  const collected = tenants.filter((tenant) => tenant.status === 'Paid').reduce((total, tenant) => total + tenant.amount, 0)
+  return <section aria-labelledby="basic-owner-dashboard-title">
+    <div className="welcome-row page-heading"><div><span className="eyebrow">FREE PLAN OVERVIEW</span><h1 id="basic-owner-dashboard-title">Your boarding house at a glance</h1><p className="welcome-copy">A simple view of your rooms, tenants, and recorded rent.</p></div></div>
+    <section className="stats-grid basic-owner-stats" aria-label="Basic property summary">
+      <article className="stat-card"><div className="stat-heading"><span>Room occupancy</span><span className="stat-icon icon-lilac"><Icon name="door" size={17} /></span></div><div className="stat-value">{rooms.length ? Math.round(occupied / rooms.length * 100) : 0}<span className="stat-unit">%</span></div><div className="stat-foot">{occupied} occupied · {rooms.length} total rooms</div></article>
+      <article className="stat-card"><div className="stat-heading"><span>Rent recorded</span><span className="stat-icon icon-green"><Icon name="receipt" size={17} /></span></div><div className="stat-value money">{formatPeso(collected)}</div><div className="stat-foot">From your tenant records</div></article>
+      <article className="stat-card"><div className="stat-heading"><span>Tenant records</span><span className="stat-icon icon-blue"><Icon name="users" size={17} /></span></div><div className="stat-value">{tenants.length}</div><div className="stat-foot">Across your rooms</div></article>
+    </section>
+    <div className="connected-dashboard-grid basic-owner-dashboard-grid">
+      <section className="panel"><div className="panel-heading"><div><h2>Rooms</h2><p>Occupancy status for your Free plan allowance.</p></div><button className="text-link" type="button" onClick={() => onNavigate('Rooms')}>Manage rooms →</button></div><div className="connected-property-list">{rooms.map((room) => <article className="connected-property-card" key={room.name}><div><strong>{room.name}</strong><p>Room {room.room_number} · {room.type}</p></div><span>{room.status}</span></article>)}</div><p className="basic-plan-note">Free includes one property and up to five rooms.</p></section>
+      <section className="panel"><div className="panel-heading"><div><h2>Recent rent status</h2><p>Basic rent tracking from your tenant records.</p></div><button className="text-link" type="button" onClick={() => onNavigate('Payments')}>View payments →</button></div>{tenants.length ? <div className="connected-payment-list">{tenants.slice(0, 5).map((tenant) => <article key={tenant.name} className="connected-payment-row"><div><strong>{tenant.name}</strong><p>{tenant.room}</p></div><span className={`basic-payment-status${tenant.status === 'Paid' ? ' is-paid' : ''}`}>{tenant.status === 'Paid' ? 'Recorded' : 'Not recorded'}</span></article>)}</div> : <p className="reports-empty-copy">Add a tenant to start tracking rent.</p>}<button className="button button-secondary" type="button" onClick={() => onNavigate('Tenants')}>Manage tenants</button></section>
     </div>
   </section>
 }
@@ -753,6 +791,14 @@ function AuthenticatedOwnerWorkspace({
 }) {
   const [logoutError, setLogoutError] = useState('')
   const [activeSection, setActiveSection] = useState<ConnectedOwnerSection>('Dashboard')
+  const [planCode, setPlanCode] = useState<OwnerPlanCode>('free')
+  useEffect(() => {
+    let active = true
+    void authRequest<{ subscription: { plan_code: string } | null }>('/api/v1/owner/profile')
+      .then((profile) => { if (active) setPlanCode(normalizeOwnerPlan(profile.subscription?.plan_code)) })
+      .catch(() => { if (active) setPlanCode('free') })
+    return () => { active = false }
+  }, [])
   const handleLogout = async () => {
     setLogoutError('')
     try {
@@ -770,7 +816,7 @@ function AuthenticatedOwnerWorkspace({
     { label: 'Tenants', icon: 'users' },
     { label: 'Stay requests', icon: 'clock' },
     { label: 'Finance', icon: 'chart' },
-    { label: 'Reports', icon: 'receipt' },
+    ...(planCode === 'free' ? [] : [{ label: 'Reports' as const, icon: 'receipt' as const }]),
     { label: 'Verification', icon: 'shield' },
   ]
 
@@ -787,13 +833,13 @@ function AuthenticatedOwnerWorkspace({
       <div className="connected-owner-sidebar-spacer" />
     </aside>
     <main className="connected-owner-main" id="connected-dashboard">
-      <header className="connected-owner-header"><div><span className="eyebrow">AUTHENTICATED OWNER WORKSPACE</span><strong>Boardly owner workspace</strong><span className="connected-owner-section-title">{activeSection}</span></div><details className="connected-owner-account-menu"><summary><span className="avatar owner-avatar">{session.email.slice(0, 2).toUpperCase()}</span><span className="connected-owner-account-copy"><strong>{session.email}</strong><small>{session.is_verified ? 'Verified owner' : 'Owner account'}</small></span><Icon name="chevron" size={15} /></summary><div className="connected-owner-account-dropdown"><button type="button" onClick={(event) => { setActiveSection('Profile'); event.currentTarget.closest('details')?.removeAttribute('open') }}><Icon name="users" size={16} />Profile</button><button type="button" onClick={(event) => { setActiveSection('Settings'); event.currentTarget.closest('details')?.removeAttribute('open') }}><Icon name="settings" size={16} />Settings</button><div className="connected-owner-menu-divider" /><button className="is-logout" type="button" onClick={() => void handleLogout()}><span aria-hidden="true">↪</span>Log out</button></div></details></header>
+      <header className="connected-owner-header"><div><span className="eyebrow">AUTHENTICATED OWNER WORKSPACE</span><strong>Boardly owner workspace</strong><span className="connected-owner-section-title">{activeSection}</span></div><details className="connected-owner-account-menu"><summary><span className="avatar owner-avatar">{session.email.slice(0, 2).toUpperCase()}</span><span className="connected-owner-account-copy"><strong>{session.email}</strong><small>{ownerPlanNames[planCode]} plan · {session.is_verified ? 'Verified owner' : 'Owner account'}</small></span><Icon name="chevron" size={15} /></summary><div className="connected-owner-account-dropdown"><button type="button" onClick={(event) => { setActiveSection('Profile'); event.currentTarget.closest('details')?.removeAttribute('open') }}><Icon name="users" size={16} />Profile</button><button type="button" onClick={(event) => { setActiveSection('Settings'); event.currentTarget.closest('details')?.removeAttribute('open') }}><Icon name="settings" size={16} />Settings</button><div className="connected-owner-menu-divider" /><button className="is-logout" type="button" onClick={() => void handleLogout()}><span aria-hidden="true">↪</span>Log out</button></div></details></header>
       {logoutError && <p role="alert" className="connected-owner-alert">{logoutError}</p>}
-      {activeSection === 'Dashboard' && <ConnectedOwnerDashboard />}
+      {activeSection === 'Dashboard' && <ConnectedOwnerDashboard planCode={planCode} />}
       {activeSection === 'Properties & rooms' && <OwnerPropertySetup />}
       {activeSection === 'Tenants' && <TenantManagement />}
       {activeSection === 'Stay requests' && <OwnerStayRequests />}
-      {activeSection === 'Finance' && <FinanceManagement />}
+      {activeSection === 'Finance' && <FinanceManagement planCode={planCode} />}
       {activeSection === 'Reports' && <ReportsManagement />}
       {activeSection === 'Verification' && <VerificationManagement />}
       {activeSection === 'Profile' && <OwnerProfile email={session.email} />}
@@ -813,6 +859,7 @@ function App() {
   const [authenticatedSession, setAuthenticatedSession] = useState<AuthResponse | null>(null)
   const [closureReceipt, setClosureReceipt] = useState<string | null>(null)
   const [activeNav, setActiveNav] = useState('Dashboard')
+  const [previewPlan, setPreviewPlan] = useState<OwnerPlanCode>('free')
   const [dashboardData, setDashboardData] = useState(loadDashboardData)
   const [appMode, setAppMode] = useState<'owner' | 'renter'>('owner')
   const [appearance, setAppearance] = useState(loadAppearancePreference)
@@ -957,9 +1004,16 @@ function App() {
     setClosureReceipt(requestId)
   }, [])
 
-  const { tenants, rooms, expenses } = dashboardData
+  const allPreviewRooms = dashboardData.rooms
+  const rooms = appMode === 'owner' && previewPlan === 'free' ? allPreviewRooms.slice(0, 5) : allPreviewRooms
+  const tenants = dashboardData.tenants.filter((tenant) => appMode !== 'owner' || previewPlan !== 'free' || rooms.some((room) => room.name === tenant.room))
+  const expenses = previewPlan === 'free' && appMode === 'owner' ? [] : dashboardData.expenses
   const listingSourceLabel = frontendMode.kind === 'connected' ? 'Live listings' : 'Demo listings'
-  const visibleNavItems = appMode === 'owner' ? ownerNavItems : renterNavItems
+  const visibleNavItems = appMode === 'owner'
+    ? ownerNavItems.filter((item) => !previewNavFeatures[item.label] || canUseOwnerPlanFeature(previewPlan, previewNavFeatures[item.label]!))
+    : renterNavItems
+  const restrictedPreviewFeature = appMode === 'owner' ? previewNavFeatures[activeNav] : undefined
+  const showPreviewPlanGate = Boolean(restrictedPreviewFeature && !canUseOwnerPlanFeature(previewPlan, restrictedPreviewFeature))
   const pendingRequests = dashboardData.requests.filter((request) => request.status === 'Pending')
   const renterRequests = dashboardData.requests.filter((request) => request.renterName.toLowerCase() === renterName.trim().toLowerCase())
   const acceptedRenterRequests = renterRequests.filter((request) => request.status === 'Accepted')
@@ -1058,11 +1112,12 @@ function App() {
   const visibleTenants = tenants.filter((tenant) => {
     const search = tenantSearch.trim().toLowerCase()
     const matchesSearch = !search || tenant.name.toLowerCase().includes(search) || tenant.room.toLowerCase().includes(search)
+    const selectedPaymentFilter = previewPlan === 'free' && paymentFilter === 'Overdue' ? 'All payments' : paymentFilter
     const matchesFilter = activeNav !== 'Payments'
-      || paymentFilter === 'All payments'
-      || (paymentFilter === 'Paid' && tenant.status === 'Paid')
-      || (paymentFilter === 'Due soon' && tenant.status === 'Due soon')
-      || (paymentFilter === 'Overdue' && tenant.status === 'Overdue')
+      || selectedPaymentFilter === 'All payments'
+      || (selectedPaymentFilter === 'Paid' && tenant.status === 'Paid')
+      || (selectedPaymentFilter === 'Due soon' && tenant.status === 'Due soon')
+      || (selectedPaymentFilter === 'Overdue' && tenant.status === 'Overdue')
     return matchesSearch && matchesFilter
   })
 
@@ -1274,6 +1329,8 @@ function App() {
       ? rooms.map((room) => room.name === request.roomName ? { ...room, status: 'Occupied' as const, tenant: request.renterName } : room)
       : [...rooms, {
         name: request.roomName,
+        room_number: request.roomName.match(/\bRoom\s+([A-Za-z0-9-]+)/i)?.[1] ?? 'NEW',
+        bed_count: 1,
         type: 'Boarding room',
         rent: request.monthlyRent,
         status: 'Occupied' as const,
@@ -1354,6 +1411,10 @@ function App() {
         rooms: dashboardData.rooms.map((item) => item.name === room.name ? { ...item, status: 'Occupied', tenant: name } : item),
       })
     } else if (modal?.type === 'room') {
+      if (appMode === 'owner' && previewPlan === 'free' && dashboardData.rooms.length >= 5) {
+        setModalError('The Free plan includes up to five rooms. Compare plans to preview a higher room limit.')
+        return
+      }
       const name = value('name')
       const roomNumber = value('roomNumber')
       const bedCount = Number(value('bedCount'))
@@ -1444,8 +1505,9 @@ function App() {
     setDashboardVisible(true)
   }
 
-  const previewOwnerDashboard = () => {
+  const previewOwnerDashboard = (plan: OwnerPlanCode = 'free') => {
     scrollDemoContentToTop()
+    setPreviewPlan(normalizeOwnerPlan(plan))
     setAppMode('owner')
     setActiveNav('Dashboard')
     setNotice('Welcome back.')
@@ -1456,6 +1518,7 @@ function App() {
     scrollDemoContentToTop()
     setDashboardVisible(false)
     setActiveNav('Dashboard')
+    setPreviewPlan('free')
     const freshData = loadDashboardData()
     setDashboardData(freshData)
     setLocationDraft(freshData.location)
@@ -1513,6 +1576,7 @@ function App() {
         </a>
 
         <div className="side-label">{appMode === 'owner' ? 'OWNER WORKSPACE' : 'ROOM FINDER'}</div>
+        {appMode === 'owner' && <div className="preview-plan-badge"><span>DEMO PLAN</span><strong>{ownerPlanNames[previewPlan]}</strong><button type="button" onClick={exitOwnerPreview}>View plans</button></div>}
         <nav className="side-nav" aria-label="Main navigation">
           {visibleNavItems.map((item) => (
             <button
@@ -1569,7 +1633,7 @@ function App() {
         <div className="dashboard-content">
           {notice && <div className="storage-notice" role="status">{notice}</div>}
           <div key={activeNav} className="page-motion">
-          {activeNav === 'Dashboard' ? <>
+          {showPreviewPlanGate ? <PreviewPlanGate feature={restrictedPreviewFeature!} plan={previewPlan} onViewPlans={exitOwnerPreview} /> : activeNav === 'Dashboard' && appMode === 'owner' && previewPlan === 'free' ? <BasicOwnerDashboard rooms={rooms} tenants={tenants} onNavigate={setActiveNav} /> : activeNav === 'Dashboard' ? <>
           <section className="welcome-row">
             <div>
               <div className="eyebrow">{currentDayLabel()} <span className="eyebrow-spark">✳</span></div>
@@ -1701,7 +1765,7 @@ function App() {
               eyebrow="PROPERTY MANAGEMENT"
               title="Rooms"
               description="See what’s occupied, available, or reserved across Boardly Residence."
-              action={<button className="button button-primary" type="button" onClick={() => openModal({ type: 'room' })}><Icon name="plus" size={17} /> Add a room</button>}
+              action={previewPlan === 'free' && dashboardData.rooms.length >= 5 ? <span className="basic-plan-note">Free room limit reached · <button className="text-link" type="button" onClick={exitOwnerPreview}>Compare plans</button></span> : <button className="button button-primary" type="button" onClick={() => openModal({ type: 'room' })}><Icon name="plus" size={17} /> Add a room</button>}
             />
             <section className="stats-grid section-stats" aria-label="Room summary">
               <article className="stat-card"><div className="stat-heading"><span>Total rooms</span><span className="stat-icon icon-blue"><Icon name="door" /></span></div><div className="stat-value">{roomCount}</div><div className="stat-foot">Across Boardly Residence</div></article>
@@ -1760,24 +1824,23 @@ function App() {
             <PageHeading
               eyebrow="RENT TRACKING"
               title="Payments"
-              description="Track rent received and follow up on payments that need attention."
-              action={<button className="button button-secondary" type="button" onClick={downloadReport}><Icon name="download" size={16} /> Export report</button>}
+              description={previewPlan === 'free' ? 'Record whether rent has been received for each tenant.' : 'Track rent received and follow up on payments that need attention.'}
+              action={previewPlan === 'free' ? undefined : <button className="button button-secondary" type="button" onClick={downloadReport}><Icon name="download" size={16} /> Export report</button>}
             />
             <section className="stats-grid section-stats" aria-label="Payment summary">
               <article className="stat-card"><div className="stat-heading"><span>Collected</span><span className="stat-icon icon-green"><Icon name="receipt" /></span></div><div className="stat-value money">{formatPeso(collectedRent)}</div><div className="stat-foot">of {formatPeso(expectedRent)} expected this month</div></article>
-              <article className="stat-card"><div className="stat-heading"><span>Outstanding</span><span className="stat-icon icon-amber"><Icon name="clock" /></span></div><div className="stat-value money">{formatPeso(outstandingRent)}</div><div className="stat-foot">{formatPeso(pendingRent)} pending · {formatPeso(overdueRent)} overdue</div></article>
               <article className="stat-card"><div className="stat-heading"><span>Paid</span><span className="stat-icon icon-blue"><Icon name="users" /></span></div><div className="stat-value">{paidTenantCount} <span className="stat-unit">/ {expectedTenantCount}</span></div><div className="stat-foot">Tenants paid this month</div></article>
-              <article className="stat-card"><div className="stat-heading"><span>Overdue</span><span className="stat-icon icon-rose"><Icon name="clock" /></span></div><div className="stat-value">{tenants.filter((tenant) => tenant.status === 'Overdue').length}</div><div className="stat-foot">{formatPeso(overdueRent)} past due</div></article>
+              {previewPlan !== 'free' && <><article className="stat-card"><div className="stat-heading"><span>Outstanding</span><span className="stat-icon icon-amber"><Icon name="clock" /></span></div><div className="stat-value money">{formatPeso(outstandingRent)}</div><div className="stat-foot">{formatPeso(pendingRent)} pending · {formatPeso(overdueRent)} overdue</div></article><article className="stat-card"><div className="stat-heading"><span>Overdue</span><span className="stat-icon icon-rose"><Icon name="clock" /></span></div><div className="stat-value">{tenants.filter((tenant) => tenant.status === 'Overdue').length}</div><div className="stat-foot">{formatPeso(overdueRent)} past due</div></article></>}
             </section>
             <section className="panel section-panel">
               <div className="panel-header section-panel-header">
-                <div><h2>{currentMonthLabel()} rent payments</h2><p>Monthly due dates and payment status by tenant</p></div>
-                <label className="filter-select"><span className="sr-only">Filter payments</span><select value={paymentFilter} onChange={(event) => setPaymentFilter(event.target.value)}><option>All payments</option><option>Paid</option><option>Due soon</option><option>Overdue</option></select><Icon name="chevron" size={15} /></label>
+                <div><h2>{currentMonthLabel()} rent payments</h2><p>{previewPlan === 'free' ? 'Record whether rent has been received.' : 'Monthly due dates and payment status by tenant'}</p></div>
+                <label className="filter-select"><span className="sr-only">Filter payments</span><select value={paymentFilter === 'Overdue' && previewPlan === 'free' ? 'All payments' : paymentFilter} onChange={(event) => setPaymentFilter(event.target.value)}><option>All payments</option><option>Paid</option><option>Due soon</option>{previewPlan !== 'free' && <option>Overdue</option>}</select><Icon name="chevron" size={15} /></label>
               </div>
               <div className="table-scroll">
                 <table className="directory-table">
-                  <thead><tr><th>TENANT</th><th>ROOM</th><th>RENT AMOUNT</th><th>DUE DATE</th><th>STATUS</th><th>ACTION</th><th><span className="sr-only">More options</span></th></tr></thead>
-                  <tbody>{visibleTenants.map((tenant) => <tr key={tenant.name}><td><div className="tenant-cell"><span className={`avatar tenant-avatar ${tenant.color}`}>{tenant.initials}</span><strong>{tenant.name}</strong></div></td><td>{tenant.room}</td><td className="amount-cell">{formatPeso(tenant.amount)}</td><td>{formatDisplayDate(tenant.dueDate)}</td><td><span className={`status-pill ${tenant.status.toLowerCase().replace(' ', '-')}`}><i />{tenant.status}</span></td><td>{tenant.status === 'Paid' ? <span className="payment-recorded">Sample status</span> : <button className="record-payment-button" type="button" onClick={() => openModal({ type: 'payment', tenant })}>Mark sample paid</button>}</td><td><button className="icon-button row-more" aria-label={`Options for ${tenant.name}'s payment`} type="button" onClick={() => openModal({ type: 'payment', tenant })}><Icon name="dots" /></button></td></tr>)}</tbody>
+                  <thead><tr><th>TENANT</th><th>ROOM</th><th>RENT AMOUNT</th>{previewPlan !== 'free' && <th>DUE DATE</th>}<th>STATUS</th><th>ACTION</th><th><span className="sr-only">More options</span></th></tr></thead>
+                  <tbody>{visibleTenants.map((tenant) => { const basic = previewPlan === 'free' && tenant.status !== 'Paid'; const statusLabel = basic ? 'Not recorded' : tenant.status; return <tr key={tenant.name}><td><div className="tenant-cell"><span className={`avatar tenant-avatar ${tenant.color}`}>{tenant.initials}</span><strong>{tenant.name}</strong></div></td><td>{tenant.room}</td><td className="amount-cell">{formatPeso(tenant.amount)}</td>{previewPlan !== 'free' && <td>{formatDisplayDate(tenant.dueDate)}</td>}<td><span className={`status-pill ${basic ? 'due-soon' : tenant.status.toLowerCase().replace(' ', '-')}`}><i />{statusLabel}</span></td><td>{tenant.status === 'Paid' ? <span className="payment-recorded">Sample status</span> : <button className="record-payment-button" type="button" onClick={() => openModal({ type: 'payment', tenant })}>Mark sample paid</button>}</td><td><button className="icon-button row-more" aria-label={`Options for ${tenant.name}'s payment`} type="button" onClick={() => openModal({ type: 'payment', tenant })}><Icon name="dots" /></button></td></tr> })}</tbody>
                 </table>
                 {visibleTenants.length === 0 && <p className="empty-state">No payments match this filter.</p>}
               </div>
@@ -1903,8 +1966,8 @@ function App() {
             />
             <section className="panel notification-list">
               {pendingRequests.length > 0 && <button className={`notification-row${notificationRead ? ' read' : ''}`} type="button" onClick={() => setActiveNav('Stay requests')}><span className="notification-row-icon"><Icon name="clock" /></span><span><strong>{pendingRequests.length} stay request{pendingRequests.length === 1 ? '' : 's'} awaiting review</strong><small>Review the renter details and respond to each request.</small></span><Icon name="chevron" size={16} /></button>}
-              {tenants.filter((tenant) => tenant.status === 'Overdue').map((tenant) => <button className={`notification-row${notificationRead ? ' read' : ''}`} key={tenant.name} type="button" onClick={() => setActiveNav('Payments')}><span className="notification-row-icon alert"><Icon name="receipt" /></span><span><strong>Rent follow-up · {tenant.name}</strong><small>{formatPeso(tenant.amount)} · {tenant.room} · due {tenant.dueDate}</small></span><Icon name="chevron" size={16} /></button>)}
-              {availableRoomCount > 0 && <button className={`notification-row${notificationRead ? ' read' : ''}`} type="button" onClick={() => setActiveNav('Vacancies')}><span className="notification-row-icon"><Icon name="door" /></span><span><strong>{availableRoomCount} room{availableRoomCount === 1 ? '' : 's'} currently vacant</strong><small>Review vacancy status and listing details.</small></span><Icon name="chevron" size={16} /></button>}
+              {previewPlan !== 'free' && tenants.filter((tenant) => tenant.status === 'Overdue').map((tenant) => <button className={`notification-row${notificationRead ? ' read' : ''}`} key={tenant.name} type="button" onClick={() => setActiveNav('Payments')}><span className="notification-row-icon alert"><Icon name="receipt" /></span><span><strong>Rent follow-up · {tenant.name}</strong><small>{formatPeso(tenant.amount)} · {tenant.room} · due {tenant.dueDate}</small></span><Icon name="chevron" size={16} /></button>)}
+              {previewPlan === 'premium' && availableRoomCount > 0 && <button className={`notification-row${notificationRead ? ' read' : ''}`} type="button" onClick={() => setActiveNav('Vacancies')}><span className="notification-row-icon"><Icon name="door" /></span><span><strong>{availableRoomCount} room{availableRoomCount === 1 ? '' : 's'} currently vacant</strong><small>Review vacancy status and listing details.</small></span><Icon name="chevron" size={16} /></button>}
             </section>
           </> : activeNav === 'Owner profile' ? <>
             <PageHeading eyebrow="OWNER PROFILE" title="Owner profile" description="Your contact details and verification status." />
