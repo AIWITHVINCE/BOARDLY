@@ -335,8 +335,6 @@ const navItems: { label: string; icon: IconName }[] = [
   { label: 'AI Assistant', icon: 'sparkles' },
   { label: 'Reports', icon: 'download' },
   { label: 'Notifications', icon: 'bell' },
-  { label: 'Owner profile', icon: 'users' },
-  { label: 'Settings', icon: 'settings' },
 ]
 
 const ownerNavItems: { label: string; icon: IconName }[] = [
@@ -774,8 +772,6 @@ function AuthenticatedOwnerWorkspace({
     { label: 'Finance', icon: 'chart' },
     { label: 'Reports', icon: 'receipt' },
     { label: 'Verification', icon: 'shield' },
-    { label: 'Profile', icon: 'users' },
-    { label: 'Settings', icon: 'settings' },
   ]
 
   return <div
@@ -789,11 +785,9 @@ function AuthenticatedOwnerWorkspace({
         {navigation.map((item) => <button key={item.label} type="button" className={activeSection === item.label ? 'active' : ''} aria-current={activeSection === item.label ? 'page' : undefined} onClick={() => setActiveSection(item.label)}><Icon name={item.icon} size={17} /><span>{item.label}</span></button>)}
       </nav>
       <div className="connected-owner-sidebar-spacer" />
-      <div className="connected-owner-identity"><div className="avatar owner-avatar">{session.email.slice(0, 2).toUpperCase()}</div><div><strong>{session.email}</strong><span>{session.is_verified ? 'Verified owner' : 'Owner account'}</span></div></div>
-      <button className="connected-owner-logout" type="button" onClick={() => void handleLogout()}>Log out</button>
     </aside>
     <main className="connected-owner-main" id="connected-dashboard">
-      <header className="connected-owner-header"><div><span className="eyebrow">AUTHENTICATED OWNER WORKSPACE</span><strong>Boardly owner workspace</strong><span className="connected-owner-section-title">{activeSection}</span><span className="connected-owner-session-copy">Signed in as {session.email}.</span></div><span className="connected-owner-status">{session.is_verified ? 'Verified owner' : 'Unverified owner'}</span></header>
+      <header className="connected-owner-header"><div><span className="eyebrow">AUTHENTICATED OWNER WORKSPACE</span><strong>Boardly owner workspace</strong><span className="connected-owner-section-title">{activeSection}</span></div><details className="connected-owner-account-menu"><summary><span className="avatar owner-avatar">{session.email.slice(0, 2).toUpperCase()}</span><span className="connected-owner-account-copy"><strong>{session.email}</strong><small>{session.is_verified ? 'Verified owner' : 'Owner account'}</small></span><Icon name="chevron" size={15} /></summary><div className="connected-owner-account-dropdown"><button type="button" onClick={(event) => { setActiveSection('Profile'); event.currentTarget.closest('details')?.removeAttribute('open') }}><Icon name="users" size={16} />Profile</button><button type="button" onClick={(event) => { setActiveSection('Settings'); event.currentTarget.closest('details')?.removeAttribute('open') }}><Icon name="settings" size={16} />Settings</button><div className="connected-owner-menu-divider" /><button className="is-logout" type="button" onClick={() => void handleLogout()}><span aria-hidden="true">↪</span>Log out</button></div></details></header>
       {logoutError && <p role="alert" className="connected-owner-alert">{logoutError}</p>}
       {activeSection === 'Dashboard' && <ConnectedOwnerDashboard />}
       {activeSection === 'Properties & rooms' && <OwnerPropertySetup />}
@@ -1549,10 +1543,6 @@ function App() {
           <p>{appMode === 'owner' ? 'Manage your rooms and residents.' : 'Find a place that feels like home.'}</p>
           <a href="mailto:hello@boardly.app">Visit help center <span>↗</span></a>
         </div>
-        <div className="profile">
-          <div className="profile-identity"><div className="avatar owner-avatar">JD</div><div className="profile-info"><strong>Jamie Dela Cruz</strong><span>Property owner</span></div></div>
-          <button className="profile-logout-button" type="button" onClick={exitOwnerPreview}>Log out</button>
-        </div>
       </aside>
 
       <main className="main-area" id="overview">
@@ -1571,7 +1561,7 @@ function App() {
               <button className="notification-button" aria-label={`Notifications${notificationRead ? '' : ', unread'}`} type="button" onClick={() => { setActiveNav('Notifications'); setNotificationRead(true) }}>
                 <Icon name="bell" />{!notificationRead && <span className="notification-dot" />}
               </button>
-              <div className="avatar owner-avatar top-avatar">JD</div>
+              <details className="preview-account-menu"><summary aria-label="My profile menu"><span className="avatar owner-avatar top-avatar">JD</span><span className="preview-account-label">My profile</span><Icon name="chevron" size={15} /></summary><div className="preview-account-dropdown"><strong>Jamie Dela Cruz</strong><small>Property owner</small><button type="button" onClick={(event) => { setActiveNav('Owner profile'); event.currentTarget.closest('details')?.removeAttribute('open') }}><Icon name="users" size={16} />Profile</button><button type="button" onClick={(event) => { setActiveNav('Settings'); event.currentTarget.closest('details')?.removeAttribute('open') }}><Icon name="settings" size={16} />Settings</button><div className="preview-account-divider" /><button className="is-logout" type="button" onClick={exitOwnerPreview}>Log out</button></div></details>
             </>}
           </div>
         </header>
@@ -1923,7 +1913,7 @@ function App() {
             <PageHeading eyebrow="WORKSPACE PREFERENCES" title="Settings" description="Choose colors that make your workspace comfortable to use." />
             <section className="panel settings-preview-card">
               <AppearanceSettings appearance={appearance} savedAppearance={savedAppearance} onChange={changeAppearance} onSave={saveAppearance} saveMessage={appearanceSaveMessage} />
-              <div className="settings-preview-row"><span><strong>Property profile</strong><small>Manage public address and house rules.</small></span><button className="text-link" type="button" onClick={() => setActiveNav('Property location')}>Edit details →</button></div><button className="button button-secondary" type="button" onClick={exitOwnerPreview}>Log out</button>
+              <div className="settings-preview-row"><span><strong>Property profile</strong><small>Manage public address and house rules.</small></span><button className="text-link" type="button" onClick={() => setActiveNav('Property location')}>Edit details →</button></div>
             </section>
           </> : activeNav === 'Property location' ? <>
             <PageHeading
