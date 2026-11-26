@@ -144,18 +144,28 @@ function ImagePicker({
   }, [image])
 
   const imageUrl = previewUrl ?? currentImageUrl
+  const imageDescription = label.toLowerCase().includes('property')
+    ? 'Choose a photo that shows this property clearly.'
+    : 'Choose an image that shows this room clearly.'
   return (
     <div className="owner-image-picker">
-      <label htmlFor={id}>{label}{required ? ' (required)' : ' (optional)'}</label>
-      {imageUrl && <img className="owner-image-preview" src={imageUrl} alt={`${label} preview`} />}
-      <input
-        id={id}
-        type="file"
-        accept="image/jpeg,image/png,image/webp"
-        required={required && !currentImageUrl}
-        onChange={(event) => onChange(event.currentTarget.files?.[0] ?? null)}
-      />
-      <small>JPEG, PNG, or WebP · up to 5 MB. Photos appear on public listings while the property is active; avoid including people or sensitive documents.</small>
+      <label className="owner-image-picker-title" htmlFor={id}>{label} <span>{required ? 'Required' : 'Optional'}</span></label>
+      <label className={`owner-image-picker-dropzone${imageUrl ? ' has-image' : ''}`} htmlFor={id}>
+        {imageUrl
+          ? <img className="owner-image-preview" src={imageUrl} alt={`${label} preview`} />
+          : <span className="owner-image-picker-icon" aria-hidden="true">＋</span>}
+        <span className="owner-image-picker-copy"><strong>{image ? 'Photo ready to upload' : imageUrl ? 'Current photo' : label.toLowerCase().includes('property') ? 'Upload a property photo' : 'Upload a photo for this room'}</strong><small>{imageUrl ? 'Choose another image to replace this one.' : imageDescription}</small></span>
+        <span className="owner-image-picker-button">{imageUrl ? 'Change photo' : 'Browse photos'}</span>
+        <input
+          id={id}
+          className="owner-image-picker-input"
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          required={required && !currentImageUrl}
+          onChange={(event) => { const selected = event.currentTarget.files?.[0] ?? null; onChange(selected); event.currentTarget.value = '' }}
+        />
+      </label>
+      <small>JPEG, PNG, or WebP · up to 5 MB. {imageDescription} Avoid including people or sensitive documents.</small>
     </div>
   )
 }
@@ -479,6 +489,7 @@ export default function OwnerPropertySetup() {
 
         <form aria-label="Create room form" onSubmit={handleRoomSubmit} style={{ display: 'grid', gap: '0.8rem' }}>
           <h3 style={{ margin: 0 }}>Add room</h3>
+          <ImagePicker id="new-room-image" label="Room photo" image={roomImage} onChange={setRoomImage} />
           <select name="property_id" value={roomForm.property_id} onChange={handleRoomFieldChange} required>
             <option value="">Select a property</option>
             {properties.map((property) => (
@@ -498,7 +509,6 @@ export default function OwnerPropertySetup() {
             <option value="reserved">Reserved</option>
             <option value="maintenance">Maintenance</option>
           </select>
-          <ImagePicker id="new-room-image" label="Room photo" image={roomImage} onChange={setRoomImage} />
           <AmenityChoices legend="Room amenities" options={roomAmenityOptions} selected={roomForm.amenities} onChange={(amenities) => setRoomForm((current) => ({ ...current, amenities }))} />
           <button type="submit" className="button button-secondary">Add room</button>
           {roomMessage && <div className="storage-notice" role="status">{roomMessage}</div>}

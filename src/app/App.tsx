@@ -830,6 +830,8 @@ function App() {
   const [genderPolicyDraft, setGenderPolicyDraft] = useState<GenderPolicy>(dashboardData.genderPolicy)
   const [modal, setModal] = useState<ModalState>(null)
   const [modalError, setModalError] = useState('')
+  const [roomPhotoDraft, setRoomPhotoDraft] = useState<File | null>(null)
+  const [roomPhotoDraftUrl, setRoomPhotoDraftUrl] = useState<string | null>(null)
   const [notice, setNotice] = useState('')
   const [assistantOpen, setAssistantOpen] = useState(false)
   const [assistantDraft, setAssistantDraft] = useState('')
@@ -858,6 +860,16 @@ function App() {
   const [publicListingsLoading, setPublicListingsLoading] = useState(false)
   const [publicListingsError, setPublicListingsError] = useState('')
   const accentTextColor = getReadableAccentText(appearance.accentColor)
+
+  useEffect(() => {
+    if (!roomPhotoDraft) {
+      setRoomPhotoDraftUrl(null)
+      return
+    }
+    const objectUrl = URL.createObjectURL(roomPhotoDraft)
+    setRoomPhotoDraftUrl(objectUrl)
+    return () => URL.revokeObjectURL(objectUrl)
+  }, [roomPhotoDraft])
   const saveAppearance = () => {
     try {
       window.localStorage.setItem('boardly-owner-theme', appearance.theme)
@@ -1285,11 +1297,13 @@ function App() {
 
   const openModal = (nextModal: Exclude<ModalState, null>) => {
     setModalError('')
+    setRoomPhotoDraft(null)
     setModal(nextModal)
   }
 
   const closeModal = () => {
     setModalError('')
+    setRoomPhotoDraft(null)
     setModal(null)
   }
 
@@ -1359,10 +1373,19 @@ function App() {
         setModalError('Enter the room number, bed count, and a valid monthly rent.')
         return
       }
+      const selectedPhoto = values.get('roomPhoto')
+      if (selectedPhoto instanceof File && selectedPhoto.size > 5 * 1024 * 1024) {
+        setModalError('Choose a room photo smaller than 5 MB.')
+        return
+      }
+      const imageUrl = selectedPhoto instanceof File && selectedPhoto.size > 0
+        ? URL.createObjectURL(selectedPhoto)
+        : undefined
       saveDashboardData({
         ...dashboardData,
-        rooms: [...dashboardData.rooms, { name, room_number: roomNumber, bed_count: bedCount, type: `${bedCount === 1 ? 'Single occupancy' : `${bedCount}-bed shared room`} · ${roomStyle} · ${bathroomAccess}`, rent: amount, status: 'Vacant', amenities: checkedValues('roomAmenities') }],
+        rooms: [...dashboardData.rooms, { name, room_number: roomNumber, bed_count: bedCount, type: `${bedCount === 1 ? 'Single occupancy' : `${bedCount}-bed shared room`} · ${roomStyle} · ${bathroomAccess}`, rent: amount, status: 'Vacant', amenities: checkedValues('roomAmenities'), imageUrl }],
       })
+      setRoomPhotoDraft(null)
     } else if (modal?.type === 'expense') {
       const item = value('item')
       if (!item || !Number.isFinite(amount) || amount <= 0) {
@@ -2229,6 +2252,16 @@ function App() {
               {modal.type === 'room' && <>
                 <label>Room name<input name="name" autoFocus required placeholder="e.g. Twin room" /></label>
                 <label>Room number<input name="roomNumber" required placeholder="e.g. 101" maxLength={32} /></label>
+                <div className="demo-room-photo-field">
+                  <span className="demo-room-photo-label">Room photo <small>Optional</small></span>
+                  <label className={`demo-room-photo-picker${roomPhotoDraftUrl ? ' has-image' : ''}`} htmlFor="demo-room-photo">
+                    {roomPhotoDraftUrl ? <img src={roomPhotoDraftUrl} alt="Selected room photo preview" /> : <span className="demo-room-photo-icon" aria-hidden="true">＋</span>}
+                    <span className="demo-room-photo-copy"><strong>{roomPhotoDraft ? roomPhotoDraft.name : 'Upload a photo for this room'}</strong><small>{roomPhotoDraft ? 'Photo ready to add to this room.' : 'Choose a clear image of the room.'}</small></span>
+                    <span className="demo-room-photo-button">{roomPhotoDraft ? 'Change photo' : 'Browse photos'}</span>
+                    <input id="demo-room-photo" name="roomPhoto" type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => { setRoomPhotoDraft(event.currentTarget.files?.[0] ?? null); event.currentTarget.value = '' }} />
+                  </label>
+                  <small className="demo-room-photo-help">JPEG, PNG, or WebP · up to 5 MB</small>
+                </div>
                 <label>Beds in this room<input name="bedCount" type="number" min="1" max="100" step="1" required defaultValue="1" /><small>One bed makes a private room; two or more makes it a shared room.</small></label>
                 <div className="form-row">
                   <label>Room style<select name="roomStyle" defaultValue="standard"><option value="standard">Standard</option><option value="studio">Studio</option></select></label>
@@ -2270,7 +2303,6 @@ function App() {
                 </fieldset>
                 <p className="form-hint">Changes affect fictional preview data only and clear when you leave.</p>
               </>}
-              <p className="form-hint">Sample workspace · changes stay in this page and are not sent to Boardly.</p>
               {modalError && <p className="form-error" role="alert">{modalError}</p>}
               <div className="modal-actions">
                 <button className="button button-secondary" type="button" onClick={closeModal}>Cancel</button>
