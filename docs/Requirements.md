@@ -44,9 +44,12 @@ A future platform-management role that may handle reported listings, user suppor
 
 - Owners should be able to record and manage tenant information.
 - Tenant records should be associated with the appropriate property and room.
-- Tenant and payment views have separate responsibilities: tenant views show room assignment and an owner-maintained presence value; rent status remains in finance/payment views.
-- Owners can set an active tenant assignment's presence to at the boarding house, away, or at home. Presence is owner-entered, limited to the active assignment, and reset when an assignment ends or transfers. The owner UI prompts for a status if one has not yet been recorded.
-- Owners can edit tenant name and phone details. Tenant self-service presence edits require tenant accounts linked to owner-managed tenant records; those accounts are not currently implemented.
+- Tenant and payment views have separate responsibilities: tenant views show room assignment and presence; rent status remains in finance/payment views.
+- Owners can set an active tenant assignment's presence, and a renter account linked after owner-confirmed move-in can update that same status. Presence is manually entered, limited to the active assignment, and reset when an assignment ends or transfers; it is not location tracking.
+- Owner acceptance reserves a room but does not itself create a tenancy. An owner separately confirms move-in, which creates the tenant record and active assignment and links the renter account.
+- A renter may continue to browse and submit room requests after approval. A request to change rooms does not move an active tenant; the owner must approve and perform the transfer.
+- A linked renter can view the rent charges, owner-recorded receipts, reversals, and voided charges for their own active assignment. This is a read-only history, not payment processing or verification.
+- Renter presence is shared with the linked boarding-house owner after the renter acknowledges the in-product notice. The notice states that the value is manually selected and Boardly does not track location.
 - Owners can delete rooms only when there is no assignment history or stay-request history. Rooms with linked history must be retained and can be marked for maintenance.
 - Owners can permanently delete tenant records only when there is no assignment history. Linked tenant records must be archived; deletion of other retained history is not implied.
 - Presence is a manually recorded status, not location tracking. Include this data and its purpose in the tenant privacy notice before real tenant records are used.

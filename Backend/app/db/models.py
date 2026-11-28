@@ -391,6 +391,12 @@ class StayRequest(TimestampMixin, Base):
             name="fk_stay_requests_room_owner",
         ),
         ForeignKeyConstraint(["renter_user_id"], ["users.id"], ondelete="CASCADE"),
+        ForeignKeyConstraint(
+            ["assignment_id", "owner_id"],
+            ["room_assignments.id", "room_assignments.owner_id"],
+            name="fk_stay_requests_assignment_owner",
+        ),
+        UniqueConstraint("assignment_id", name="uq_stay_requests_assignment"),
         CheckConstraint(
             "status IN ('pending', 'accepted', 'declined', 'cancelled')",
             name="valid_stay_request_status",
@@ -418,7 +424,7 @@ class StayRequest(TimestampMixin, Base):
             "renter_user_id",
             "room_id",
             unique=True,
-            postgresql_where=text("status IN ('pending', 'accepted')"),
+            postgresql_where=text("status = 'pending' OR (status = 'accepted' AND moved_in_at IS NULL)"),
         ),
     )
 
@@ -432,6 +438,8 @@ class StayRequest(TimestampMixin, Base):
     message: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(16), nullable=False, server_default="pending")
     owner_response: Mapped[str | None] = mapped_column(Text)
+    assignment_id: Mapped[UUID | None] = mapped_column(Uuid)
+    moved_in_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class PropertyAmenity(Base):
@@ -640,15 +648,22 @@ class Tenant(TimestampMixin, Base):
         ),
         Index("ix_tenants_owner_name", "owner_id", "full_name"),
         Index("ix_tenants_owner_id", "owner_id"),
+        UniqueConstraint("owner_id", "renter_user_id", name="uq_tenants_owner_renter_user"),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     owner_id: Mapped[UUID] = mapped_column(
         Uuid, ForeignKey("owners.id"), nullable=False
     )
+    renter_user_id: Mapped[UUID | None] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="SET NULL")
+    )
     full_name: Mapped[str] = mapped_column(Text, nullable=False)
     phone_number: Mapped[str | None] = mapped_column(String(16))
     privacy_notice_acknowledged_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True)
+    )
+    renter_presence_notice_acknowledged_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True)
     )
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

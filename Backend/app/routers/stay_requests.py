@@ -81,6 +81,7 @@ def request_payload(db: Session, request: StayRequest) -> dict:
         "property_name": property_record.name if property_record else "",
         "room_id": str(request.room_id),
         "room_name": room.name if room else "",
+        "property_id": str(request.property_id),
         "monthly_rent": str(room.monthly_rent) if room else "0.00",
         "renter_user_id": str(request.renter_user_id),
         "renter_name": request.renter_name,
@@ -90,6 +91,8 @@ def request_payload(db: Session, request: StayRequest) -> dict:
         "owner_response": request.owner_response,
         "created_at": request.created_at.isoformat(),
         "updated_at": request.updated_at.isoformat(),
+        "moved_in_at": request.moved_in_at.isoformat() if request.moved_in_at else None,
+        "assignment_id": str(request.assignment_id) if request.assignment_id else None,
     }
 
 

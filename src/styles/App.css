@@ -3663,6 +3663,19 @@ h1 { color: #111d31; font-size: clamp(28px, 2.4vw, 36px); }
 .connected-owner-request-list article p { margin: 5px 0 0; color: var(--muted); }
 .connected-owner-request-list article span { display: inline-block; margin-top: 8px; color: var(--boardly-accent); font-size: 12px; font-weight: 750; text-transform: capitalize; }
 .connected-owner-request-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.owner-move-in-form { display: grid; gap: 9px; min-width: min(100%, 260px); }
+.owner-move-in-form label { display: grid; gap: 5px; color: var(--muted); font-size: 12px; }
+.owner-move-in-form label:has(input[type="checkbox"]) { display: flex; align-items: flex-start; }
+.owner-move-in-form input:not([type="checkbox"]) { min-width: 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: inherit; font: inherit; }
+.renter-tenancy-panel { max-width: 1180px; margin: 20px auto; }
+.renter-tenancy-card { display: grid; gap: 12px; padding: 18px 0; border-top: 1px solid #dce5eb; }
+.renter-tenancy-card h3, .renter-tenancy-card h4, .renter-tenancy-card p { margin: 0; }
+.renter-tenancy-card .presence-editor { display: grid; gap: 10px; padding: 14px; border: 1px solid #dce5eb; border-radius: 10px; }
+.renter-tenancy-card .presence-editor label { display: flex; align-items: flex-start; gap: 8px; }
+.renter-tenancy-card .button { justify-self: start; }
+.renter-tenancy-card .auth-demo-disclaimer { font-size: 12px; color: #53636e; }
+.connected-owner-request-list .owner-move-in-form { flex: 0 1 300px; }
+@media (max-width: 760px) { .connected-owner-request-list article { align-items: stretch; flex-direction: column; } .owner-move-in-form { min-width: 0; } }
 @media (max-width: 760px) { .connected-renter-header { flex-direction: column; } .connected-renter-grid { grid-template-columns: 1fr; } }
 
 .connected-owner-shell.theme-dark {

@@ -101,6 +101,7 @@ This roadmap organizes Boardly's development into phases. Each phase should be t
 - [x] Verify connected owner data persists after browser refresh and backend restart in the owner workflow E2E coverage.
 - [x] Test the authenticated renter account and stay-request submission flow in connected frontend E2E coverage.
 - [x] Implement the approved renter account, stay-request submission, renter request history, and owner-scoped accept/decline API contract.
+- [ ] Verify owner-confirmed move-in, renter account-to-tenant linking, tenant presence self-service, read-only rent history, and renter-requested room transfers against PostgreSQL and in the browser. Implementation is present in source; verification has not been run.
 - [x] Define the approved renter-account and stay-request contract: authenticated renter accounts, owner-scoped request visibility, room/property validation, and stored renter contact details.
 
 ### Account lifecycle and privacy controls — in progress
@@ -116,7 +117,7 @@ This roadmap organizes Boardly's development into phases. Each phase should be t
 - [x] Persist Compose verification files in a private named volume across backend container replacement.
 - [ ] Verify verification cleanup and persistent-volume behavior; decide production backup-copy expiry, encryption, and restoration procedures before launch.
 
-**Current limitation:** The authenticated owner workspace, authenticated renter stay-request workflow, and public listing browsing use backend APIs wherever an approved contract exists. The separate seeded owner/renter preview remains intentionally mock-only. Its messaging, AI assistant, profile/settings persistence, report export, and listing-management operations have no approved backend contract yet and must not be presented as live. Retention automation, spam protection, and production privacy-policy decisions remain incomplete.
+**Current limitation:** The authenticated owner workspace, renter stay requests, renter tenancy/presence/payment history, and public listing browsing use backend APIs wherever an approved contract exists; the newly added move-in and renter tenancy workflows have not been verified. The separate seeded owner/renter preview remains intentionally mock-only. Its messaging, AI assistant, profile/settings persistence, report export, and listing-management operations have no approved backend contract yet and must not be presented as live. Retention automation, spam protection, and production privacy-policy decisions remain incomplete.
 
 **Completion goal:** The frontend uses real backend data for implemented features.
 

@@ -4,6 +4,7 @@ export type TenantRecord = {
   id: string
   full_name: string
   phone_number: string | null
+  has_linked_renter_account: boolean
   privacy_notice_acknowledged_at: string | null
   archived_at: string | null
   anonymized_at: string | null

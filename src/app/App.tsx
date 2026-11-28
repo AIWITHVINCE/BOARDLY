@@ -596,19 +596,53 @@ function BasicOwnerDashboard({ rooms, tenants, onNavigate }: { rooms: Room[]; te
 
 type ConnectedRenterRequest = {
   id: string
+  property_id: string
+  room_id: string
   renter_name: string
   renter_phone: string
   message: string | null
   property_name: string
   room_name: string
+  monthly_rent: string
   status: string
   owner_response: string | null
   created_at: string
+  moved_in_at: string | null
+  assignment_id: string | null
+}
+
+type RenterTenancy = {
+  assignment_id: string
+  property_name: string
+  room_name: string
+  room_number: string | null
+  start_date: string
+  agreed_rent: string
+  presence_status: 'unknown' | 'at_property' | 'away' | 'at_home'
+  presence_notice_acknowledged: boolean
+  charges: Array<{
+    period: string
+    due_date: string
+    amount: string
+    paid_amount: string
+    outstanding_balance: string
+    status: string
+    void_reason: string | null
+    receipts: Array<{
+      amount: string
+      received_date: string
+      remaining_applied_amount: string
+      reversals: Array<{ amount: string; reason: string; reversed_at: string }>
+    }>
+  }>
 }
 
 function AuthenticatedRenterWorkspace({ session, onLogout, onClosureConfirmed }: { session: AuthResponse; onLogout: () => void; onClosureConfirmed: (requestId: string) => void }) {
   const [listings, setListings] = useState<PublicListing[]>([])
   const [requests, setRequests] = useState<ConnectedRenterRequest[]>([])
+  const [tenancies, setTenancies] = useState<RenterTenancy[]>([])
+  const [presenceDrafts, setPresenceDrafts] = useState<Record<string, RenterTenancy['presence_status']>>({})
+  const [presenceAcknowledgments, setPresenceAcknowledgments] = useState<Record<string, boolean>>({})
   const [selectedPropertyId, setSelectedPropertyId] = useState('')
   const [selectedRoomId, setSelectedRoomId] = useState('')
   const [renterName, setRenterName] = useState('')
@@ -628,8 +662,11 @@ function AuthenticatedRenterWorkspace({ session, onLogout, onClosureConfirmed }:
         fetchPublicListings(),
         authRequest<{ items: ConnectedRenterRequest[] }>('/api/v1/renter/stay-requests'),
       ])
+      const tenancyResult = await authRequest<{ items: RenterTenancy[] }>('/api/v1/renter/tenancy')
       setListings(listingResult)
       setRequests(requestResult.items)
+      setTenancies(tenancyResult.items)
+      setPresenceDrafts(Object.fromEntries(tenancyResult.items.map((item) => [item.assignment_id, item.presence_status])))
       setSelectedPropertyId((current) => current || listingResult[0]?.id || '')
       setSelectedRoomId((current) => current || listingResult[0]?.rooms[0]?.id || '')
     } catch (loadError) {
@@ -639,7 +676,29 @@ function AuthenticatedRenterWorkspace({ session, onLogout, onClosureConfirmed }:
     }
   }, [])
 
+  const refreshRenterStatus = useCallback(async () => {
+    try {
+      const [requestResult, tenancyResult] = await Promise.all([
+        authRequest<{ items: ConnectedRenterRequest[] }>('/api/v1/renter/stay-requests'),
+        authRequest<{ items: RenterTenancy[] }>('/api/v1/renter/tenancy'),
+      ])
+      setRequests(requestResult.items)
+      setTenancies(tenancyResult.items)
+      setPresenceDrafts(Object.fromEntries(tenancyResult.items.map((item) => [item.assignment_id, item.presence_status])))
+    } catch (refreshError) {
+      setError(formatUserError(refreshError, 'Could not refresh your request status. Please try again.'))
+    }
+  }, [])
+
   useEffect(() => { void load() }, [load])
+  useEffect(() => {
+    const timer = window.setInterval(() => { void refreshRenterStatus() }, 30000)
+    window.addEventListener('focus', refreshRenterStatus)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('focus', refreshRenterStatus)
+    }
+  }, [refreshRenterStatus])
 
   const handleLogout = async () => {
     try {
@@ -674,6 +733,24 @@ function AuthenticatedRenterWorkspace({ session, onLogout, onClosureConfirmed }:
     }
   }
 
+  const savePresence = async (tenancy: RenterTenancy) => {
+    setError('')
+    setNotice('')
+    try {
+      await authRequest(`/api/v1/renter/assignments/${tenancy.assignment_id}/presence`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          presence_status: presenceDrafts[tenancy.assignment_id] ?? tenancy.presence_status,
+          acknowledge_presence_notice: presenceAcknowledgments[tenancy.assignment_id] === true,
+        }),
+      })
+      setNotice('Your presence was shared with the owner.')
+      await load()
+    } catch (presenceError) {
+      setError(formatUserError(presenceError, 'Could not update your presence. Please try again.'))
+    }
+  }
+
   return <div className="connected-renter-shell">
     <header className="connected-renter-header"><div><span className="eyebrow">AUTHENTICATED RENTER WORKSPACE</span><h1>Find your next room</h1><p>Signed in as {session.email}. Submit requests using live available listings.</p></div><button className="button button-secondary" type="button" onClick={() => void handleLogout()}>Log out</button></header>
     {error && <p role="alert" className="connected-owner-alert">{error}</p>}
@@ -687,8 +764,21 @@ function AuthenticatedRenterWorkspace({ session, onLogout, onClosureConfirmed }:
         <label>Message (optional)<textarea value={message} onChange={(event) => setMessage(event.target.value)} maxLength={2000} rows={4} /></label>
         <button className="button button-primary" type="submit" disabled={!selectedRoom}>Send stay request</button>
       </form></section>
-      <section className="panel"><h2>My requests</h2>{requests.length === 0 ? <p>No stay requests yet.</p> : <div className="connected-renter-requests">{requests.map((request) => <article key={request.id}><strong>{request.property_name} · {request.room_name}</strong><span>{request.status}</span>{request.owner_response && <p>{request.owner_response}</p>}</article>)}</div>}</section>
+      <section className="panel"><div className="panel-heading"><h2>My requests</h2><button className="button button-secondary" type="button" onClick={() => void refreshRenterStatus()}>Refresh</button></div>{requests.length === 0 ? <p>No stay requests yet.</p> : <div className="connected-renter-requests">{requests.map((request) => <article key={request.id}><strong>{request.property_name} · {request.room_name}</strong><span>{request.status}{request.moved_in_at ? ' · Move-in confirmed' : ''}</span>{request.owner_response && <p>{request.owner_response}</p>}</article>)}</div>}</section>
     </div>}
+    <section className="panel renter-tenancy-panel"><h2>My tenancy</h2>{tenancies.length === 0 ? <p>When the owner confirms your move-in, your room and payment history will appear here.</p> : tenancies.map((tenancy) => <article className="renter-tenancy-card" key={tenancy.assignment_id}>
+      <h3>{tenancy.property_name} · {tenancy.room_number ? `Room ${tenancy.room_number}` : tenancy.room_name}</h3>
+      <p>Assigned since {tenancy.start_date} · Monthly rent ₱{Number(tenancy.agreed_rent).toLocaleString('en-PH')}</p>
+      <div className="presence-editor"><strong>Your presence</strong><p>This is a status you choose to share with your boarding-house owner. Boardly does not track your location.</p>
+        <div className="presence-choice-group" role="group" aria-label="Choose your presence">
+          {([['at_property', 'At boarding house'], ['away', 'Away'], ['at_home', 'At home']] as const).map(([value, label]) => <button className={`presence-choice${(presenceDrafts[tenancy.assignment_id] ?? tenancy.presence_status) === value ? ' selected' : ''}`} type="button" key={value} aria-pressed={(presenceDrafts[tenancy.assignment_id] ?? tenancy.presence_status) === value} onClick={() => setPresenceDrafts((current) => ({ ...current, [tenancy.assignment_id]: value }))}>{label}</button>)}
+        </div>
+        {!tenancy.presence_notice_acknowledged && <label><input type="checkbox" checked={presenceAcknowledgments[tenancy.assignment_id] === true} onChange={(event) => setPresenceAcknowledgments((current) => ({ ...current, [tenancy.assignment_id]: event.target.checked }))} /> I understand this status is shared with my boarding-house owner.</label>}
+        {(presenceDrafts[tenancy.assignment_id] !== tenancy.presence_status || !tenancy.presence_notice_acknowledged) && <button className="button button-primary" type="button" disabled={(presenceDrafts[tenancy.assignment_id] ?? tenancy.presence_status) === 'unknown' || (!tenancy.presence_notice_acknowledged && !presenceAcknowledgments[tenancy.assignment_id])} onClick={() => void savePresence(tenancy)}>Save presence</button>}
+      </div>
+      <h4>Rent payment history</h4>{tenancy.charges.length === 0 ? <p>No rent charges have been recorded.</p> : <div className="connected-renter-requests">{tenancy.charges.map((charge) => <article key={`${tenancy.assignment_id}-${charge.period}-${charge.due_date}`}><strong>{charge.period} · ₱{Number(charge.amount).toLocaleString('en-PH')}</strong><span>{charge.status === 'void' ? 'Voided' : `Due ${charge.due_date} · Recorded paid ₱${Number(charge.paid_amount).toLocaleString('en-PH')} · Balance ₱${Number(charge.outstanding_balance).toLocaleString('en-PH')}`}</span>{charge.void_reason && <p>Void reason: {charge.void_reason}</p>}{charge.receipts.map((receipt, index) => <div key={`${receipt.received_date}-${index}`}><p>Owner-recorded payment: ₱{Number(receipt.amount).toLocaleString('en-PH')} · {receipt.received_date} · applied ₱{Number(receipt.remaining_applied_amount).toLocaleString('en-PH')}</p>{receipt.reversals.map((reversal, reversalIndex) => <p key={`${reversal.reversed_at}-${reversalIndex}`}>Reversed ₱{Number(reversal.amount).toLocaleString('en-PH')}: {reversal.reason}</p>)}</div>)}</article>)}</div>}
+      <p className="auth-demo-disclaimer">Payment entries reflect records entered by the owner; they are not electronic payment verification.</p>
+    </article>)}</section>
     <AccountPrivacyControls onClosureConfirmed={onClosureConfirmed} />
     <p className="auth-demo-disclaimer">Only your requests are visible here. Owners can see requests for their own properties only.</p>
   </div>
@@ -699,6 +789,7 @@ function OwnerStayRequests() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [moveInDrafts, setMoveInDrafts] = useState<Record<string, { start_date: string; agreed_rent: string; privacy_notice_communicated: boolean }>>({})
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -731,11 +822,32 @@ function OwnerStayRequests() {
     }
   }
 
+  const confirmMoveIn = async (request: ConnectedRenterRequest) => {
+    const draft = moveInDrafts[request.id]
+    if (!draft?.privacy_notice_communicated) return
+    setError('')
+    setNotice('')
+    try {
+      await authRequest(`/api/v1/owner/stay-requests/${request.id}/move-in`, {
+        method: 'POST',
+        body: JSON.stringify({ ...draft, agreed_rent: draft.agreed_rent }),
+      })
+      setNotice(`Move-in confirmed for ${request.renter_name}. Their renter account is linked to the active tenancy.`)
+      await load()
+      window.dispatchEvent(new Event('boardly:owner-data-changed'))
+    } catch (actionError) {
+      setError(formatUserError(actionError, 'Could not confirm move-in. Please refresh and try again.'))
+    }
+  }
+
   return <section className="panel connected-owner-requests">
     <div className="page-heading"><div><span className="eyebrow">RENTER INQUIRIES</span><h1>Stay requests</h1><p className="welcome-copy">Review requests for rooms in your properties. Only your property requests appear here.</p></div><button className="button button-secondary" type="button" onClick={() => void load()}>Refresh</button></div>
     {error && <p role="alert" className="connected-owner-alert">{error}</p>}
     {notice && <p role="status" className="storage-notice">{notice}</p>}
-    {loading ? <p role="status">Loading stay requests…</p> : requests.length === 0 ? <p>No renter stay requests yet.</p> : <div className="connected-owner-request-list">{requests.map((request) => <article key={request.id}><div><strong>{request.property_name} · {request.room_name}</strong><p>{request.renter_name} · {request.renter_phone}</p>{request.message && <p>{request.message}</p>}<span>{request.status}</span></div>{request.status === 'pending' && <div className="connected-owner-request-actions"><button className="button button-primary" type="button" onClick={() => void decide(request, 'accept')}>Accept</button><button className="button button-secondary" type="button" onClick={() => void decide(request, 'decline')}>Decline</button></div>}</article>)}</div>}
+    {loading ? <p role="status">Loading stay requests…</p> : requests.length === 0 ? <p>No renter stay requests yet.</p> : <div className="connected-owner-request-list">{requests.map((request) => {
+      const draft = moveInDrafts[request.id] ?? { start_date: localDate(), agreed_rent: request.monthly_rent, privacy_notice_communicated: false }
+      return <article key={request.id}><div><strong>{request.property_name} · {request.room_name}</strong><p>{request.renter_name} · {request.renter_phone}</p>{request.message && <p>{request.message}</p>}<span>{request.status}{request.moved_in_at ? ' · Move-in confirmed' : ''}</span></div>{request.status === 'pending' && <div className="connected-owner-request-actions"><button className="button button-primary" type="button" onClick={() => void decide(request, 'accept')}>Accept</button><button className="button button-secondary" type="button" onClick={() => void decide(request, 'decline')}>Decline</button></div>}{request.status === 'accepted' && !request.moved_in_at && <div className="owner-move-in-form"><label>Move-in date<input type="date" value={draft.start_date} max={localDate()} onChange={(event) => setMoveInDrafts((current) => ({ ...current, [request.id]: { ...draft, start_date: event.target.value } }))} /></label><label>Agreed monthly rent<input type="number" min="0.01" step="0.01" value={draft.agreed_rent} onChange={(event) => setMoveInDrafts((current) => ({ ...current, [request.id]: { ...draft, agreed_rent: event.target.value } }))} /></label><label><input type="checkbox" checked={draft.privacy_notice_communicated} onChange={(event) => setMoveInDrafts((current) => ({ ...current, [request.id]: { ...draft, privacy_notice_communicated: event.target.checked } }))} /> I communicated the tenant privacy notice.</label><button className="button button-primary" type="button" disabled={!draft.privacy_notice_communicated || !draft.start_date || !draft.agreed_rent} onClick={() => void confirmMoveIn(request)}>Confirm move-in</button></div>}</article>
+    })}</div>}
   </section>
 }
 

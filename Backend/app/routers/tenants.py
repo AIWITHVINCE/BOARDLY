@@ -108,6 +108,7 @@ def tenant_payload(tenant: Tenant) -> dict:
         "id": str(tenant.id),
         "full_name": tenant.full_name,
         "phone_number": tenant.phone_number,
+        "has_linked_renter_account": tenant.renter_user_id is not None,
         "privacy_notice_acknowledged_at": (
             tenant.privacy_notice_acknowledged_at.isoformat()
             if tenant.privacy_notice_acknowledged_at
