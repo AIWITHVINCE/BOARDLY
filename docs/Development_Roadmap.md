@@ -11,6 +11,7 @@ This roadmap organizes Boardly's development into phases. Each phase should be t
 - [x] Create the React and TypeScript frontend.
 - [x] Build the initial owner and renter interface.
 - [x] Add sample dashboard data and demo interactions.
+- [x] Add a static owner signup walkthrough with synthetic verification samples and a clearly simulated acceptance step into the sample dashboard.
 - [ ] Review the existing frontend files and components.
 - [x] Run `npm run build` and fix any errors.
 - [x] Identify which features work and which are only visual demonstrations.

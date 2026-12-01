@@ -168,6 +168,7 @@ These are proposed prices and feature tiers. They must be validated through actu
 - New authenticated owner accounts are assigned to Free. The backend enforces the plan's property and room creation limits and restricts Pro financial and report APIs for Free accounts.
 - Free rent tracking is limited to the current month; full rent history is a Pro feature. Profile, settings, verification, and privacy/account controls remain available on every plan.
 - In the sample-data preview, owners can preview Free, Pro, or Premium feature access. Preview plan selection is temporary and uses fictional data; it does not create or change a subscription.
+- The static owner signup walkthrough can add fictional National ID and business permit samples marked “SYNTHETIC · NOT VALID,” show an accepted demo state, and open the sample owner dashboard. The samples are held only in page state, are not uploaded or saved, and never change backend verification status.
 - Pro and Premium subscription activation and payment processing are not implemented. AI integrations are also not implemented; the Premium AI screen remains a demonstration only.
 - The pricing page currently displays ₱99/month for Pro and ₱199/month for Premium, which differs from the proposed ₱100/₱190 figures above. The owner has not selected a final price.
 

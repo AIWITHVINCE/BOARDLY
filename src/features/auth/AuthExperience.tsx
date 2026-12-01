@@ -15,7 +15,7 @@ type Props = {
   onRenterAuthenticated: (session: AuthResponse) => void
 }
 
-type Screen = 'landing' | 'login' | 'register' | 'owner-register' | 'forgot' | 'reset' | 'pending' | 'owner-access'
+type Screen = 'landing' | 'login' | 'register' | 'owner-register' | 'owner-demo-verification' | 'forgot' | 'reset' | 'pending' | 'owner-access'
 type SignupRole = 'renter' | 'owner'
 type OwnerStep = 1 | 2 | 3 | 4
 type OwnerAccount = {
@@ -137,6 +137,7 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated, o
   const [screen, setScreen] = useState<Screen>(() => new URLSearchParams(window.location.hash.slice(1)).has('reset_token') ? 'reset' : 'landing')
   const [resetToken, setResetToken] = useState(() => new URLSearchParams(window.location.hash.slice(1)).get('reset_token') ?? '')
   const [signupRole, setSignupRole] = useState<SignupRole>('renter')
+  const [demoDocuments, setDemoDocuments] = useState({ nationalId: false, businessPermit: false })
   const [ownerStep, setOwnerStep] = useState<OwnerStep>(1)
   const [showPassword, setShowPassword] = useState(false)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
@@ -452,13 +453,9 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated, o
     if (password !== confirmation) errors.confirmPassword = 'Confirm password must match the password.'
     setFieldErrors(errors)
     if (Object.keys(errors).length) return
-    setFormMessage('')
-    try {
-      const result = await establishSession('/api/v1/auth/register', email, password)
-      onOwnerAuthenticated(result)
-    } catch (error) {
-      setFormMessage(formatUserError(error, 'Unable to create your account. Please try again.'))
-    }
+    setDemoDocuments({ nationalId: false, businessPermit: false })
+    setScreen('owner-demo-verification')
+    return
   }
 
   const selectLoginExperience = (role: SignupRole) => {
@@ -640,8 +637,8 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated, o
     <header className="auth-topbar"><button className="auth-back-home" type="button" onClick={() => { resetMessages(); setScreen('landing') }}>Back to home</button><img src={boardlyLogo} alt="Boardly" /></header>
     <main className="auth-card auth-small-card">
       <span className="auth-kicker">OWNER ACCOUNT</span><h1>Create your owner account</h1>
-      <p className="prototype-unavailable" role="note">Account creation is unavailable because this static demo has no backend. No account will be created.</p>
-      <p>Registration creates an account only. Add property details after signing in. Email verification is not required for this MVP.</p>
+      <p className="prototype-unavailable" role="note">This guided signup is a presentation demo. It does not create an account or save your information.</p>
+      <p>Continue with fictional documents to preview the owner verification step and dashboard.</p>
       <form className="auth-form" onSubmit={submitOwnerRegistration} noValidate>
         <label className="auth-label">Email<input name="email" type="email" autoComplete="email" required />{renderError('email')}</label>
         {passwordFields()}
@@ -650,6 +647,22 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated, o
       </form>
       <p className="auth-switch">Already registered? <button type="button" onClick={openLogin}>Log in</button></p>
       <p className="auth-demo-disclaimer">Account recovery works in connected mode. Demo preview accounts do not have saved credentials.</p>
+    </main>
+  </div>
+
+  if (screen === 'owner-demo-verification') return <div className="auth-shell">
+    <header className="auth-topbar"><button className="auth-back-home" type="button" onClick={() => setScreen('owner-register')}>← Back to signup</button><img src={boardlyLogo} alt="Boardly" /></header>
+    <main className="auth-card auth-small-card">
+      <span className="auth-kicker">OWNER VERIFICATION · DEMO</span><h1>Add sample documents</h1>
+      <p>Use these fictional samples to see the review step. They are not valid identity or business documents and are not uploaded or saved.</p>
+      <div className="auth-demo-documents">
+        <article><strong>National ID</strong><p>DEMO PERSON · ID 0000-0000-0000</p><small>SYNTHETIC · NOT VALID</small><button className="public-register-button" type="button" onClick={() => setDemoDocuments((current) => ({ ...current, nationalId: true }))}>{demoDocuments.nationalId ? 'Sample added' : 'Use synthetic sample'}</button></article>
+        <article><strong>Business permit</strong><p>BOARDLY DEMO HOUSE · PERMIT DEMO-000</p><small>SYNTHETIC · NOT VALID</small><button className="public-register-button" type="button" onClick={() => setDemoDocuments((current) => ({ ...current, businessPermit: true }))}>{demoDocuments.businessPermit ? 'Sample added' : 'Use synthetic sample'}</button></article>
+      </div>
+      {demoDocuments.nationalId && demoDocuments.businessPermit
+        ? <div className="auth-inline-notice" role="status">Accepted for this demo only. No identity check was performed and no real account was verified.</div>
+        : <p className="auth-demo-disclaimer">Add both synthetic samples to continue.</p>}
+      <button className="public-register-button large auth-full-button" type="button" disabled={!demoDocuments.nationalId || !demoDocuments.businessPermit} onClick={() => onPreviewOwner('free')}>Continue to owner dashboard</button>
     </main>
   </div>
 
