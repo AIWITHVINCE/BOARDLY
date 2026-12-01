@@ -138,6 +138,7 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated, o
   const [resetToken, setResetToken] = useState(() => new URLSearchParams(window.location.hash.slice(1)).get('reset_token') ?? '')
   const [signupRole, setSignupRole] = useState<SignupRole>('renter')
   const [demoDocuments, setDemoDocuments] = useState({ nationalId: false, businessPermit: false })
+  const [demoSignupPlan, setDemoSignupPlan] = useState<OwnerPlanCode>('free')
   const [ownerStep, setOwnerStep] = useState<OwnerStep>(1)
   const [showPassword, setShowPassword] = useState(false)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
@@ -235,6 +236,15 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated, o
       setScreen('owner-access')
       return
     }
+    resetMessages()
+    setDemoSignupPlan('free')
+    setScreen('owner-register')
+  }
+
+  const startPaidPlanSignup = (plan: PaidPlan) => {
+    setDemoSignupPlan(plan.toLowerCase() as OwnerPlanCode)
+    setDemoDocuments({ nationalId: false, businessPermit: false })
+    setSelectedPlan(null)
     resetMessages()
     setScreen('owner-register')
   }
@@ -591,7 +601,7 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated, o
             <p>Boardly lets boarding-house owners start with essential management tools for free. As their business grows, they can upgrade to access advanced financial management and AI-assisted features.</p>
           </div>
         </div>
-        <p className="pricing-disclaimer">Prices shown are monthly. Pro and Premium selections open a sample preview only; no payment or subscription is created.</p>
+        <p className="pricing-disclaimer">Prices shown are monthly. Pro and Premium selections use a demo signup and sample workspace; no account, payment, or subscription is created.</p>
         <button className="pricing-dashboard-preview" type="button" onClick={() => onPreviewOwner('free')}>Preview Free owner dashboard (mock data)</button>
       </section>
       {selectedPlan && !connected && <div className="pricing-modal-backdrop" onMouseDown={(event) => {
@@ -601,9 +611,9 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated, o
           <button className="pricing-modal-close" type="button" aria-label="Close plan confirmation" onClick={() => setSelectedPlan(null)}>×</button>
           <span className="pricing-modal-icon" aria-hidden="true">✓</span>
           <h2 id="pricing-modal-title">You selected the {selectedPlan} plan.</h2>
-          <p>Explore the owner workspace with this plan's sample feature access.</p>
+          <p>Continue through the demo owner signup and synthetic document review to open this plan's sample workspace.</p>
           <small>This is a mock-data preview. No payment or subscription will be created.</small>
-          <button className="public-register-button large" type="button" onClick={() => { onPreviewOwner(selectedPlan.toLowerCase() as OwnerPlanCode); setSelectedPlan(null) }}>Preview {selectedPlan}</button>
+          <button className="public-register-button large" type="button" onClick={() => { if (selectedPlan) startPaidPlanSignup(selectedPlan) }}>Create {selectedPlan} demo account</button>
         </section>
       </div>}
     </main>
@@ -662,7 +672,7 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated, o
       {demoDocuments.nationalId && demoDocuments.businessPermit
         ? <div className="auth-inline-notice" role="status">Accepted for this demo only. No identity check was performed and no real account was verified.</div>
         : <p className="auth-demo-disclaimer">Add both synthetic samples to continue.</p>}
-      <button className="public-register-button large auth-full-button" type="button" disabled={!demoDocuments.nationalId || !demoDocuments.businessPermit} onClick={() => onPreviewOwner('free')}>Continue to owner dashboard</button>
+      <button className="public-register-button large auth-full-button" type="button" disabled={!demoDocuments.nationalId || !demoDocuments.businessPermit} onClick={() => onPreviewOwner(demoSignupPlan)}>Continue to {demoSignupPlan === 'free' ? 'Free' : demoSignupPlan === 'pro' ? 'Pro' : 'Premium'} owner dashboard</button>
     </main>
   </div>
 
