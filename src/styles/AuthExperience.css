@@ -758,6 +758,9 @@
 .auth-demo-documents { display: grid; gap: .75rem; margin: 1rem 0; }
 .auth-demo-documents article { display: grid; gap: .45rem; padding: 1rem; border: 1px solid #dbe5ef; border-radius: .75rem; background: #f8fbff; }
 .auth-demo-documents article p { margin: 0; color: #536579; }
+.auth-demo-document-preview { position: relative; display: grid; place-items: center; min-height: 180px; margin: 0; overflow: hidden; border-radius: .5rem; background: #e8eef5; }
+.auth-demo-document-preview img { display: block; width: 100%; max-height: 360px; object-fit: contain; }
+.auth-demo-document-preview figcaption { position: absolute; right: .5rem; bottom: .5rem; left: .5rem; padding: .4rem; border-radius: .35rem; background: rgb(91 38 0 / 88%); color: #fff; text-align: center; font-size: .75rem; font-weight: 800; letter-spacing: .06em; }
 .auth-demo-documents article small { width: fit-content; padding: .2rem .45rem; border-radius: .3rem; background: #fff0d9; color: #7b4300; font-weight: 800; letter-spacing: .04em; }
 .auth-demo-documents article button { justify-self: start; }
 .auth-full-button:disabled { cursor: not-allowed; opacity: .55; }
