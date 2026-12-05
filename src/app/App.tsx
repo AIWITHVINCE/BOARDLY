@@ -1015,6 +1015,79 @@ function App() {
   const accentTextColor = getReadableAccentText(appearance.accentColor)
 
   useEffect(() => {
+    const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
+    if (motionQuery.matches) return
+
+    const revealObserver = 'IntersectionObserver' in window
+      ? new IntersectionObserver((entries, observer) => {
+          entries.forEach((entry) => {
+            if (!entry.isIntersecting) return
+            entry.target.classList.add('is-revealed')
+            observer.unobserve(entry.target)
+          })
+        }, { threshold: 0.12, rootMargin: '0px 0px -36px 0px' })
+      : null
+
+    const observePageContent = () => {
+      if (!revealObserver) return
+      document.querySelectorAll<HTMLElement>('.page-motion .panel, .page-motion .stat-card, .page-motion .room-card, .page-motion .listing-card, .connected-owner-main > .panel, .connected-owner-main > .stats-grid, .connected-owner-main > .reports-grid, .connected-owner-main > .finance-card, .connected-owner-main > .owner-profile-content').forEach((element) => {
+        if (element.classList.contains('is-revealed') || element.classList.contains('reveal-pending')) return
+        element.classList.add('reveal-pending')
+        revealObserver.observe(element)
+      })
+    }
+    observePageContent()
+    const contentObserver = new MutationObserver(observePageContent)
+    contentObserver.observe(document.body, { childList: true, subtree: true })
+
+    const handlePointerMove = (event: PointerEvent) => {
+      if (event.pointerType !== 'mouse' && event.pointerType !== 'pen') return
+      document.documentElement.style.setProperty('--cursor-x', `${event.clientX}px`)
+      document.documentElement.style.setProperty('--cursor-y', `${event.clientY}px`)
+      const target = event.target instanceof Element ? event.target : null
+      const appSurface = target?.closest<HTMLElement>('.app-shell, .connected-owner-shell')
+      if (appSurface) {
+        appSurface.style.setProperty('--spot-x', `${event.clientX - appSurface.getBoundingClientRect().left}px`)
+        appSurface.style.setProperty('--spot-y', `${event.clientY - appSurface.getBoundingClientRect().top}px`)
+      }
+
+      const button = target?.closest<HTMLElement>('.button, .nav-link, .connected-owner-nav button')
+      if (button && !button.matches(':disabled')) {
+        const bounds = button.getBoundingClientRect()
+        const x = (event.clientX - bounds.left) / bounds.width - 0.5
+        const y = (event.clientY - bounds.top) / bounds.height - 0.5
+        button.style.translate = `${(x * 5).toFixed(1)}px ${(y * 4).toFixed(1)}px`
+      }
+
+      const card = target?.closest<HTMLElement>('.stat-card, .panel, .room-card, .listing-card')
+      if (card && !card.closest('.property-map, .leaflet-container')) {
+        const bounds = card.getBoundingClientRect()
+        const x = (event.clientX - bounds.left) / bounds.width - 0.5
+        const y = (event.clientY - bounds.top) / bounds.height - 0.5
+        card.style.rotate = `${(-y * 2.2).toFixed(2)}deg ${(x * 2.2).toFixed(2)}deg 0`
+      }
+    }
+    const handlePointerOut = (event: PointerEvent) => {
+      if (!(event.target instanceof HTMLElement)) return
+      const target = event.target
+      const related = event.relatedTarget
+      const button = target.closest<HTMLElement>('.button, .nav-link, .connected-owner-nav button')
+      const card = target.closest<HTMLElement>('.stat-card, .panel, .room-card, .listing-card')
+      if (button && !(related instanceof Node && button.contains(related))) button.style.removeProperty('translate')
+      if (card && !(related instanceof Node && card.contains(related))) card.style.removeProperty('rotate')
+    }
+
+    document.addEventListener('pointermove', handlePointerMove, { passive: true })
+    document.addEventListener('pointerout', handlePointerOut, { passive: true })
+    return () => {
+      contentObserver.disconnect()
+      revealObserver?.disconnect()
+      document.removeEventListener('pointermove', handlePointerMove)
+      document.removeEventListener('pointerout', handlePointerOut)
+    }
+  }, [activeNav, authenticatedSession, dashboardVisible])
+
+  useEffect(() => {
     if (!roomPhotoDraft) {
       setRoomPhotoDraftUrl(null)
       return

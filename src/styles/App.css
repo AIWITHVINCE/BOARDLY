@@ -1350,6 +1350,51 @@ tbody tr:last-child td {
 .page-motion .room-card-grid > :nth-child(4) { animation-delay: .25s; }
 .page-motion .room-card-grid > :nth-child(n + 5) { animation-delay: .3s; }
 
+/* Small pointer interactions are attached to shared page elements in App.tsx. */
+.app-shell,
+.connected-owner-shell {
+  --spot-x: -1000px;
+  --spot-y: -1000px;
+  position: relative;
+  isolation: isolate;
+}
+
+.app-shell,
+.connected-owner-shell {
+  background-image: radial-gradient(260px circle at var(--spot-x) var(--spot-y), color-mix(in srgb, var(--boardly-accent, #287fff) 7%, transparent), transparent 72%);
+}
+
+.button,
+.nav-link,
+.connected-owner-nav button {
+  transition: translate .16s ease, transform .16s ease, box-shadow .16s ease, background .16s ease;
+}
+
+.stat-card,
+.panel,
+.room-card,
+.listing-card {
+  transform-style: preserve-3d;
+  transition: rotate .2s ease, box-shadow .24s ease, border-color .24s ease;
+}
+
+.reveal-pending {
+  opacity: 0;
+  translate: 0 14px;
+  transition: opacity .48s ease, translate .48s cubic-bezier(.2, .7, .25, 1);
+}
+
+.reveal-pending.is-revealed {
+  opacity: 1;
+  translate: 0 0;
+}
+
+@media (hover: none), (prefers-reduced-motion: reduce) {
+  .app-shell,
+  .connected-owner-shell { background-image: none; }
+  .reveal-pending { opacity: 1; translate: none; transition: none; }
+}
+
 @media (max-width: 1200px) {
   .sidebar {
     width: 218px;

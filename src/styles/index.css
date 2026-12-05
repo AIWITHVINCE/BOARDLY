@@ -30,6 +30,15 @@ body {
   overflow-x: hidden;
 }
 
+body::after {
+  position: fixed;
+  z-index: 1000;
+  inset: 0;
+  background: radial-gradient(300px circle at var(--cursor-x, -1000px) var(--cursor-y, -1000px), #5e9df014, transparent 74%);
+  content: '';
+  pointer-events: none;
+}
+
 button,
 select {
   font: inherit;
@@ -59,6 +68,12 @@ button:disabled {
     animation-iteration-count: 1 !important;
     transition-duration: .01ms !important;
   }
+
+  body::after { display: none; }
+}
+
+@media (hover: none) {
+  body::after { display: none; }
 }
 
 ::selection {
