@@ -137,7 +137,6 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated, o
   const [screen, setScreen] = useState<Screen>(() => new URLSearchParams(window.location.hash.slice(1)).has('reset_token') ? 'reset' : 'landing')
   const [resetToken, setResetToken] = useState(() => new URLSearchParams(window.location.hash.slice(1)).get('reset_token') ?? '')
   const [signupRole, setSignupRole] = useState<SignupRole>('renter')
-  const [demoDocuments, setDemoDocuments] = useState({ nationalId: false, businessPermit: false })
   const [demoSignupPlan, setDemoSignupPlan] = useState<OwnerPlanCode>('free')
   const [ownerStep, setOwnerStep] = useState<OwnerStep>(1)
   const [showPassword, setShowPassword] = useState(false)
@@ -243,7 +242,6 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated, o
 
   const startPaidPlanSignup = (plan: PaidPlan) => {
     setDemoSignupPlan(plan.toLowerCase() as OwnerPlanCode)
-    setDemoDocuments({ nationalId: false, businessPermit: false })
     setSelectedPlan(null)
     resetMessages()
     setScreen('owner-register')
@@ -463,7 +461,6 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated, o
     if (password !== confirmation) errors.confirmPassword = 'Confirm password must match the password.'
     setFieldErrors(errors)
     if (Object.keys(errors).length) return
-    setDemoDocuments({ nationalId: false, businessPermit: false })
     setScreen('owner-demo-verification')
     return
   }
@@ -556,7 +553,7 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated, o
         </div>
       </section>
       <section className="landing-proof"><span>ONE CLEAR VIEW OF YOUR PROPERTY</span><div><b>Rooms</b><i /><b>Tenants</b><i /><b>Payments</b><i /><b>Expenses</b><i /><b>Performance</b></div></section>
-      <section className="landing-features" id="features"><div className="landing-section-heading"><span>LESS GUESSWORK, MORE CLARITY</span><h2>Everything your property needs, <em>all in one place.</em></h2><p>Spend less time juggling lists and more time taking care of the people who call your property home.</p></div><div className="landing-feature-grid">{featureItems.map((feature) => <article className="landing-feature-card" key={feature.number}><span>{feature.number}</span><h3>{feature.title}</h3><p>{feature.description}</p><i>↗</i></article>)}</div></section>
+      <section className="landing-features" id="features"><div className="landing-section-heading"><span>LESS GUESSWORK, MORE CLARITY</span><h2>Everything your property needs, <em>all in one place.</em></h2><p>Spend less time juggling lists and more time taking care of the people who call your property home.</p></div><div className="landing-feature-grid">{featureItems.map((feature) => <article className="landing-feature-card tilt-card" key={feature.number}><span>{feature.number}</span><h3>{feature.title}</h3><p>{feature.description}</p><i>↗</i></article>)}</div></section>
       <section className="landing-process" id="how-it-works"><div className="landing-section-heading"><span>A SIMPLE PLACE TO START</span><h2>From setup to a clearer picture.</h2><p>Set up your property and bring the day-to-day details together.</p></div><div className="process-steps">{['Create your owner account', 'Register your boarding house', 'Add rooms and tenants', 'Track rent and expenses', 'Monitor performance'].map((step, index) => <div className="process-step" key={step}><span>{String(index + 1).padStart(2, '0')}</span><i /><strong>{step}</strong></div>)}</div></section>
       <section className="landing-pricing" id="pricing">
         <div className="pricing-heading">
@@ -566,7 +563,7 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated, o
         </div>
         <div className="pricing-grid">
           {pricingPlans.map((plan) => (
-            <article className={`pricing-plan${plan.name === 'PREMIUM' ? ' pricing-plan-featured' : ''}`} key={plan.name}>
+            <article className={`pricing-plan tilt-card${plan.name === 'PREMIUM' ? ' pricing-plan-featured' : ''}`} key={plan.name}>
               {plan.name === 'PREMIUM' && <span className="pricing-popular">Most Popular</span>}
               <div className="pricing-plan-title">
                 <h3>{plan.name}</h3>
@@ -663,16 +660,10 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated, o
   if (screen === 'owner-demo-verification') return <div className="auth-shell">
     <header className="auth-topbar"><button className="auth-back-home" type="button" onClick={() => setScreen('owner-register')}>← Back to signup</button><img src={boardlyLogo} alt="Boardly" /></header>
     <main className="auth-card auth-small-card">
-      <span className="auth-kicker">OWNER VERIFICATION · DEMO</span><h1>Add sample documents</h1>
-      <p>Use these fictional samples to see the review step. They are not valid identity or business documents and are not uploaded or saved.</p>
-      <div className="auth-demo-documents">
-        <article><strong>National ID</strong><figure className="auth-demo-document-preview"><img src="/business_info/National-ID-Sample.png" alt="Sample PhilID card, front and back" /><figcaption>SYNTHETIC · NOT VALID</figcaption></figure><small>SYNTHETIC · NOT VALID</small><button className="public-register-button" type="button" onClick={() => setDemoDocuments((current) => ({ ...current, nationalId: true }))}>{demoDocuments.nationalId ? 'Sample added' : 'Use synthetic sample'}</button></article>
-        <article><strong>Business permit</strong><figure className="auth-demo-document-preview"><img src="/business_info/business_permit.webp" alt="Sample barangay business permit" /><figcaption>SYNTHETIC · NOT VALID</figcaption></figure><small>SYNTHETIC · NOT VALID</small><button className="public-register-button" type="button" onClick={() => setDemoDocuments((current) => ({ ...current, businessPermit: true }))}>{demoDocuments.businessPermit ? 'Sample added' : 'Use synthetic sample'}</button></article>
-      </div>
-      {demoDocuments.nationalId && demoDocuments.businessPermit
-        ? <div className="auth-inline-notice" role="status">Accepted for this demo only. No identity check was performed and no real account was verified.</div>
-        : <p className="auth-demo-disclaimer">Add both synthetic samples to continue.</p>}
-      <button className="public-register-button large auth-full-button" type="button" disabled={!demoDocuments.nationalId || !demoDocuments.businessPermit} onClick={() => onPreviewOwner(demoSignupPlan)}>Continue to {demoSignupPlan === 'free' ? 'Free' : demoSignupPlan === 'pro' ? 'Pro' : 'Premium'} owner dashboard</button>
+      <span className="auth-kicker">OWNER VERIFICATION - DEMO</span><h1>Verification preview</h1>
+      <p>Public sample identity and business documents were removed. This preview does not collect or verify documents, create an account, or change verification status.</p>
+      <p className="auth-demo-disclaimer">Continue to the sample workspace to explore Boardly with fictional data.</p>
+      <button className="public-register-button large auth-full-button" type="button" onClick={() => onPreviewOwner(demoSignupPlan)}>Continue to {demoSignupPlan === 'free' ? 'Free' : demoSignupPlan === 'pro' ? 'Pro' : 'Premium'} demo workspace</button>
     </main>
   </div>
 
@@ -700,6 +691,7 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated, o
         <button className="public-register-button auth-full-button" type="submit">Log in</button>
       </form>
       <p className="auth-switch">Looking around first? <button type="button" onClick={() => selectLoginExperience('renter')}>{connected ? 'Create a renter account' : 'Open renter mock preview'}</button></p>
+      {!connected && <div className="login-owner-preview"><p>Explore the owner workspace with fictional sample data.</p><button className="public-register-button" type="button" onClick={() => onPreviewOwner('free')}>Preview owner dashboard (mock data)</button></div>}
       {!connected && <p className="auth-switch">New to Boardly? <button type="button" onClick={startOwnerRegistration}>Create an owner account</button></p>}
     </main>
   </div>

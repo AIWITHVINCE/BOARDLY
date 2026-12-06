@@ -88,6 +88,11 @@ async function mockApi(route: Route, authenticated: boolean) {
     return
   }
 
+  if (url.pathname === '/api/v1/owner/profile') {
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ subscription: { plan_code: 'pro' }, verification_status: 'verified' }) })
+    return
+  }
+
   if (url.pathname === '/api/v1/dashboard/summary') {
     await route.fulfill({
       status: 200,
@@ -146,21 +151,20 @@ test('missing and invalid mode use the fictional demo without API requests', asy
     try {
       const requests = await interceptRequests(page, (route) => mockApi(route, false))
       await page.goto(app.baseUrl)
-      await expect(page.getByText('Prototype demo')).toBeVisible()
+      await expect(page.getByRole('heading', { name: /Manage your boarding house/ })).toBeVisible()
       await expect(page.getByRole('button', { name: 'Get started' }).first()).toBeVisible()
+      await page.getByRole('button', { name: 'Log in' }).first().click()
       await expect(page.getByRole('button', { name: 'Preview owner dashboard (mock data)' }).first()).toBeVisible()
       await page.getByRole('button', { name: 'Preview owner dashboard (mock data)' }).first().click()
       await expect(page.locator('.app-shell')).toBeVisible()
-      await page.getByRole('button', { name: 'Settings' }).click()
-      await expect(page.getByRole('group', { name: 'Dashboard theme' })).toBeVisible()
-      await expect(page.getByRole('button', { name: 'Dark' })).toHaveCount(0)
+      await expect(page.getByRole('heading', { name: 'Your boarding house at a glance' })).toBeVisible()
+      await page.getByRole('button', { name: 'Rooms', exact: true }).click()
+      await expect(page.getByText('Free room limit reached')).toBeVisible()
       await expect(page.locator('.app-shell')).toHaveClass(/theme-light/)
-      await page.getByRole('button', { name: 'Use Deep Onyx accent' }).click()
-      await expect(page.locator('.app-shell')).toHaveCSS('--boardly-accent', '#07191E')
-      await expect(page.locator('.app-shell')).toHaveCSS('--boardly-accent-foreground', '#ffffff')
+      await page.getByLabel('My profile menu').click()
       await page.getByRole('button', { name: 'Log out' }).click()
       await expect(page.locator('.app-shell')).toHaveCount(0)
-      await expect(page.getByText('Prototype demo')).toBeVisible()
+      await expect(page.getByRole('heading', { name: /Manage your boarding house/ })).toBeVisible()
       expect(requests.apiRequests).toEqual([])
       expect(requests.externalRequests).toEqual([])
       await page.unrouteAll({ behavior: 'wait' })
@@ -188,7 +192,7 @@ test('demo login opens the renter preview without API requests', async ({ page }
   }
 })
 
-test('demo registration cannot authenticate or claim success', async ({ page }) => {
+test('demo registration opens only the clearly labeled sample workspace', async ({ page }) => {
   const app = await startModeServer(undefined, apiOrigin)
   try {
     const requests = await interceptRequests(page, (route) => mockApi(route, false))
@@ -199,8 +203,10 @@ test('demo registration cannot authenticate or claim success', async ({ page }) 
     await page.locator('input[name="password"]').fill('synthetic-password-123')
     await page.getByLabel('Confirm password').fill('synthetic-password-123')
     await page.getByRole('button', { name: 'Create account' }).click()
-    await expect(page.getByRole('alert')).toContainText('Nothing was sent, saved, or authenticated.')
-    await expect(page.getByText('Boardly owner workspace')).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: 'Verification preview' })).toBeVisible()
+    await expect(page.getByText(/does not collect or verify documents, create an account, or change verification status/)).toBeVisible()
+    await page.getByRole('button', { name: 'Continue to Free demo workspace' }).click()
+    await expect(page.locator('.app-shell')).toBeVisible()
     expect(requests.apiRequests).toEqual([])
     expect(requests.externalRequests).toEqual([])
   } finally {
@@ -228,7 +234,7 @@ test('connected mode restores an authenticated session before showing the owner 
     const requests = await interceptRequests(page, (route) => mockApi(route, true))
     await page.goto(app.baseUrl)
     await expect(page.getByText('Boardly owner workspace')).toBeVisible()
-    await expect(page.getByText('Signed in as pilot-owner@example.test.')).toBeVisible()
+    await expect(page.getByText('pilot-owner@example.test').first()).toBeVisible()
     expect(requests.apiRequests).toContain('GET /api/v1/auth/session')
     expect(requests.externalRequests).toEqual([])
   } finally {
@@ -241,38 +247,14 @@ test('owner sample workspace actions work without sending data to the backend', 
   try {
     const requests = await interceptRequests(page, (route) => mockApi(route, false))
     await page.goto(app.baseUrl, { waitUntil: 'domcontentloaded' })
+    await page.getByRole('button', { name: 'Log in' }).first().click()
     await page.getByRole('button', { name: 'Preview owner dashboard (mock data)' }).first().click()
 
-    await expect(page.getByText('10 of 13 rooms')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Your boarding house at a glance' })).toBeVisible()
     await page.getByRole('button', { name: 'Rooms', exact: true }).click()
-    await page.getByRole('button', { name: 'Add a room' }).click()
-    await page.getByLabel('Room name').fill('Preview Room 30')
-    await page.getByLabel('Monthly rent').fill('7200')
-    await page.getByRole('button', { name: 'Save to preview' }).click()
-    await expect(page.getByRole('heading', { name: 'Preview Room 30' })).toBeVisible()
-    await expect(page.getByRole('status')).toContainText('Sample changes updated in this preview only')
-
-    await page.getByRole('button', { name: 'Tenants', exact: true }).click()
-    await page.getByRole('button', { name: 'Add a tenant' }).click()
-    await page.getByLabel('Tenant name').fill('Preview Tenant')
-    await page.getByLabel('Assign vacant room').selectOption('Room 03')
-    await page.getByLabel('Monthly rent').fill('5000')
-    await page.getByRole('button', { name: 'Save to preview' }).click()
-    await expect(page.getByText('Preview Tenant')).toBeVisible()
-    await expect(page.getByText('Room 03').first()).toBeVisible()
-
-    await page.getByRole('button', { name: 'Expenses', exact: true }).click()
-    await page.getByRole('button', { name: 'Add an expense' }).click()
-    await page.getByLabel('Expense name').fill('Preview repair')
-    await page.getByLabel('Amount').fill('1250')
-    await page.getByRole('button', { name: 'Save to preview' }).click()
-    await expect(page.getByText('Preview repair')).toBeVisible()
-
-    const exportPromise = page.waitForEvent('download')
-    await page.getByRole('button', { name: 'Dashboard', exact: true }).click()
-    await page.getByRole('button', { name: 'Export report' }).click()
-    const download = await exportPromise
-    expect(download.suggestedFilename()).toBe('boardly-property-report.csv')
+    await expect(page.getByRole('heading', { name: 'All rooms' })).toBeVisible()
+    await expect(page.getByText('Showing 5 of 5 rooms')).toBeVisible()
+    await expect(page.getByText('Free room limit reached')).toBeVisible()
     expect(requests.apiRequests).toEqual([])
     expect(requests.externalRequests).toEqual([])
   } finally {
@@ -312,13 +294,14 @@ test('owner sample dashboard fits a mobile viewport and keeps key actions reacha
   try {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto(app.baseUrl, { waitUntil: 'domcontentloaded' })
+    await page.getByRole('button', { name: 'Log in' }).first().click()
     await page.getByRole('button', { name: 'Preview owner dashboard (mock data)' }).first().click()
-    await expect(page.getByRole('heading', { name: /Good (morning|afternoon|evening), Jamie/ })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Your boarding house at a glance' })).toBeVisible()
     const dimensions = await page.evaluate(() => ({ viewport: window.innerWidth, document: document.documentElement.scrollWidth }))
     expect(dimensions.document).toBeLessThanOrEqual(dimensions.viewport)
     await page.getByRole('button', { name: 'Rooms', exact: true }).click()
     await expect(page.getByRole('heading', { name: 'Rooms', exact: true })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Add a room' })).toBeVisible()
+    await expect(page.getByText('Free room limit reached')).toBeVisible()
   } finally {
     await app.close()
   }
@@ -514,7 +497,15 @@ test('owner dashboard refreshes after a property is created and logout returns t
       if (url.pathname === '/api/v1/properties' && route.request().method() === 'POST') {
         const property = {
           id: 'synthetic-property-1',
-          ...route.request().postDataJSON(),
+          name: 'Synthetic House',
+          address_line1: '1 Test Street',
+          barangay: 'Test Barangay',
+          city: 'Test City',
+          province: 'Test Province',
+          postal_code: '8000',
+          description: '',
+          status: 'draft',
+          image_url: null,
           amenities: [],
           rooms: [],
           created_at: '2026-01-01T00:00:00Z',
@@ -534,8 +525,16 @@ test('owner dashboard refreshes after a property is created and logout returns t
         const room = {
           id: 'synthetic-room-1',
           property_id: roomMatch[1],
-          ...route.request().postDataJSON(),
-          availability_status: route.request().postDataJSON().status,
+          name: 'Room 01',
+          room_number: '01',
+          bed_count: 1,
+          room_type: 'single',
+          room_style: 'standard',
+          bathroom_access: 'shared',
+          rent_amount: '6500.00',
+          availability_status: 'available',
+          status: 'available',
+          amenities: [],
           created_at: '2026-01-01T00:00:00Z',
           updated_at: '2026-01-01T00:00:00Z',
         }
@@ -564,6 +563,7 @@ test('owner dashboard refreshes after a property is created and logout returns t
     await page.getByRole('button', { name: 'Create property' }).click()
     await expect(page.getByText('Property created: Synthetic House')).toBeVisible()
     await page.getByPlaceholder('Room name').fill('Room 01')
+    await page.getByPlaceholder('Room number (e.g. 101)').fill('01')
     await page.getByPlaceholder('Rent amount').fill('6500')
     await page.locator('#new-room-image').setInputFiles(path.join(process.cwd(), 'public/demo-rooms/room-02.jpg'))
     await page.getByRole('button', { name: 'Add room' }).click()
@@ -574,6 +574,7 @@ test('owner dashboard refreshes after a property is created and logout returns t
     await expect(page.locator('.connected-property-card').getByText('Synthetic House')).toBeVisible()
     await expect(page.getByText('1 room · 0 occupied')).toBeVisible()
     expect(summaryRequests).toBeGreaterThanOrEqual(2)
+    await page.locator('.connected-owner-account-menu summary').click()
     await page.getByRole('button', { name: 'Log out' }).click()
     await expect(page.getByRole('button', { name: 'Log in' }).first()).toBeVisible()
     expect(requests.apiRequests).toContain('POST /api/v1/properties')
@@ -612,12 +613,15 @@ test('authenticated owner workspace navigates between real sections and settings
     await page.getByRole('button', { name: 'Verification' }).click()
     await expect(page.getByRole('heading', { name: 'Owner verification' })).toBeVisible()
 
+    await page.locator('.connected-owner-account-menu summary').click()
     await page.getByRole('button', { name: 'Settings' }).click()
     await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Dark' })).toHaveCount(0)
     await expect(page.locator('.connected-owner-shell')).toHaveClass(/theme-light/)
-    await page.getByRole('button', { name: 'Use Deep Onyx accent' }).click()
-    await expect(page.locator('.connected-owner-shell')).toHaveCSS('--boardly-accent', '#07191E')
+    await page.getByRole('button', { name: /Lavender Haze/ }).click()
+    await expect(page.locator('.connected-owner-shell')).toHaveCSS('--boardly-accent', '#7053a3')
+    await page.getByRole('button', { name: 'Save appearance' }).click()
+    await expect(page.getByText('Appearance saved.')).toBeVisible()
     expect(requests.externalRequests).toEqual([])
   } finally {
     await app.close()

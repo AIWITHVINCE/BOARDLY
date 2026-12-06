@@ -161,7 +161,7 @@ function ImagePicker({
           className="owner-image-picker-input"
           type="file"
           accept="image/jpeg,image/png,image/webp"
-          required={required && !currentImageUrl}
+          aria-required={required && !currentImageUrl}
           onChange={(event) => { const selected = event.currentTarget.files?.[0] ?? null; onChange(selected); event.currentTarget.value = '' }}
         />
       </label>
