@@ -5,6 +5,7 @@ import '../../styles/AuthExperience.css'
 import { confirmPasswordReset, establishSession, formatUserError, getFrontendMode, requestPasswordReset, restoreSession } from './api'
 import type { AuthResponse } from './api'
 import type { OwnerPlanCode } from '../plans/planAccess'
+import LandingExperience from './LandingExperience'
 
 const PILOT_INVITATION_MESSAGE = 'Owner registration is invitation-only during the pilot. Contact the Boardly team for an invitation.'
 
@@ -531,57 +532,7 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated, o
       <div className="public-header-actions"><button className="public-login-button" type="button" onClick={openLogin}>Log in</button>{!connected && <button className="public-register-button" type="button" onClick={startRegistration}>Get started</button>}</div>
     </header>
     <main>
-      <section className="landing-hero" id="home">
-        <div className="landing-hero-copy">
-          <span className="landing-kicker"><i /> MADE FOR BOARDING-HOUSE OWNERS</span>
-          <h1>Manage your boarding house <span>smarter.</span></h1>
-          <p>Boardly helps boarding-house owners manage rooms, tenants, payments, expenses, vacancies, and business performance in one simple platform.</p>
-          <div className="landing-hero-actions">{!connected && <button className="public-register-button large" type="button" onClick={startRegistration}>Get started <span>→</span></button>}<button className="landing-secondary-button" type="button" onClick={openLogin}>Log in</button></div>
-          <div className="landing-trust-row"><span><b>✓</b> Room &amp; tenant overview</span><span><b>✓</b> Rent &amp; expense tracking</span><span><b>✓</b> Vacancy management</span></div>
-        </div>
-        <div className="landing-visual" aria-label="Interactive 3D Boardly boarding-house and owner dashboard preview"
-          onPointerMove={(event) => {
-            const bounds = event.currentTarget.getBoundingClientRect()
-            const x = ((event.clientX - bounds.left) / bounds.width) * 2 - 1
-            const y = ((event.clientY - bounds.top) / bounds.height) * 2 - 1
-            event.currentTarget.style.setProperty('--scene-rotate-y', `${x * 10 - 8}deg`)
-            event.currentTarget.style.setProperty('--scene-rotate-x', `${y * -6 + 8}deg`)
-            event.currentTarget.style.setProperty('--dashboard-shift-x', `${x * 7}px`)
-            event.currentTarget.style.setProperty('--dashboard-shift-y', `${y * 5}px`)
-          }}
-          onPointerLeave={(event) => {
-            event.currentTarget.style.setProperty('--scene-rotate-y', '-8deg')
-            event.currentTarget.style.setProperty('--scene-rotate-x', '8deg')
-            event.currentTarget.style.setProperty('--dashboard-shift-x', '0px')
-            event.currentTarget.style.setProperty('--dashboard-shift-y', '0px')
-          }}>
-          <div className="visual-orbit orbit-one" /><div className="visual-orbit orbit-two" />
-          <div className="visual-property-scene" aria-hidden="true">
-            <div className="visual-property-shadow" />
-            <div className="visual-property-building">
-              <div className="visual-roof" />
-              <div className="visual-building-face">
-                <span className="visual-building-sign">MAPLE HOUSE</span>
-                <div className="visual-building-windows"><i /><i /><i /><i /><i /><i /></div>
-                <div className="visual-building-door"><i /></div>
-              </div>
-              <div className="visual-building-side"><i /><i /><i /></div>
-              <div className="visual-building-ground"><i /><i /><i /></div>
-            </div>
-            <span className="visual-property-pin pin-one">ROOMS <b>18</b></span>
-            <span className="visual-property-pin pin-two">OCCUPANCY <b>82%</b></span>
-          </div>
-          <div className="visual-dashboard-window">
-            <div className="visual-window-top"><span className="visual-dots"><i /><i /><i /></span><span>Maple House <b>⌄</b></span><span className="visual-avatar">JD</span></div>
-            <div className="visual-window-content"><div className="visual-greeting"><span>OWNER OVERVIEW</span><strong>Good morning, Jamie <i>✦</i></strong><small>Here’s how your property is doing.</small></div>
-              <div className="visual-stat-grid"><div><span>OCCUPANCY</span><strong>82<span>%</span></strong><i>↑ 8.2% this month</i></div><div><span>RENT COLLECTED</span><strong>₱42,500</strong><i>of ₱49,000 expected</i></div><div><span>AVAILABLE ROOMS</span><strong>4 rooms</strong><i>Ready for tenants</i></div></div>
-              <div className="visual-dashboard-note"><span>PROPERTY SNAPSHOT</span><strong>Everything for Maple House, in one clear view.</strong><i><b /> 6 rooms available for move-in</i></div>
-              <div className="visual-bottom"><span><i className="visual-legend-blue" /> Income</span><span><i className="visual-legend-lilac" /> Expenses</span><strong><b>●</b> 18 rooms occupied</strong></div>
-            </div>
-          </div>
-          <div className="visual-float-card"><span className="visual-float-icon">⌂</span><span><small>MONTHLY ESTIMATE</small><strong>₱33,750 <i>↑</i></strong></span></div>
-        </div>
-      </section>
+      <LandingExperience />
       <section className="landing-proof"><span>ONE CLEAR VIEW OF YOUR PROPERTY</span><div><b>Rooms</b><i /><b>Tenants</b><i /><b>Payments</b><i /><b>Expenses</b><i /><b>Performance</b></div></section>
       <section className="landing-features" id="features"><div className="landing-section-heading"><span>LESS GUESSWORK, MORE CLARITY</span><h2>Everything your property needs, <em>all in one place.</em></h2><p>Spend less time juggling lists and more time taking care of the people who call your property home.</p></div><div className="landing-feature-grid">{featureItems.map((feature) => <article className="landing-feature-card tilt-card" key={feature.number}><span>{feature.number}</span><h3>{feature.title}</h3><p>{feature.description}</p><i>↗</i></article>)}</div></section>
       <section className="landing-process" id="how-it-works"><div className="landing-section-heading"><span>A SIMPLE PLACE TO START</span><h2>From setup to a clearer picture.</h2><p>Set up your property and bring the day-to-day details together.</p></div><div className="process-steps">{['Create your owner account', 'Register your boarding house', 'Add rooms and tenants', 'Track rent and expenses', 'Monitor performance'].map((step, index) => <div className="process-step" key={step}><span>{String(index + 1).padStart(2, '0')}</span><i /><strong>{step}</strong></div>)}</div></section>
