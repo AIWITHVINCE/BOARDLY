@@ -970,6 +970,236 @@
   }
 }
 
+/* Scroll guided setup walkthrough */
+.landing-process {
+  overflow: clip;
+  background: linear-gradient(135deg, #eff8ff 0%, #f7fcfa 58%, #eaf8f3 100%);
+}
+.landing-process .landing-section-heading h2 { color: #293b4f; }
+.landing-process .landing-section-heading p { color: #718194; }
+.landing-process .landing-section-heading > span { color: #188f7e; }
+.walkthrough-layout {
+  display: grid;
+  grid-template-columns: minmax(310px, .88fr) minmax(430px, 1.12fr);
+  align-items: start;
+  gap: clamp(34px, 7vw, 100px);
+  max-width: 1180px;
+  margin: 0 auto;
+}
+.walkthrough-steps-wrap { position: relative; padding: 8px 0; }
+.walkthrough-progress-track { position: absolute; top: 31px; bottom: 31px; left: 24px; width: 2px; overflow: hidden; border-radius: 2px; background: #d7e7e8; }
+.walkthrough-progress-track i { display: block; width: 100%; border-radius: inherit; background: linear-gradient(#24a893, #63c8ad); transition: height .45s ease; }
+.walkthrough-steps { display: grid; gap: 10px; }
+.walkthrough-step { position: relative; display: flex; width: 100%; min-height: 104px; align-items: flex-start; gap: 18px; padding: 16px 20px 16px 0; border: 0; border-radius: 16px; background: transparent; color: #52657a; text-align: left; opacity: .48; cursor: pointer; scroll-margin-block: 36vh; transition: opacity .25s ease, background .25s ease, transform .25s ease; }
+.walkthrough-step:hover { opacity: .82; }
+.walkthrough-step:focus-visible { outline: 3px solid #25a995; outline-offset: 3px; }
+.walkthrough-step.is-active { padding-left: 10px; border: 1px solid #d8eee8; background: #ffffffcc; box-shadow: 0 14px 36px #245b4d0d; color: #26394d; opacity: 1; transform: translateX(5px); }
+.walkthrough-step-number { z-index: 1; display: grid; flex: 0 0 31px; width: 31px; height: 31px; place-items: center; border: 1px solid #c8dbe5; border-radius: 50%; background: #f7fbff; color: #6291ad; font-family: 'Bricolage Grotesque', sans-serif; font-size: 12px; font-weight: 700; }
+.walkthrough-step.is-active .walkthrough-step-number { border-color: #21a992; background: #21a992; color: white; box-shadow: 0 0 0 5px #21a99218; }
+.walkthrough-step-copy { display: grid; gap: 8px; padding-top: 3px; }
+.walkthrough-step-copy strong { font-family: 'Bricolage Grotesque', sans-serif; font-size: 19px; font-weight: 650; letter-spacing: -.3px; }
+.walkthrough-step-copy small { max-width: 390px; color: #718194; font-size: 14px; line-height: 1.65; }
+.walkthrough-device-column { position: sticky; top: 9vh; display: grid; min-height: 500px; align-content: center; justify-items: center; }
+.walkthrough-glow { position: absolute; width: 78%; height: 66%; border-radius: 50%; background: radial-gradient(ellipse, #50c4aa28 0%, #80c8e418 44%, transparent 72%); filter: blur(12px); }
+.walkthrough-laptop { position: relative; z-index: 1; width: min(100%, 570px); animation: walkthrough-float 6s ease-in-out infinite; filter: drop-shadow(0 32px 28px #1a456025); }
+.walkthrough-laptop-lid { position: relative; width: 90%; margin: 0 auto; padding: 12px 12px 13px; border: 1px solid #bccbd4; border-bottom-color: #99aab5; border-radius: 15px 15px 7px 7px; background: linear-gradient(145deg, #fcfeff, #cbd7df); box-shadow: inset 0 1px 0 #fff; }
+.walkthrough-laptop-screen { position: relative; overflow: hidden; aspect-ratio: 16 / 10; border: 5px solid #203143; border-radius: 7px; background: #f5fafc; }
+.walkthrough-laptop-screen::after { position: absolute; top: 7px; left: 50%; width: 4px; height: 4px; border-radius: 50%; background: #7c8d9a; content: ''; transform: translateX(-50%); }
+.walkthrough-laptop-base { position: relative; height: 17px; margin: 0 -3.5%; border: 1px solid #aebdc6; border-radius: 2px 2px 12px 12px; background: linear-gradient(180deg, #dce5ea, #b9c8d1); box-shadow: inset 0 1px 0 white; }
+.walkthrough-laptop-base i { position: absolute; top: 0; left: 42%; width: 16%; height: 5px; border-radius: 0 0 6px 6px; background: #9cabb4; }
+.walkthrough-screen-content { display: grid; height: 100%; grid-template-rows: 13% 1fr 9%; background: linear-gradient(145deg, #f9fcff, #edf7f5); color: #26394c; animation: walkthrough-screen-in .42s cubic-bezier(.2,.7,.2,1) both; }
+.walkthrough-screen-top { display: flex; align-items: center; gap: 6px; padding: 0 4.5%; border-bottom: 1px solid #e4edf0; background: #ffffffb8; }
+.walkthrough-brand-mark { display: grid; width: 15px; height: 15px; place-items: center; border-radius: 5px; background: #159b88; color: white; font-family: 'Bricolage Grotesque', sans-serif; font-size: 9px; font-weight: 800; }
+.walkthrough-screen-top strong { color: #30465a; font-size: clamp(7px, .8vw, 10px); font-weight: 700; }
+.walkthrough-screen-avatar { display: grid; width: 17px; height: 17px; place-items: center; margin-left: auto; border-radius: 50%; background: #d9eee8; color: #258875; font-size: 6px; font-weight: 700; }
+.walkthrough-screen-body { display: grid; align-content: start; gap: 3%; padding: 4% 6%; }
+.walkthrough-screen-eyebrow { color: #638275; font-size: clamp(5px, .6vw, 8px); font-weight: 750; letter-spacing: .12em; }
+.walkthrough-screen-body h3 { margin: 0; color: #26394c; font-family: 'Bricolage Grotesque', sans-serif; font-size: clamp(12px, 1.6vw, 19px); font-weight: 650; letter-spacing: -.4px; }
+.walkthrough-account-panel, .walkthrough-property-panel, .walkthrough-finance-panel, .walkthrough-overview-panel { display: grid; gap: 7px; padding: 3.5%; border: 1px solid #e3ecee; border-radius: 8px; background: #ffffffd9; box-shadow: 0 8px 20px #294d5b09; }
+.walkthrough-account-panel > span, .walkthrough-property-panel > span { color: #758b98; font-size: clamp(5px, .6vw, 8px); letter-spacing: .08em; }
+.walkthrough-account-panel > b, .walkthrough-property-panel > b { font-size: clamp(8px, 1vw, 12px); }
+.walkthrough-account-panel > i, .walkthrough-property-panel p { margin: 0; color: #7a8c98; font-size: clamp(6px, .7vw, 9px); font-style: normal; }
+.walkthrough-account-panel > div { display: flex; justify-content: space-between; padding-top: 6px; border-top: 1px solid #edf1f2; color: #7b8c95; font-size: clamp(6px, .7vw, 9px); }
+.walkthrough-account-panel > div strong { color: #169b86; }
+.walkthrough-property-panel > div { display: flex; align-items: baseline; gap: 5px; color: #758b98; }
+.walkthrough-property-panel > div i { color: #178fba; font-size: clamp(12px, 1.4vw, 17px); font-style: normal; font-weight: 750; }
+.walkthrough-property-panel > div small { margin-right: 12px; font-size: clamp(5px, .6vw, 8px); }
+.walkthrough-room-map { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; }
+.room-chip { display: grid; aspect-ratio: 1.55; place-items: center; border-radius: 4px; font-size: clamp(5px, .65vw, 8px); font-weight: 650; }
+.room-chip-occupied { background: #d8f1e9; color: #18856e; }.room-chip-vacant { background: #dfeeff; color: #337ab5; }.room-chip-repair { background: #fff0d6; color: #b97814; }
+.walkthrough-finance-panel { grid-template-columns: repeat(3, 1fr); }
+.walkthrough-finance-panel > div:not(.walkthrough-mini-bars) { display: grid; gap: 4px; }
+.walkthrough-finance-panel > div span { color: #81919b; font-size: clamp(5px, .55vw, 7px); letter-spacing: .05em; }
+.walkthrough-finance-panel > div b { color: #238b76; font-size: clamp(7px, .9vw, 11px); }
+.walkthrough-finance-panel > div:nth-child(2) b { color: #bd811e; }.walkthrough-finance-panel > div:nth-child(3) b { color: #d87869; }
+.walkthrough-mini-bars { display: flex; height: 66px; grid-column: 1 / -1; align-items: end; justify-content: space-around; gap: 5%; padding: 5px 5% 0; border-bottom: 1px solid #dfe8e9; }
+.walkthrough-mini-bars i { width: 8%; border-radius: 3px 3px 0 0; background: linear-gradient(#65c5af, #209c8a); }
+.walkthrough-overview-panel { grid-template-columns: repeat(3, 1fr); }
+.walkthrough-overview-panel > div:not(.walkthrough-progress) { display: grid; gap: 4px; }
+.walkthrough-overview-panel > div b { color: #208e7a; font-family: 'Bricolage Grotesque', sans-serif; font-size: clamp(9px, 1.1vw, 14px); }
+.walkthrough-overview-panel > div span { color: #7e8f98; font-size: clamp(5px, .55vw, 7px); }
+.walkthrough-progress { height: 5px; grid-column: 1 / -1; overflow: hidden; border-radius: 6px; background: #e4eceb; }.walkthrough-progress i { display: block; width: 75%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #28a992, #55c3a8); }
+.walkthrough-screen-footer { display: flex; align-items: center; justify-content: space-between; padding: 0 4.5%; border-top: 1px solid #e4edf0; color: #8c9ba2; font-size: clamp(5px, .55vw, 7px); }
+.walkthrough-screen-footer > span:first-child { display: flex; align-items: center; gap: 4px; }.walkthrough-screen-footer i { width: 5px; height: 5px; border-radius: 50%; background: #29a88f; }
+.walkthrough-laptop-caption { position: relative; z-index: 1; margin-top: 20px; color: #77908c; font-size: 12px; font-weight: 600; letter-spacing: .04em; }
+.walkthrough-cta { display: grid; justify-items: center; gap: 9px; margin: 50px auto 0; }
+.walkthrough-cta .public-register-button { display: inline-flex; align-items: center; gap: 14px; min-height: 52px; padding: 0 23px; border: 0; border-radius: 12px; background: #169b87; color: #fff; box-shadow: 0 12px 25px #169b872b; font-size: 15px; font-weight: 700; cursor: pointer; }
+.walkthrough-cta .public-register-button:hover { background: #108976; transform: translateY(-2px); }
+.walkthrough-cta p { margin: 0; color: #768b89; font-size: 13px; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+@keyframes walkthrough-screen-in { from { opacity: .35; transform: translateY(6px) scale(.99); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes walkthrough-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-9px); } }
+@media (max-width: 900px) {
+  .walkthrough-layout { grid-template-columns: minmax(260px, .9fr) minmax(360px, 1.1fr); gap: 28px; }
+  .walkthrough-device-column { min-height: 420px; }
+}
+@media (max-width: 820px) {
+  .landing-process { overflow: visible; }
+  .walkthrough-layout { display: flex; flex-direction: column; gap: 20px; }
+  .walkthrough-device-column { position: sticky; z-index: 4; top: 8px; order: -1; width: 100%; min-height: 0; padding: 12px 12px 18px; border: 1px solid #deeeeb; border-radius: 18px; background: #f2faf8ed; box-shadow: 0 12px 30px #315c5118; backdrop-filter: blur(12px); }
+  .walkthrough-laptop { width: min(100%, 470px); }
+  .walkthrough-laptop-lid { padding: 8px 8px 9px; border-radius: 11px 11px 5px 5px; }
+  .walkthrough-laptop-screen { border-width: 4px; }
+  .walkthrough-laptop-base { height: 11px; }
+  .walkthrough-device-column { animation: none; }
+  .walkthrough-laptop-caption { margin-top: 10px; font-size: 10px; }
+  .walkthrough-steps-wrap { width: 100%; padding-top: 0; }
+  .walkthrough-step { min-height: 94px; }
+  .walkthrough-cta { margin-top: 32px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .walkthrough-laptop, .walkthrough-screen-content { animation: none !important; }
+  .walkthrough-step, .walkthrough-progress-track i, .walkthrough-cta .public-register-button { transition: none !important; }
+}
+
+/* Keep the product preview anchored while each step advances through the scroll. */
+.landing-process {
+  background: radial-gradient(ellipse at 50% 61%, #0a2930 0, #07131f 38%, #07111d 75%);
+}
+.landing-process .landing-section-heading h2 { color: #f3f7fd; }
+.landing-process .landing-section-heading p { color: #bdcbe0; }
+.landing-process .landing-section-heading > span { color: #70d7c2; }
+.walkthrough-step {
+  min-height: 38vh;
+  align-items: center;
+  opacity: .46;
+}
+.walkthrough-step-copy strong { color: #d7e3f2; }
+.walkthrough-step-copy small { color: #bdcbe0; }
+.walkthrough-step-number { border-color: #486078; background: #17263b; color: #b5c7d9; }
+.walkthrough-progress-track { background: #2b4054; }
+.walkthrough-device-column { top: 8vh; min-height: min(76vh, 620px); }
+.walkthrough-laptop-caption { color: #9acfc3; }
+.walkthrough-cta p { color: #bdcbe0; }
+.walkthrough-account-panel .walkthrough-form-field { display: grid; gap: 3px; padding: 5px 7px; border: 1px solid #e5ecef; border-radius: 4px; color: #81909b; font-size: clamp(5px, .55vw, 7px); font-style: normal; }
+.walkthrough-account-panel .walkthrough-form-field b { color: #a0adb5; font-size: clamp(5px, .55vw, 7px); font-weight: 450; }
+.walkthrough-account-panel > strong { width: fit-content; padding: 5px 12px; border-radius: 4px; background: #179b87; color: white; font-size: clamp(6px, .7vw, 9px); font-weight: 650; }
+@media (max-width: 820px) {
+  .walkthrough-step { min-height: 120px; align-items: flex-start; }
+  .walkthrough-device-column { min-height: 0; }
+}
+
+/* Floating step orbs use Boardly's night navy and teal signature palette. */
+.walkthrough-step {
+  justify-content: flex-start;
+  gap: 22px;
+  padding: 20px 22px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  transform: none;
+}
+.walkthrough-step:hover { opacity: .86; background: transparent; }
+.walkthrough-step.is-active { padding-left: 22px; border: 0; background: transparent; box-shadow: none; transform: none; }
+.walkthrough-step-copy strong { color: #e6f3f4; }
+.walkthrough-step-copy small { color: #91a6b4; }
+.walkthrough-step-number {
+  width: 82px;
+  height: 82px;
+  flex-basis: 82px;
+  border: 1px solid #49d5be67;
+  background: radial-gradient(circle at 34% 27%, #1a4a52 0, #102633 58%, #0b1a28 100%);
+  box-shadow: inset 0 1px #ffffff12, 0 12px 34px #02090e80, 0 0 20px #49d5be12;
+  color: #79b7b0;
+  font-size: 23px;
+  transition: border-color .3s ease, box-shadow .3s ease, color .3s ease, transform .3s ease;
+  animation: walkthrough-orb-float 5.2s ease-in-out infinite;
+}
+.walkthrough-step:nth-child(2) .walkthrough-step-number { animation-delay: -.8s; }
+.walkthrough-step:nth-child(3) .walkthrough-step-number { animation-delay: -1.6s; }
+.walkthrough-step:nth-child(4) .walkthrough-step-number { animation-delay: -2.4s; }
+.walkthrough-step:nth-child(5) .walkthrough-step-number { animation-delay: -3.2s; }
+.walkthrough-step.is-active .walkthrough-step-number {
+  border-color: #65efda;
+  background: radial-gradient(circle at 35% 25%, #35c6ad 0, #168f84 58%, #0d5559 100%);
+  box-shadow: inset 0 1px #ffffff55, 0 0 0 8px #49d5be12, 0 0 42px #49d5be55;
+  color: #f2fffc;
+  transform: scale(1.13);
+}
+.walkthrough-step:focus-visible { outline: 2px solid #79e8d5; outline-offset: 7px; border-radius: 16px; }
+.walkthrough-progress-track { background: #233b4c; }
+.walkthrough-progress-track i { background: linear-gradient(#49d5be, #168f84); box-shadow: 0 0 12px #49d5be77; }
+.walkthrough-glow { background: radial-gradient(ellipse, #13bba255 0%, #0e768436 43%, transparent 72%); }
+.walkthrough-laptop { filter: drop-shadow(0 34px 36px #0009); }
+.walkthrough-laptop-lid {
+  border-color: #456475;
+  border-bottom-color: #254251;
+  background: linear-gradient(145deg, #344d5b, #152b3b 82%);
+  box-shadow: inset 0 1px #ffffff30, 0 8px 20px #02090e65;
+}
+.walkthrough-laptop-screen { border-color: #050d16; background: #07111d; box-shadow: 0 0 25px #49d5be16; }
+.walkthrough-laptop-screen::after { background: #49d5be; box-shadow: 0 0 7px #49d5be; }
+.walkthrough-laptop-base { border-color: #385160; background: linear-gradient(180deg, #314957, #132837); box-shadow: inset 0 1px #ffffff25; }
+.walkthrough-laptop-base i { background: #0a1924; }
+.walkthrough-screen-content { background: radial-gradient(ellipse at 60% 0%, #18323d, #0b1927 70%); color: #eaf5f6; }
+.walkthrough-screen-top { border-color: #ffffff18; background: #0b1927e8; }
+.walkthrough-screen-top strong { color: #e4f2f2; }
+.walkthrough-screen-avatar { background: #16483f; }
+.walkthrough-screen-eyebrow { color: #67d7c4; }
+.walkthrough-screen-body h3 { color: #f0f8f8; }
+.walkthrough-account-panel, .walkthrough-property-panel, .walkthrough-finance-panel, .walkthrough-overview-panel {
+  border-color: #6fd9c525;
+  background: linear-gradient(145deg, #142c3aeb, #0e202eed);
+  box-shadow: inset 0 1px #ffffff0b, 0 10px 24px #02090e55;
+}
+.walkthrough-account-panel > span, .walkthrough-property-panel > span { color: #77caba; }
+.walkthrough-account-panel > b, .walkthrough-property-panel > b { color: #edf7f7; }
+.walkthrough-account-panel > i, .walkthrough-property-panel p { color: #9bb0bc; }
+.walkthrough-account-panel .walkthrough-form-field { border-color: #ffffff1c; background: #091925; color: #8ca7b1; }
+.walkthrough-account-panel .walkthrough-form-field b { color: #c2d2d7; }
+.walkthrough-account-panel > strong { background: linear-gradient(130deg, #168f84, #12696d); color: #f1fffc; }
+.walkthrough-account-panel > div { border-color: #ffffff18; color: #a4b8bf; }
+.walkthrough-account-panel > div strong { color: #69dfc9; }
+.walkthrough-property-panel > div { color: #9bb0bc; }
+.walkthrough-property-panel > div i { color: #70bbff; }
+.room-chip-occupied { border: 1px solid #49d5be55; background: #49d5be20; color: #a3f0df; }
+.room-chip-vacant { border: 1px solid #579bff55; background: #579bff20; color: #a4ceff; }
+.room-chip-repair { border: 1px solid #f4b65655; background: #f4b65620; color: #ffd58c; }
+.walkthrough-finance-panel > div span, .walkthrough-overview-panel > div span { color: #90a9b4; }
+.walkthrough-finance-panel > div b { color: #67dfc7; }
+.walkthrough-finance-panel > div:nth-child(2) b { color: #f4c16e; }
+.walkthrough-finance-panel > div:nth-child(3) b { color: #ff928b; }
+.walkthrough-mini-bars { border-color: #ffffff23; }
+.walkthrough-mini-bars i { background: linear-gradient(#58e0ca, #168f84); }
+.walkthrough-overview-panel > div b { color: #71e0ca; }
+.walkthrough-progress { background: #213d48; }
+.walkthrough-progress i { background: linear-gradient(90deg, #49d5be, #168f84); }
+.walkthrough-screen-footer { border-color: #ffffff18; color: #91a9b2; }
+.walkthrough-screen-footer i { background: #49d5be; box-shadow: 0 0 7px #49d5be; }
+.walkthrough-laptop-caption { color: #80dbcc; }
+.walkthrough-cta p { color: #a1b5c3; }
+@keyframes walkthrough-orb-float { 0%, 100% { translate: 0 0; } 50% { translate: 0 -9px; } }
+@media (max-width: 820px) {
+  .walkthrough-step { min-height: 132px; align-items: center; padding: 18px 8px; }
+  .walkthrough-step.is-active { padding-left: 8px; }
+  .walkthrough-step-number { width: 62px; height: 62px; flex-basis: 62px; font-size: 19px; }
+  .walkthrough-step.is-active .walkthrough-step-number { transform: scale(1.08); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .walkthrough-step-number, .walkthrough-step.is-active .walkthrough-step-number { animation: none !important; translate: none; }
+}
+
 /* The wide layout uses live 3D positions; smaller screens keep a readable card grid. */
 @media (min-width: 1101px) {
   .landing-feature-orbit {

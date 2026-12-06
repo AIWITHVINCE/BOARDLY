@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { ChangeEvent, FormEvent } from 'react'
+import type { ChangeEvent, FormEvent, KeyboardEvent } from 'react'
 import boardlyLogo from '../../assets/boardly-logo.png'
 import '../../styles/AuthExperience.css'
 import { confirmPasswordReset, establishSession, formatUserError, getFrontendMode, requestPasswordReset, restoreSession } from './api'
@@ -60,6 +60,77 @@ const featureItems = [
   { number: '06', title: 'Vacancy management', description: 'Make available rooms easier to discover by room seekers.' },
   { number: '07', title: 'AI business assistant', description: 'A future assistant can help owners make sense of their property data.' },
 ]
+const walkthroughSteps = [
+  { title: 'Create your owner account', description: 'Start with a secure owner account and a few basic details.', screen: 'account', eyebrow: 'OWNER ACCOUNT', metric: 'Set up your account', sample: { fields: ['Full name', 'Email address', 'Password'], action: 'Continue' } },
+  { title: 'Register your boarding house', description: 'Add your property details so rooms, tenants, and rent stay together.', screen: 'property', eyebrow: 'PROPERTY PROFILE', metric: 'Sample property · 12 rooms', sample: { property: 'Sample Boarding House', type: 'Boarding house · Sample property', rooms: 12, available: 3 } },
+  { title: 'Add rooms and tenants', description: 'Set up room availability and keep each tenant assignment easy to find.', screen: 'rooms', eyebrow: 'ROOMS AT A GLANCE', metric: '9 occupied · 3 available', sample: { rooms: ['occupied', 'occupied', 'vacant', 'occupied', 'repair', 'occupied', 'vacant', 'occupied', 'occupied', 'vacant', 'occupied', 'occupied'] } },
+  { title: 'Track rent and expenses', description: 'Record rent and property costs to see what is paid and what needs attention.', screen: 'finance', eyebrow: 'MONTHLY ACTIVITY', metric: '₱48,500 collected', sample: { paid: '₱48,500', due: '₱12,000', expenses: '₱8,200', bars: [34, 52, 43, 73, 62, 88] } },
+  { title: 'Monitor performance', description: 'Review occupancy and cash activity in one clear property overview.', screen: 'overview', eyebrow: 'PROPERTY OVERVIEW', metric: '75% occupancy', sample: { occupied: 9, vacant: 3, netCash: '₱40,300', occupancy: '75%' } },
+] as const
+
+function WalkthroughScreen({ step }: { step: typeof walkthroughSteps[number] }) {
+  return <div className={`walkthrough-screen-content walkthrough-screen-${step.screen}`} key={step.screen}>
+    <div className="walkthrough-screen-top"><span className="walkthrough-brand-mark">B</span><strong>Boardly</strong><span className="walkthrough-screen-avatar" aria-hidden="true" /></div>
+    <div className="walkthrough-screen-body">
+      <span className="walkthrough-screen-eyebrow">{step.eyebrow}</span>
+      <h3>{step.metric}</h3>
+      {step.screen === 'account' && <div className="walkthrough-account-panel"><span>YOUR BOARDLY ACCOUNT</span>{step.sample.fields.map((field) => <i className="walkthrough-form-field" key={field}>{field}<b>{field === 'Password' ? '••••••••' : `Enter ${field.toLowerCase()}`}</b></i>)}<strong>{step.sample.action}</strong></div>}
+      {step.screen === 'property' && <div className="walkthrough-property-panel"><span>PROPERTY DETAILS</span><b>{step.sample.property}</b><p>{step.sample.type}</p><div><i>{step.sample.rooms}</i><small>Rooms</small><i>{step.sample.available}</i><small>Available</small></div></div>}
+      {step.screen === 'rooms' && <div className="walkthrough-room-map">{step.sample.rooms.map((state, index) => <span className={`room-chip room-chip-${state}`} key={index}>R{String(index + 1).padStart(2, '0')}</span>)}</div>}
+      {step.screen === 'finance' && <div className="walkthrough-finance-panel"><div><span>PAID</span><b>{step.sample.paid}</b></div><div><span>DUE SOON</span><b>{step.sample.due}</b></div><div><span>EXPENSES</span><b>{step.sample.expenses}</b></div><div className="walkthrough-mini-bars">{step.sample.bars.map((height, index) => <i style={{ height: `${height}%` }} key={index} />)}</div></div>}
+      {step.screen === 'overview' && <div className="walkthrough-overview-panel"><div><b>{step.sample.occupied}</b><span>Occupied</span></div><div><b>{step.sample.vacant}</b><span>Vacant</span></div><div><b>{step.sample.netCash}</b><span>Net cash this month</span></div><div className="walkthrough-progress"><i style={{ width: step.sample.occupancy }} /></div></div>}
+    </div>
+    <div className="walkthrough-screen-footer"><span><i /> Sample workspace</span><span>{String(walkthroughSteps.indexOf(step) + 1).padStart(2, '0')} / 05</span></div>
+  </div>
+}
+
+function ProcessWalkthrough({ onSignUp }: { onSignUp: () => void }) {
+  const [activeStep, setActiveStep] = useState(0)
+  const stepRefs = useRef<Array<HTMLButtonElement | null>>([])
+  useEffect(() => {
+    const targets = stepRefs.current.filter((step): step is HTMLButtonElement => Boolean(step))
+    if (!('IntersectionObserver' in window)) return
+    const observer = new IntersectionObserver((entries) => {
+      const visible = entries.filter((entry) => entry.isIntersecting).sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0]
+      if (visible) setActiveStep(Number((visible.target as HTMLElement).dataset.stepIndex))
+    }, { rootMargin: '-42% 0px -42% 0px', threshold: [0, .25, .5, .75, 1] })
+    targets.forEach((target) => observer.observe(target))
+    return () => observer.disconnect()
+  }, [])
+  const activate = (index: number, scroll = false) => {
+    setActiveStep(index)
+    if (scroll) stepRefs.current[index]?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' })
+  }
+  const handleKeys = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+    event.preventDefault()
+    const next = (index + (event.key === 'ArrowRight' ? 1 : -1) + walkthroughSteps.length) % walkthroughSteps.length
+    activate(next, true)
+    stepRefs.current[next]?.focus()
+  }
+  const progress = activeStep / (walkthroughSteps.length - 1) * 100
+  return <section className="landing-process" id="how-it-works">
+    <div className="landing-section-heading"><span>A SIMPLE PLACE TO START</span><h2>From setup to a clearer picture.</h2><p>Set up your property and bring the day-to-day details together.</p></div>
+    <div className="walkthrough-layout">
+      <div className="walkthrough-steps-wrap">
+        <div className="walkthrough-progress-track" aria-hidden="true"><i style={{ height: `${progress}%` }} /></div>
+        <div className="walkthrough-steps" aria-label="Boardly setup steps">
+          {walkthroughSteps.map((step, index) => <button className={`walkthrough-step${index === activeStep ? ' is-active' : ''}`} type="button" key={step.title} ref={(element) => { stepRefs.current[index] = element }} data-step-index={index} onClick={() => activate(index, true)} onKeyDown={(event) => handleKeys(event, index)} aria-current={index === activeStep ? 'step' : undefined}>
+            <span className="walkthrough-step-number">{index < activeStep ? '✓' : String(index + 1).padStart(2, '0')}</span>
+            <span className="walkthrough-step-copy"><strong>{step.title}</strong>{index === activeStep && <small>{step.description}</small>}</span>
+          </button>)}
+        </div>
+        <span className="sr-only" aria-live="polite" aria-atomic="true">Step {activeStep + 1}: {walkthroughSteps[activeStep].title}</span>
+      </div>
+      <div className="walkthrough-device-column" aria-label="Preview of the active Boardly setup step">
+        <div className="walkthrough-glow" />
+        <div className="walkthrough-laptop"><div className="walkthrough-laptop-lid"><div className="walkthrough-laptop-screen"><WalkthroughScreen key={activeStep} step={walkthroughSteps[activeStep]} /></div></div><div className="walkthrough-laptop-base"><i /></div></div>
+        <div className="walkthrough-laptop-caption">A clearer view, one step at a time</div>
+      </div>
+    </div>
+    <div className="walkthrough-cta"><button className="public-register-button" type="button" onClick={onSignUp}>Create your free account <span>→</span></button><p>Takes about 2 minutes. No credit card needed.</p></div>
+  </section>
+}
 function FeatureOrbit() {
   const orbitRef = useRef<HTMLDivElement>(null)
   const hoverIndex = useRef(-1)
@@ -620,7 +691,8 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated, o
       <section className="landing-proof"><span>ONE CLEAR VIEW OF YOUR PROPERTY</span><div><b>Rooms</b><i /><b>Tenants</b><i /><b>Payments</b><i /><b>Expenses</b><i /><b>Performance</b></div></section>
       <section className="landing-features" id="features">
         <FeatureOrbit />
-      </section>      <section className="landing-process" id="how-it-works"><div className="landing-section-heading"><span>A SIMPLE PLACE TO START</span><h2>From setup to a clearer picture.</h2><p>Set up your property and bring the day-to-day details together.</p></div><div className="process-steps">{['Create your owner account', 'Register your boarding house', 'Add rooms and tenants', 'Track rent and expenses', 'Monitor performance'].map((step, index) => <div className="process-step" key={step}><span>{String(index + 1).padStart(2, '0')}</span><i /><strong>{step}</strong></div>)}</div></section>
+      </section>
+      <ProcessWalkthrough onSignUp={startRegistration} />
       <section className="landing-pricing" id="pricing">
         <div className="pricing-heading">
           <span>STRAIGHTFORWARD PLANS FOR OWNERS</span>
