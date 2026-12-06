@@ -539,13 +539,43 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated, o
           <div className="landing-hero-actions">{!connected && <button className="public-register-button large" type="button" onClick={startRegistration}>Get started <span>→</span></button>}<button className="landing-secondary-button" type="button" onClick={openLogin}>Log in</button></div>
           <div className="landing-trust-row"><span><b>✓</b> Room &amp; tenant overview</span><span><b>✓</b> Rent &amp; expense tracking</span><span><b>✓</b> Vacancy management</span></div>
         </div>
-        <div className="landing-visual" aria-label="Boardly owner dashboard preview">
+        <div className="landing-visual" aria-label="Interactive 3D Boardly boarding-house and owner dashboard preview"
+          onPointerMove={(event) => {
+            const bounds = event.currentTarget.getBoundingClientRect()
+            const x = ((event.clientX - bounds.left) / bounds.width) * 2 - 1
+            const y = ((event.clientY - bounds.top) / bounds.height) * 2 - 1
+            event.currentTarget.style.setProperty('--scene-rotate-y', `${x * 10 - 8}deg`)
+            event.currentTarget.style.setProperty('--scene-rotate-x', `${y * -6 + 8}deg`)
+            event.currentTarget.style.setProperty('--dashboard-shift-x', `${x * 7}px`)
+            event.currentTarget.style.setProperty('--dashboard-shift-y', `${y * 5}px`)
+          }}
+          onPointerLeave={(event) => {
+            event.currentTarget.style.setProperty('--scene-rotate-y', '-8deg')
+            event.currentTarget.style.setProperty('--scene-rotate-x', '8deg')
+            event.currentTarget.style.setProperty('--dashboard-shift-x', '0px')
+            event.currentTarget.style.setProperty('--dashboard-shift-y', '0px')
+          }}>
           <div className="visual-orbit orbit-one" /><div className="visual-orbit orbit-two" />
+          <div className="visual-property-scene" aria-hidden="true">
+            <div className="visual-property-shadow" />
+            <div className="visual-property-building">
+              <div className="visual-roof" />
+              <div className="visual-building-face">
+                <span className="visual-building-sign">MAPLE HOUSE</span>
+                <div className="visual-building-windows"><i /><i /><i /><i /><i /><i /></div>
+                <div className="visual-building-door"><i /></div>
+              </div>
+              <div className="visual-building-side"><i /><i /><i /></div>
+              <div className="visual-building-ground"><i /><i /><i /></div>
+            </div>
+            <span className="visual-property-pin pin-one">ROOMS <b>18</b></span>
+            <span className="visual-property-pin pin-two">OCCUPANCY <b>82%</b></span>
+          </div>
           <div className="visual-dashboard-window">
             <div className="visual-window-top"><span className="visual-dots"><i /><i /><i /></span><span>Maple House <b>⌄</b></span><span className="visual-avatar">JD</span></div>
             <div className="visual-window-content"><div className="visual-greeting"><span>OWNER OVERVIEW</span><strong>Good morning, Jamie <i>✦</i></strong><small>Here’s how your property is doing.</small></div>
               <div className="visual-stat-grid"><div><span>OCCUPANCY</span><strong>82<span>%</span></strong><i>↑ 8.2% this month</i></div><div><span>RENT COLLECTED</span><strong>₱42,500</strong><i>of ₱49,000 expected</i></div><div><span>AVAILABLE ROOMS</span><strong>4 rooms</strong><i>Ready for tenants</i></div></div>
-              <div className="visual-chart"><div><strong>Income &amp; expenses</strong><span>Last 6 months</span></div><svg viewBox="0 0 420 110" preserveAspectRatio="none" aria-hidden="true"><path className="visual-chart-fill" d="M0 80 C40 74 48 40 95 52 S145 78 185 45 235 51 275 27 330 46 370 16 405 24 420 9 V110 H0Z" /><path className="visual-chart-line" d="M0 80 C40 74 48 40 95 52 S145 78 185 45 235 51 275 27 330 46 370 16 405 24 420 9" /><path className="visual-chart-secondary" d="M0 97 C40 88 60 103 95 86 S145 101 185 77 240 90 275 68 330 83 370 61 400 72 420 52" /></svg><div className="visual-months"><span>May</span><span>Jun</span><span>Jul</span><span>Aug</span><span>Sep</span><span>Oct</span></div></div>
+              <div className="visual-dashboard-note"><span>PROPERTY SNAPSHOT</span><strong>Everything for Maple House, in one clear view.</strong><i><b /> 6 rooms available for move-in</i></div>
               <div className="visual-bottom"><span><i className="visual-legend-blue" /> Income</span><span><i className="visual-legend-lilac" /> Expenses</span><strong><b>●</b> 18 rooms occupied</strong></div>
             </div>
           </div>
