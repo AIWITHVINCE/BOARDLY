@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { ChangeEvent, FormEvent, KeyboardEvent } from 'react'
+import type { ChangeEvent, FormEvent, KeyboardEvent as ReactKeyboardEvent } from 'react'
 import boardlyLogo from '../../assets/boardly-logo.png'
 import '../../styles/AuthExperience.css'
 import { confirmPasswordReset, establishSession, formatUserError, getFrontendMode, requestPasswordReset, restoreSession } from './api'
@@ -84,7 +84,7 @@ function WalkthroughScreen({ step }: { step: typeof walkthroughSteps[number] }) 
   </div>
 }
 
-function ProcessWalkthrough({ onSignUp }: { onSignUp: () => void }) {
+function ProcessWalkthrough() {
   const [activeStep, setActiveStep] = useState(0)
   const stepRefs = useRef<Array<HTMLButtonElement | null>>([])
   useEffect(() => {
@@ -101,7 +101,7 @@ function ProcessWalkthrough({ onSignUp }: { onSignUp: () => void }) {
     setActiveStep(index)
     if (scroll) stepRefs.current[index]?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' })
   }
-  const handleKeys = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+  const handleKeys = (event: ReactKeyboardEvent<HTMLButtonElement>, index: number) => {
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
     event.preventDefault()
     const next = (index + (event.key === 'ArrowRight' ? 1 : -1) + walkthroughSteps.length) % walkthroughSteps.length
@@ -128,7 +128,6 @@ function ProcessWalkthrough({ onSignUp }: { onSignUp: () => void }) {
         <div className="walkthrough-laptop-caption">A clearer view, one step at a time</div>
       </div>
     </div>
-    <div className="walkthrough-cta"><button className="public-register-button" type="button" onClick={onSignUp}>Create your free account <span>→</span></button><p>Takes about 2 minutes. No credit card needed.</p></div>
   </section>
 }
 function FeatureOrbit() {
@@ -687,12 +686,12 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated, o
       <div className="public-header-actions"><button className="public-login-button" type="button" onClick={openLogin}>Log in</button>{!connected && <button className="public-register-button" type="button" onClick={startRegistration}>Get started</button>}</div>
     </header>
     <main>
-      <LandingExperience />
+      <LandingExperience onSignUp={startRegistration} onLogIn={openLogin} showSignup={!connected} />
       <section className="landing-proof"><span>ONE CLEAR VIEW OF YOUR PROPERTY</span><div><b>Rooms</b><i /><b>Tenants</b><i /><b>Payments</b><i /><b>Expenses</b><i /><b>Performance</b></div></section>
       <section className="landing-features" id="features">
         <FeatureOrbit />
       </section>
-      <ProcessWalkthrough onSignUp={startRegistration} />
+      <ProcessWalkthrough />
       <section className="landing-pricing" id="pricing">
         <div className="pricing-heading">
           <span>STRAIGHTFORWARD PLANS FOR OWNERS</span>
