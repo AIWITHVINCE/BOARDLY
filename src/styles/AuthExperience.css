@@ -830,3 +830,243 @@
   }
 }
 .auth-full-button:disabled { cursor: not-allowed; opacity: .55; }
+
+/* Wide feature section: keep the message in the middle and arrange its cards around it. */
+.landing-feature-orbit {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  width: min(100%, 1400px);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-rows: minmax(175px, auto) minmax(220px, auto) minmax(175px, auto);
+  grid-template-areas:
+    ". feature-one feature-two feature-three ."
+    "feature-four center center center feature-five"
+    ". feature-six . feature-seven .";
+  align-items: stretch;
+  gap: 18px;
+  margin: 0 auto;
+}
+
+.landing-feature-orbit::before {
+  position: absolute;
+  z-index: -1;
+  top: 50%;
+  left: 50%;
+  width: 56%;
+  height: 72%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, #287ac71b 0, #287ac70b 45%, transparent 72%);
+  content: '';
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+}
+
+.landing-feature-orbit::after {
+  position: absolute;
+  z-index: 0;
+  top: 50%;
+  left: 50%;
+  width: 84%;
+  height: 73%;
+  border: 1px dashed #77b4eb31;
+  border-radius: 50%;
+  content: '';
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  animation: feature-orbit-ring 42s linear infinite;
+}
+
+.landing-feature-center {
+  grid-area: center;
+  z-index: 1;
+  align-self: center;
+  justify-self: stretch;
+  max-width: none;
+  padding: 18px;
+  margin: 0;
+}
+
+.landing-orbit-card { min-width: 0; }
+.landing-orbit-card-1 { grid-area: feature-one; }
+.landing-orbit-card-2 { grid-area: feature-two; }
+.landing-orbit-card-3 { grid-area: feature-three; }
+.landing-orbit-card-4 { grid-area: feature-four; }
+.landing-orbit-card-5 { grid-area: feature-five; }
+.landing-orbit-card-6 { grid-area: feature-six; }
+.landing-orbit-card-7 { grid-area: feature-seven; }
+
+.landing-orbit-card.is-scroll-revealed {
+  animation: feature-orbit-pop .55s cubic-bezier(.2,.8,.2,1) var(--feature-delay, 0ms) both,
+    feature-orbit-drift 8s ease-in-out var(--orbit-phase, 0ms) infinite var(--orbit-direction, normal);
+}
+.landing-orbit-card-1 { --feature-delay: 30ms; --orbit-phase: -1s; }
+.landing-orbit-card-2 { --feature-delay: 90ms; --orbit-phase: -3s; --orbit-direction: reverse; }
+.landing-orbit-card-3 { --feature-delay: 150ms; --orbit-phase: -5s; }
+.landing-orbit-card-4 { --feature-delay: 210ms; --orbit-phase: -2s; --orbit-direction: reverse; }
+.landing-orbit-card-5 { --feature-delay: 270ms; --orbit-phase: -6s; }
+.landing-orbit-card-6 { --feature-delay: 330ms; --orbit-phase: -4s; --orbit-direction: reverse; }
+.landing-orbit-card-7 { --feature-delay: 390ms; --orbit-phase: -7s; }
+
+@keyframes feature-orbit-pop {
+  from { opacity: .65; scale: .84; }
+  to { opacity: 1; scale: 1; }
+}
+
+@keyframes feature-orbit-drift {
+  0%, 100% { translate: 0 0; }
+  25% { translate: 18px -12px; }
+  50% { translate: 0 -23px; }
+  75% { translate: -18px -12px; }
+}
+
+@keyframes feature-orbit-ring {
+  to { transform: translate(-50%, -50%) rotate(360deg); }
+}
+
+@media (max-width: 1100px) {
+  .landing-feature-orbit {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: auto;
+    grid-template-areas:
+      "center center center"
+      "feature-one feature-two feature-three"
+      "feature-four feature-five feature-six"
+      ". feature-seven .";
+    gap: 13px;
+  }
+  .landing-feature-center { max-width: 640px; padding: 0 12px 10px; }
+  .landing-feature-orbit::before { top: 14%; width: 70%; height: 30%; }
+  .landing-feature-orbit::after { display: none; }
+}
+
+@media (max-width: 680px) {
+  .landing-feature-orbit {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      "center center"
+      "feature-one feature-two"
+      "feature-three feature-four"
+      "feature-five feature-six"
+      ". feature-seven";
+    gap: 11px;
+  }
+  .landing-feature-center { padding: 0 0 9px; }
+  .landing-feature-orbit::before { top: 12%; width: 100%; height: 24%; }
+}
+
+@media (max-width: 480px) {
+  .landing-feature-orbit {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "center"
+      "feature-one"
+      "feature-two"
+      "feature-three"
+      "feature-four"
+      "feature-five"
+      "feature-six"
+      "feature-seven";
+  }
+}
+
+/* The wide layout uses live 3D positions; smaller screens keep a readable card grid. */
+@media (min-width: 1101px) {
+  .landing-feature-orbit {
+    display: block;
+    width: min(100%, 1400px);
+    height: clamp(690px, 58vw, 800px);
+    margin: 0 auto;
+  }
+  .landing-feature-center {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    z-index: 10;
+    width: min(100%, 560px);
+    max-width: 560px;
+    padding: 18px;
+    margin: 0;
+    pointer-events: none;
+    transform: translate(-50%, -50%);
+  }
+  .landing-orbit-card {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: clamp(200px, 18vw, 245px);
+    min-height: 175px;
+    transform-origin: center;
+    transition: box-shadow .25s ease, border-color .25s ease;
+    will-change: transform, opacity, filter;
+  }
+  .landing-orbit-card.is-scroll-revealed { animation: none; }
+}
+
+@media (max-width: 1100px) {
+  .landing-feature-orbit {
+    display: grid;
+    width: min(100%, 1000px);
+    height: auto;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: auto;
+    grid-template-areas:
+      "center center center"
+      "feature-one feature-two feature-three"
+      "feature-four feature-five feature-six"
+      ". feature-seven .";
+    gap: 13px;
+  }
+  .landing-feature-center {
+    position: relative;
+    top: auto;
+    left: auto;
+    z-index: auto;
+    width: auto;
+    max-width: 640px;
+    padding: 0 12px 10px;
+    transform: none;
+  }
+  .landing-orbit-card {
+    position: relative;
+    top: auto;
+    left: auto;
+    z-index: auto !important;
+    width: auto;
+    min-height: 175px;
+    top: auto !important;
+    left: auto !important;
+    opacity: 1 !important;
+    filter: none !important;
+    transform: none !important;
+    will-change: auto;
+  }
+}
+
+@media (max-width: 680px) {
+  .landing-feature-orbit {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      "center center"
+      "feature-one feature-two"
+      "feature-three feature-four"
+      "feature-five feature-six"
+      ". feature-seven";
+    gap: 11px;
+  }
+}
+
+@media (max-width: 480px) {
+  .landing-feature-orbit {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "center"
+      "feature-one"
+      "feature-two"
+      "feature-three"
+      "feature-four"
+      "feature-five"
+      "feature-six"
+      "feature-seven";
+  }
+}

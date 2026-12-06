@@ -60,6 +60,90 @@ const featureItems = [
   { number: '06', title: 'Vacancy management', description: 'Make available rooms easier to discover by room seekers.' },
   { number: '07', title: 'AI business assistant', description: 'A future assistant can help owners make sense of their property data.' },
 ]
+function FeatureOrbit() {
+  const orbitRef = useRef<HTMLDivElement>(null)
+  const hoverIndex = useRef(-1)
+
+  useEffect(() => {
+    const orbit = orbitRef.current
+    if (!orbit) return
+    const wide = window.matchMedia('(min-width: 1101px)')
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const cards = Array.from(orbit.querySelectorAll<HTMLElement>('.landing-orbit-card'))
+    if (!wide.matches || !cards.length) return
+    const place = (rotation: number) => {
+      const bounds = orbit.getBoundingClientRect()
+      const width = Math.min(245, Math.max(200, bounds.width * .18))
+      const rx = Math.min(bounds.width * .42, (bounds.width - width) / 2)
+      const ry = Math.min(bounds.height * .39, (bounds.height - 190) / 2)
+      cards.forEach((card, index) => {
+        const angle = rotation + index * Math.PI * 2 / cards.length
+        const sine = Math.sin(angle)
+        const depth = (sine + 1) / 2
+        card.style.left = '50%'; card.style.top = '50%'
+        card.style.opacity = String(.42 + depth * .58)
+        card.style.filter = `blur(${(1 - depth) * 1.6}px)`
+        card.style.zIndex = String(1 + Math.round(depth * 29))
+        card.style.transform = `translate3d(${Math.cos(angle) * rx}px, ${sine * ry}px, ${(depth - .5) * 280}px) translate(-50%, -50%) scale(${.72 + depth * .28})`
+        card.tabIndex = 0
+      })
+    }
+    const onLeave = (event: PointerEvent) => {
+      if (!(event.relatedTarget instanceof Node) || !orbit.contains(event.relatedTarget)) hoverIndex.current = -1
+    }
+    const removers = cards.map((card, index) => {
+      const enter = (event: PointerEvent) => { if (event.pointerType !== 'touch') hoverIndex.current = index }
+      const focus = () => { hoverIndex.current = index }
+      const blur = () => { if (hoverIndex.current === index) hoverIndex.current = -1 }
+      card.addEventListener('pointerenter', enter); card.addEventListener('focus', focus); card.addEventListener('blur', blur)
+      return () => { card.removeEventListener('pointerenter', enter); card.removeEventListener('focus', focus); card.removeEventListener('blur', blur) }
+    })
+    orbit.addEventListener('pointerleave', onLeave)
+    let rotation = Math.PI / 2
+    let frame = 0
+    let last = 0
+    let visible = true
+    const animate = (now: number) => {
+      if (!visible || reduced.matches) { frame = 0; return }
+      const delta = last ? Math.min((now - last) / 1000, .05) : 0
+      last = now
+      if (hoverIndex.current >= 0) {
+        const front = Math.PI / 2 - hoverIndex.current * Math.PI * 2 / cards.length
+        rotation += Math.atan2(Math.sin(front - rotation), Math.cos(front - rotation)) * Math.min(delta * 3.2, 1)
+      } else rotation += delta * Math.PI * 2 / 34
+      place(rotation); frame = requestAnimationFrame(animate)
+    }
+    const start = () => { if (!frame && visible && !reduced.matches) frame = requestAnimationFrame(animate) }
+    const observer = 'IntersectionObserver' in window ? new IntersectionObserver(([entry]) => {
+      visible = Boolean(entry?.isIntersecting); last = 0
+      if (visible) start(); else if (frame) { cancelAnimationFrame(frame); frame = 0 }
+    }, { threshold: .08 }) : null
+    observer?.observe(orbit)
+    if (!observer) start()
+    const onMotionChange = () => {
+      if (reduced.matches) { if (frame) cancelAnimationFrame(frame); frame = 0; hoverIndex.current = -1; place(Math.PI / 2) }
+      else start()
+    }
+    reduced.addEventListener('change', onMotionChange)
+    return () => {
+      if (frame) cancelAnimationFrame(frame)
+      observer?.disconnect(); reduced.removeEventListener('change', onMotionChange)
+      orbit.removeEventListener('pointerleave', onLeave); removers.forEach((remove) => remove())
+    }
+  }, [])
+
+  return <div className="landing-feature-orbit" ref={orbitRef}>
+    <div className="landing-section-heading landing-feature-center">
+      <span>LESS GUESSWORK, MORE CLARITY</span>
+      <h2>Everything your property needs, <em>all in one place.</em></h2>
+      <p>Spend less time juggling lists and more time taking care of the people who call your property home.</p>
+    </div>
+    {featureItems.map((feature, index) => <article className={`landing-feature-card landing-orbit-card landing-orbit-card-${index + 1} tilt-card`} key={feature.number}>
+      <span>{feature.number}</span><h3>{feature.title}</h3><p>{feature.description}</p><i>↗</i>
+    </article>)}
+  </div>
+}
+
 const pricingPlans = [
   {
     name: 'FREE',
@@ -534,8 +618,9 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated, o
     <main>
       <LandingExperience />
       <section className="landing-proof"><span>ONE CLEAR VIEW OF YOUR PROPERTY</span><div><b>Rooms</b><i /><b>Tenants</b><i /><b>Payments</b><i /><b>Expenses</b><i /><b>Performance</b></div></section>
-      <section className="landing-features" id="features"><div className="landing-section-heading"><span>LESS GUESSWORK, MORE CLARITY</span><h2>Everything your property needs, <em>all in one place.</em></h2><p>Spend less time juggling lists and more time taking care of the people who call your property home.</p></div><div className="landing-feature-grid">{featureItems.map((feature) => <article className="landing-feature-card tilt-card" key={feature.number}><span>{feature.number}</span><h3>{feature.title}</h3><p>{feature.description}</p><i>↗</i></article>)}</div></section>
-      <section className="landing-process" id="how-it-works"><div className="landing-section-heading"><span>A SIMPLE PLACE TO START</span><h2>From setup to a clearer picture.</h2><p>Set up your property and bring the day-to-day details together.</p></div><div className="process-steps">{['Create your owner account', 'Register your boarding house', 'Add rooms and tenants', 'Track rent and expenses', 'Monitor performance'].map((step, index) => <div className="process-step" key={step}><span>{String(index + 1).padStart(2, '0')}</span><i /><strong>{step}</strong></div>)}</div></section>
+      <section className="landing-features" id="features">
+        <FeatureOrbit />
+      </section>      <section className="landing-process" id="how-it-works"><div className="landing-section-heading"><span>A SIMPLE PLACE TO START</span><h2>From setup to a clearer picture.</h2><p>Set up your property and bring the day-to-day details together.</p></div><div className="process-steps">{['Create your owner account', 'Register your boarding house', 'Add rooms and tenants', 'Track rent and expenses', 'Monitor performance'].map((step, index) => <div className="process-step" key={step}><span>{String(index + 1).padStart(2, '0')}</span><i /><strong>{step}</strong></div>)}</div></section>
       <section className="landing-pricing" id="pricing">
         <div className="pricing-heading">
           <span>STRAIGHTFORWARD PLANS FOR OWNERS</span>
