@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import type { CSSProperties, FormEvent, ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import boardlyLogo from '../assets/boardly-logo.png'
 import PropertyMap from '../features/listings/PropertyMap'
 import type { MapProperty } from '../features/listings/PropertyMap'
@@ -990,6 +991,9 @@ function App() {
   ])
   const [tenantSearch, setTenantSearch] = useState('')
   const [roomFilter, setRoomFilter] = useState('All rooms')
+  const [expandedRoomName, setExpandedRoomName] = useState<string | null>(null)
+  const [roomViewClosing, setRoomViewClosing] = useState(false)
+  const [focusedRoomEditing, setFocusedRoomEditing] = useState(false)
   const [paymentFilter, setPaymentFilter] = useState('All payments')
   const [expenseFilter, setExpenseFilter] = useState('All categories')
   const [listingSearch, setListingSearch] = useState('')
@@ -1304,6 +1308,7 @@ function App() {
   })
 
   const visibleRooms = rooms.filter((room) => roomFilter === 'All rooms' || room.status === roomFilter)
+  const focusedRoom = rooms.find((room) => room.name === expandedRoomName)
   const visibleExpenses = expenses.filter((expense) => expenseFilter === 'All categories' || expense.category === expenseFilter)
   const collectedRent = tenants.filter((tenant) => tenant.status === 'Paid').reduce((sum, tenant) => sum + tenant.amount, 0)
   const expectedRent = tenants.reduce((sum, tenant) => sum + tenant.amount, 0)
@@ -1525,6 +1530,16 @@ function App() {
     setModalError('')
     setRoomPhotoDraft(null)
     setModal(null)
+    setFocusedRoomEditing(false)
+  }
+
+  const closeRoomFocus = () => {
+    if (!expandedRoomName || roomViewClosing) return
+    setRoomViewClosing(true)
+    window.setTimeout(() => {
+      setExpandedRoomName(null)
+      setRoomViewClosing(false)
+    }, 260)
   }
 
   const updateTenant = (updatedTenant: Tenant) => {
@@ -1823,9 +1838,8 @@ function App() {
 
       <main className="main-area" id="overview">
         <header className="topbar">
-          <div className="breadcrumb"><span>{appMode === 'owner' ? 'Owner workspace' : 'Room finder'}</span><span className="breadcrumb-separator">/</span><strong>{activeNav}</strong></div>
+          {appMode !== 'owner' && <div className="breadcrumb"><span>Room finder</span><span className="breadcrumb-separator">/</span><strong>{activeNav}</strong></div>}
           <div className="topbar-actions">
-            <button className="preview-role-switch" type="button" onClick={() => { setAppMode(appMode === 'owner' ? 'renter' : 'owner'); setActiveNav(appMode === 'owner' ? 'Find a room' : 'Dashboard'); scrollDemoContentToTop('smooth') }}>Switch to {appMode === 'owner' ? 'renter' : 'owner'} view</button>
             {appMode === 'owner' && <label className="property-select">
               <span className="property-dot" />
               <select aria-label="Select property" defaultValue="maple">
@@ -1989,16 +2003,19 @@ function App() {
             <section className="panel section-panel">
               <div className="panel-header section-panel-header">
                 <div><h2>All rooms</h2><p>Room status and monthly rent at a glance</p></div>
-                <label className="filter-select"><span className="sr-only">Filter rooms</span><select value={roomFilter} onChange={(event) => setRoomFilter(event.target.value)}><option>All rooms</option><option>Occupied</option><option>Vacant</option><option>Reserved</option></select><Icon name="chevron" size={15} /></label>
+                <label className="filter-select room-filter-select"><span className="sr-only">Filter rooms</span><select value={roomFilter} onChange={(event) => setRoomFilter(event.target.value)}><option>All rooms</option><option>Occupied</option><option>Vacant</option><option>Reserved</option></select><span className="room-filter-current" aria-hidden="true">{roomFilter}</span><Icon name="chevron" size={15} /></label>
               </div>
               <div className="room-card-grid">
                 {visibleRooms.map((room) => (
                   <article className="room-card" key={room.name}>
                     <div className={`room-card-illustration room-illustration-${room.status.toLowerCase()}${room.imageUrl ? ' has-room-photo' : ''}`}>
-                      {room.imageUrl && <img className="room-card-photo" src={room.imageUrl} alt={`${room.name} room`} onError={(event) => { const cover = event.currentTarget.parentElement; cover?.classList.remove('has-room-photo'); event.currentTarget.remove() }} />}
-                      <span className="room-card-door"><Icon name="door" size={27} /></span><span className={`status-pill room-status ${room.status.toLowerCase()}`}><i />{room.status}</span>
+                      {room.imageUrl && <img className="room-card-photo" src={room.imageUrl} alt="" onError={(event) => { const cover = event.currentTarget.parentElement; cover?.classList.remove('has-room-photo'); event.currentTarget.remove() }} />}
+                      <span className="room-card-door"><Icon name="door" size={27} /></span>
+                      <span className={`status-pill room-status ${room.status.toLowerCase()}`}><i />{room.status}</span>
+                      <button className="room-card-reveal-toggle" type="button" aria-label={`View details for Room ${room.room_number}`} aria-expanded={expandedRoomName === room.name} onClick={() => { setRoomViewClosing(false); setExpandedRoomName(room.name) }}>
+                        <span>Room {room.room_number}</span>
+                      </button>
                     </div>
-                    <div className="room-card-content"><div className="room-card-title"><div><h3>{room.name}</h3><span>Room {room.room_number} · {room.type}</span></div><button className="icon-button row-more" aria-label={`Options for ${room.name}`} type="button" onClick={() => openModal({ type: 'room-status', room })}><Icon name="dots" /></button></div><div className="room-card-footer"><span>{room.bed_count} bed{room.bed_count === 1 ? '' : 's'} · {room.tenant ?? 'Available to rent'}</span><strong>{formatPeso(room.rent)}<small>/mo</small></strong></div>{room.amenities.length > 0 && <div className="room-card-amenities">{room.amenities.slice(0, 2).map((amenity) => <span key={amenity}>{amenity}</span>)}{room.amenities.length > 2 && <span>+{room.amenities.length - 2}</span>}</div>}<button className="room-edit-button" type="button" onClick={() => openModal({ type: 'room-status', room })}>Edit room &amp; amenities</button></div>
                   </article>
                 ))}
               </div>
@@ -2502,7 +2519,7 @@ function App() {
 
           <footer className="dashboard-footer"><span>Made for better living <span className="footer-heart">♥</span></span><span>Boardly · {appMode === 'owner' ? 'Owner dashboard' : 'Room finder preview'}</span></footer>
         </div>
-        {modal && <div className="modal-backdrop">
+        {modal && !(focusedRoomEditing && modal.type === 'room-status') && <div className="modal-backdrop">
           <section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
             <div className="modal-heading">
               <div>
@@ -2623,6 +2640,39 @@ function App() {
       </main>
     </div>
     </div>
+    {focusedRoom && createPortal(
+      <div className="room-focus-layer">
+        <button className={`room-focus-backdrop${roomViewClosing ? ' is-closing' : ''}`} type="button" aria-label="Close room details" onClick={closeRoomFocus} />
+        <article className={`room-card is-expanded${focusedRoomEditing ? ' is-editing' : ''}${roomViewClosing ? ' is-closing' : ''}`} role="dialog" aria-modal="true" aria-label={`${focusedRoom.name} details`} onKeyDown={(event) => { if (event.key === 'Escape') closeRoomFocus() }}>
+          <div className={`room-focus-layout${focusedRoomEditing && modal?.type === 'room-status' ? ' is-editing' : ''}`}>
+            {focusedRoomEditing && modal?.type === 'room-status' && <section className="room-focus-edit-panel" aria-label="Edit room details">
+              <div className="room-focus-edit-heading"><div><span className="detail-eyebrow">ROOM SETTINGS</span><h2>Edit room</h2></div><button className="room-focus-back-button" type="button" onClick={closeModal}>Cancel</button></div>
+              <form className="room-focus-edit-form" onSubmit={submitModal}>
+                <label>Room status<select name="status" defaultValue={focusedRoom.status}><option>Occupied</option><option>Vacant</option><option>Reserved</option></select></label>
+                <label>Tenant when occupied<select name="tenant" defaultValue={focusedRoom.tenant ?? ''}><option value="">No tenant selected</option>{tenants.map((tenant) => <option key={tenant.name} value={tenant.name}>{tenant.name}</option>)}</select></label>
+                <fieldset className="amenity-fieldset"><legend>Room amenities <span>optional</span></legend><div className="amenity-checkbox-grid">{roomAmenityOptions.map((amenity) => <label className="amenity-checkbox" key={amenity}><input type="checkbox" name="roomAmenities" value={amenity} defaultChecked={focusedRoom.amenities.includes(amenity)} /><span>{amenity}</span></label>)}</div></fieldset>
+                <p className="form-hint">Changes affect fictional preview data only and clear when you leave.</p>
+                {modalError && <p className="form-error" role="alert">{modalError}</p>}
+                <div className="room-focus-edit-actions"><button className="button button-secondary" type="button" onClick={closeModal}>Cancel</button><button className="button button-primary" type="submit">Save changes</button></div>
+              </form>
+            </section>}
+            <div className="room-focus-preview">
+              <div className={`room-card-illustration room-illustration-${focusedRoom.status.toLowerCase()}${focusedRoom.imageUrl ? ' has-room-photo' : ''}`}>
+                {focusedRoom.imageUrl && <img className="room-card-photo" src={focusedRoom.imageUrl} alt={`${focusedRoom.name} room`} onError={(event) => { const cover = event.currentTarget.parentElement; cover?.classList.remove('has-room-photo'); event.currentTarget.remove() }} />}
+                <span className="room-card-door"><Icon name="door" size={27} /></span>
+                <span className={`status-pill room-status ${focusedRoom.status.toLowerCase()}`}><i />{focusedRoom.status}</span>
+              </div>
+              <div className="room-card-content room-card-content-revealed">
+                <div className="room-focus-heading"><div className="room-card-title"><div><h3>{focusedRoom.name}</h3><span>Room {focusedRoom.room_number} · {focusedRoom.type}</span></div><button className="icon-button row-more" aria-label={`Options for ${focusedRoom.name}`} type="button" onClick={() => { openModal({ type: 'room-status', room: focusedRoom }); setFocusedRoomEditing(true) }}><Icon name="dots" /></button></div><button className="room-focus-back-button" type="button" autoFocus={!focusedRoomEditing} onClick={closeRoomFocus}>← Back to rooms</button></div>
+                <div className="room-card-footer"><span>{focusedRoom.bed_count} bed{focusedRoom.bed_count === 1 ? '' : 's'} · {focusedRoom.tenant ?? 'Available to rent'}</span><strong>{formatPeso(focusedRoom.rent)}<small>/mo</small></strong></div>
+                {focusedRoom.amenities.length > 0 && <div className="room-card-amenities">{focusedRoom.amenities.slice(0, 2).map((amenity) => <span key={amenity}>{amenity}</span>)}{focusedRoom.amenities.length > 2 && <span>+{focusedRoom.amenities.length - 2}</span>}</div>}
+                {!focusedRoomEditing && <button className="room-edit-button" type="button" onClick={() => { openModal({ type: 'room-status', room: focusedRoom }); setFocusedRoomEditing(true) }}>Edit room &amp; amenities</button>}
+              </div>
+            </div>
+          </div>
+        </article>
+      </div>, document.body,
+    )}
     </>
   )
 }
