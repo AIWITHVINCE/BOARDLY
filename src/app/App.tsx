@@ -95,17 +95,18 @@ type PropertyLocation = {
 
 type GenderPolicy = 'All genders' | 'Men only' | 'Women only' | 'Separate rooms for men and women'
 
-type AppearanceTheme = 'light'
+type AppearanceTheme = 'light' | 'dark'
 type AppearancePreference = { theme: AppearanceTheme; accentColor: string; backgroundColor: string }
 
 const appearancePresets = [
-  { name: 'Ocean Mist', backgroundColor: '#edf4fa', accentColor: '#2471b8' },
-  { name: 'Sage Garden', backgroundColor: '#edf5f0', accentColor: '#28785c' },
-  { name: 'Warm Sand', backgroundColor: '#f7f2e9', accentColor: '#845b35' },
-  { name: 'Lavender Haze', backgroundColor: '#f2eff9', accentColor: '#7053a3' },
+  { name: 'Boardly Navy', backgroundColor: '#07131f', accentColor: '#49d5be' },
+  { name: 'Deep Lagoon', backgroundColor: '#08221f', accentColor: '#5adbc4' },
+  { name: 'Midnight Teal', backgroundColor: '#0a202b', accentColor: '#39bca9' },
+  { name: 'Ocean Slate', backgroundColor: '#101a2b', accentColor: '#70dfcd' },
 ] as const
 
-const defaultAppearance: AppearancePreference = { theme: 'light', accentColor: appearancePresets[0].accentColor, backgroundColor: appearancePresets[0].backgroundColor }
+const defaultAppearance: AppearancePreference = { theme: 'dark', accentColor: appearancePresets[0].accentColor, backgroundColor: appearancePresets[0].backgroundColor }
+const legacyAppearanceAccents = ['#2471b8', '#28785c', '#845b35', '#7053a3']
 
 function getReadableAccentText(hexColor: string): string {
   const red = Number.parseInt(hexColor.slice(1, 3), 16) / 255
@@ -122,8 +123,8 @@ function loadAppearancePreference(): AppearancePreference {
     const accentColor = window.localStorage.getItem('boardly-owner-accent')
     const backgroundColor = window.localStorage.getItem('boardly-owner-background')
     return {
-      theme: 'light',
-      accentColor: accentColor && /^#[0-9a-f]{6}$/i.test(accentColor) ? accentColor : defaultAppearance.accentColor,
+      theme: defaultAppearance.theme,
+      accentColor: accentColor && /^#[0-9a-f]{6}$/i.test(accentColor) && !legacyAppearanceAccents.includes(accentColor.toLowerCase()) ? accentColor : defaultAppearance.accentColor,
       backgroundColor: backgroundColor && appearancePresets.some((preset) => preset.backgroundColor === backgroundColor) ? backgroundColor : defaultAppearance.backgroundColor,
     }
   } catch {
@@ -873,7 +874,7 @@ function AppearanceSettings({
       {appearancePresets.map((preset) => {
         const selected = appearance.backgroundColor === preset.backgroundColor && appearance.accentColor === preset.accentColor
         return <button key={preset.name} type="button" className={`appearance-preset${selected ? ' selected' : ''}`} aria-pressed={selected} onClick={() => onChange({ ...appearance, ...preset })}>
-          <span className="appearance-preset-preview" style={{ background: `linear-gradient(145deg, ${preset.backgroundColor}, #fff 72%)` }}><i style={{ backgroundColor: preset.accentColor }} /><i style={{ backgroundColor: preset.accentColor, opacity: .35 }} /></span>
+          <span className="appearance-preset-preview" style={{ background: `linear-gradient(145deg, ${preset.backgroundColor}, color-mix(in srgb, ${preset.backgroundColor} 72%, #28434c) 88%)` }}><i style={{ backgroundColor: preset.accentColor }} /><i style={{ backgroundColor: preset.accentColor, opacity: .35 }} /></span>
           <strong>{preset.name}</strong><small>Background + accent</small>
         </button>
       })}
@@ -1778,8 +1779,12 @@ function App() {
     <>
     <div className="prototype-page">
     <div
-      className={`app-shell theme-${appearance.theme}${appMode === 'owner' ? ' owner-mode' : ''}`}
-      style={{ '--boardly-accent': appearance.accentColor, '--boardly-accent-foreground': accentTextColor, '--boardly-page-background': appearance.backgroundColor } as CSSProperties}
+      className={`app-shell theme-${appMode === 'owner' ? appearance.theme : 'light'}${appMode === 'owner' ? ' owner-mode' : ''}`}
+      style={{
+        '--boardly-accent': appMode === 'owner' ? appearance.accentColor : '#2471b8',
+        '--boardly-accent-foreground': appMode === 'owner' ? accentTextColor : '#ffffff',
+        '--boardly-page-background': appMode === 'owner' ? appearance.backgroundColor : '#f8f9f6',
+      } as CSSProperties}
     >
       <aside className="sidebar">
         <a className="brand" href="#overview" onClick={() => setActiveNav(appMode === 'owner' ? 'Dashboard' : 'Find a room')}>

@@ -69,12 +69,18 @@ const walkthroughSteps = [
 ] as const
 
 function WalkthroughScreen({ step }: { step: typeof walkthroughSteps[number] }) {
+  if (step.screen === 'account') return <div className="walkthrough-screen-content walkthrough-screen-account-preview" key={step.screen}>
+    <img src="/owner-signup-preview.png" alt="Sample of the Create your owner account signup screen" />
+  </div>
+  if (step.screen === 'property') return <div className="walkthrough-screen-content walkthrough-screen-registration-preview" key={step.screen}>
+    <img src="/owner-registration-preview.png" alt="Sample of the owner registration form with account details and setup steps" />
+  </div>
+
   return <div className={`walkthrough-screen-content walkthrough-screen-${step.screen}`} key={step.screen}>
     <div className="walkthrough-screen-top"><span className="walkthrough-brand-mark">B</span><strong>Boardly</strong><span className="walkthrough-screen-avatar" aria-hidden="true" /></div>
     <div className="walkthrough-screen-body">
       <span className="walkthrough-screen-eyebrow">{step.eyebrow}</span>
       <h3>{step.metric}</h3>
-      {step.screen === 'account' && <div className="walkthrough-account-panel"><span>YOUR BOARDLY ACCOUNT</span>{step.sample.fields.map((field) => <i className="walkthrough-form-field" key={field}>{field}<b>{field === 'Password' ? '••••••••' : `Enter ${field.toLowerCase()}`}</b></i>)}<strong>{step.sample.action}</strong></div>}
       {step.screen === 'property' && <div className="walkthrough-property-panel"><span>PROPERTY DETAILS</span><b>{step.sample.property}</b><p>{step.sample.type}</p><div><i>{step.sample.rooms}</i><small>Rooms</small><i>{step.sample.available}</i><small>Available</small></div></div>}
       {step.screen === 'rooms' && <div className="walkthrough-room-map">{step.sample.rooms.map((state, index) => <span className={`room-chip room-chip-${state}`} key={index}>R{String(index + 1).padStart(2, '0')}</span>)}</div>}
       {step.screen === 'finance' && <div className="walkthrough-finance-panel"><div><span>PAID</span><b>{step.sample.paid}</b></div><div><span>DUE SOON</span><b>{step.sample.due}</b></div><div><span>EXPENSES</span><b>{step.sample.expenses}</b></div><div className="walkthrough-mini-bars">{step.sample.bars.map((height, index) => <i style={{ height: `${height}%` }} key={index} />)}</div></div>}
@@ -290,6 +296,7 @@ function formatFileSize(size: number) {
 function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated, onRenterAuthenticated }: Props) {
   const connected = getFrontendMode().kind === 'connected'
   const [screen, setScreen] = useState<Screen>(() => new URLSearchParams(window.location.hash.slice(1)).has('reset_token') ? 'reset' : 'landing')
+  const [signupChoiceOpen, setSignupChoiceOpen] = useState(false)
   const [resetToken, setResetToken] = useState(() => new URLSearchParams(window.location.hash.slice(1)).get('reset_token') ?? '')
   const [signupRole, setSignupRole] = useState<SignupRole>('renter')
   const [demoSignupPlan, setDemoSignupPlan] = useState<OwnerPlanCode>('free')
@@ -317,6 +324,8 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated, o
   const [selectedPlan, setSelectedPlan] = useState<PaidPlan | null>(null)
   const [sessionRestored, setSessionRestored] = useState(!connected)
   const sessionRestorePromise = useRef<ReturnType<typeof restoreSession> | null>(null)
+  const signupChoiceDialogRef = useRef<HTMLElement | null>(null)
+  const signupChoiceTriggerRef = useRef<HTMLElement | null>(null)
   const fileInputs = useRef<Record<DocumentKind, HTMLInputElement | null>>({
     governmentId: null,
     ownershipProof: null,
@@ -336,6 +345,41 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated, o
     window.addEventListener('keydown', closeOnEscape)
     return () => window.removeEventListener('keydown', closeOnEscape)
   }, [selectedPlan])
+
+  useEffect(() => {
+    if (!signupChoiceOpen) return
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const focusFrame = window.requestAnimationFrame(() => {
+      signupChoiceDialogRef.current?.querySelector<HTMLButtonElement>('button:not([disabled])')?.focus()
+    })
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setSignupChoiceOpen(false)
+        return
+      }
+      if (event.key !== 'Tab' || !signupChoiceDialogRef.current) return
+      const buttons = Array.from(signupChoiceDialogRef.current.querySelectorAll<HTMLButtonElement>('button:not([disabled])'))
+      const first = buttons[0]
+      const last = buttons[buttons.length - 1]
+      if (!first || !last) return
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault()
+        first.focus()
+      }
+    }
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      window.cancelAnimationFrame(focusFrame)
+      document.removeEventListener('keydown', handleKeyDown)
+      document.body.style.overflow = previousOverflow
+      if (signupChoiceTriggerRef.current?.isConnected) signupChoiceTriggerRef.current.focus()
+      signupChoiceTriggerRef.current = null
+    }
+  }, [signupChoiceOpen])
 
   useEffect(() => {
     if (!connected) return
@@ -361,12 +405,20 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated, o
   }
 
   const startRegistration = () => {
+    resetMessages()
+    signupChoiceTriggerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    setSignupChoiceOpen(true)
+  }
+
+  const startSignupForRole = (role: SignupRole) => {
+    setSignupChoiceOpen(false)
     if (connected) {
-      setScreen('owner-access')
+      setSignupRole(role)
+      setScreen('register')
       return
     }
     resetMessages()
-    setSignupRole('renter')
+    setSignupRole(role)
     setOwnerStep(1)
     setOwnerAccount({ fullName: '', nickname: '', email: '', phone: '' })
     setProperty({
@@ -386,23 +438,24 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated, o
 
   const startOwnerRegistration = () => {
     if (connected) {
+      setSignupChoiceOpen(false)
       resetMessages()
       setScreen('owner-access')
       return
     }
     resetMessages()
     setDemoSignupPlan('free')
-    setScreen('owner-register')
+    startSignupForRole('owner')
   }
 
   const startPaidPlanSignup = (plan: PaidPlan) => {
     setDemoSignupPlan(plan.toLowerCase() as OwnerPlanCode)
     setSelectedPlan(null)
-    resetMessages()
-    setScreen('owner-register')
+    startSignupForRole('owner')
   }
 
   const openLogin = () => {
+    setSignupChoiceOpen(false)
     resetMessages()
     setShowPassword(false)
     setScreen('login')
@@ -620,15 +673,6 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated, o
     return
   }
 
-  const selectLoginExperience = (role: SignupRole) => {
-    if (role === 'renter') {
-      if (connected) setScreen('register')
-      else onEnterRenter('', 'You are viewing the renter preview. No account was authenticated.')
-      return
-    }
-    setScreen('owner-access')
-  }
-
   const renderError = (field: string) => fieldErrors[field]
     ? <span className="auth-field-error" role="alert">{fieldErrors[field]}</span>
     : null
@@ -670,14 +714,14 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated, o
           setDocuments((current) => ({ ...current, [kind]: null }))
           if (fileInputs.current[kind]) fileInputs.current[kind]!.value = ''
         }}>Remove</button>
-      </div> : <button className="document-choose-button" type="button" onClick={() => fileInputs.current[kind]?.click()}>Choose file</button>}
+      </div> : <button className="document-choose-button" type="button" onClick={() => fileInputs.current[kind]?.click()}><span aria-hidden="true">↑</span> Upload document</button>}
       {renderError(kind)}
     </div>
   }
 
   if (connected && !sessionRestored) return <div className="auth-shell"><main className="auth-card" role="status" aria-live="polite"><h1>Checking your Boardly session…</h1><p>Please wait while Boardly checks your signed-in session.</p></main></div>
 
-  if (screen === 'landing') return <div className="public-site">
+  if (screen === 'landing') return <div className={`public-site${signupChoiceOpen ? ' signup-choice-open' : ''}`}>
     <header className="public-header">
       <a className="public-brand" href="#home" aria-label="Boardly home"><img src={boardlyLogo} alt="Boardly" /></a>
       <nav className="public-nav" aria-label="Main navigation">
@@ -750,6 +794,25 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated, o
         </section>
       </div>}
     </main>
+    {signupChoiceOpen && <div className="signup-choice-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) setSignupChoiceOpen(false) }}>
+      <section className="signup-choice-dialog" role="dialog" aria-modal="true" aria-labelledby="signup-choice-title" ref={signupChoiceDialogRef}>
+        <button className="signup-choice-close" type="button" aria-label="Close signup choices" onClick={() => setSignupChoiceOpen(false)}><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg></button>
+        <span className="auth-kicker">GET STARTED</span>
+        <h2 id="signup-choice-title">Choose an account type</h2>
+        <div className="signup-role-options">
+          <button className="signup-role-option" type="button" onClick={() => startSignupForRole('renter')}>
+            <svg className="signup-role-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3.5 10.5 12 4l8.5 6.5v9a.5.5 0 0 1-.5.5h-5.5v-6h-5v6H4a.5.5 0 0 1-.5-.5v-9Z" /></svg>
+            <strong>Renter</strong>
+            <svg className="signup-role-arrow" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" /></svg>
+          </button>
+          <button className="signup-role-option" type="button" onClick={startOwnerRegistration}>
+            <svg className="signup-role-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 20V5.5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1V20M15 9h4a1 1 0 0 1 1 1v10M2.5 20h19" /><path d="M7.5 8h1M11 8h1M7.5 11.5h1M11 11.5h1M7.5 15h1M11 15h1M17 12.5h1M17 16h1" /></svg>
+            <strong>Owner</strong>
+            <svg className="signup-role-arrow" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" /></svg>
+          </button>
+        </div>
+      </section>
+    </div>}
     <footer className="public-footer"><span>Boardly · Boarding-house management, made clearer.</span><span>Frontend prototype · No real accounts or verification</span></footer>
   </div>
 
@@ -812,10 +875,10 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated, o
     <main className="auth-card auth-small-card"><span className="auth-kicker">ACCOUNT HELP</span><h1>Choose a new password</h1><p>The reset link works once and expires after 30 minutes.</p>{connected && <form className="auth-form" onSubmit={(event) => void submitPasswordReset(event)} noValidate><label className="auth-label">New password<input name="password" type="password" autoComplete="new-password" minLength={12} maxLength={128} required />{renderError('password')}</label><label className="auth-label">Confirm new password<input name="confirmPassword" type="password" autoComplete="new-password" minLength={12} maxLength={128} required />{renderError('confirmPassword')}</label>{formMessage && <div className="auth-inline-notice" role="status">{formMessage}</div>}<button className="public-register-button auth-full-button" type="submit">Update password</button></form>}{!connected && <p>Password reset is unavailable in this static demo.</p>}</main>
   </div>
 
-  if (screen === 'login') return <div className="auth-shell">
+  if (screen === 'login') return <div className="auth-shell login-shell">
     <header className="auth-topbar"><button className="auth-back-home" type="button" onClick={() => { resetMessages(); setScreen('landing') }}>← Back to home</button><img src={boardlyLogo} alt="Boardly" /></header>
-    <main className="auth-card">
-      <span className="auth-kicker">WELCOME TO BOARDLY</span><h1>Log in to your account</h1><p className="prototype-unavailable" role="note">{connected ? 'Sign in with your Boardly owner or renter account.' : 'Owner sign-in is unavailable because this static demo has no backend. Use the sample owner preview below.'}</p>
+    <main className="auth-card login-card">
+      <span className="auth-kicker">WELCOME TO BOARDLY</span><h1>Log in to your account</h1>
       <form className="auth-form" onSubmit={submitLogin} noValidate>
         <label className="auth-label">Email<input name="email" type="email" autoComplete="email" required />{renderError('email')}</label>
         {passwordFields(false)}
@@ -825,41 +888,37 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated, o
         {formMessage && <div className="auth-inline-notice" role="status">{formMessage}</div>}
         <button className="public-register-button auth-full-button" type="submit">Log in</button>
       </form>
-      <p className="auth-switch">Looking around first? <button type="button" onClick={() => selectLoginExperience('renter')}>{connected ? 'Create a renter account' : 'Open renter mock preview'}</button></p>
-      {!connected && <div className="login-owner-preview"><p>Explore the owner workspace with fictional sample data.</p><button className="public-register-button" type="button" onClick={() => onPreviewOwner('free')}>Preview owner dashboard (mock data)</button></div>}
       {!connected && <p className="auth-switch">New to Boardly? <button type="button" onClick={startOwnerRegistration}>Create an owner account</button></p>}
     </main>
   </div>
 
   return <div className="auth-shell">
-    <header className="auth-topbar"><button className="auth-back-home" type="button" onClick={() => { resetMessages(); setScreen('landing') }}>← Back to home</button><img src={boardlyLogo} alt="Boardly" /></header>
+    <header className="auth-topbar"><button className="auth-back-home" type="button" onClick={() => { setScreen('landing'); startRegistration() }}>Change account type</button><img src={boardlyLogo} alt="Boardly" /></header>
     <main className={`auth-card registration-card${signupRole === 'owner' ? ' owner-registration-card' : ''}`}>
-      <span className="auth-kicker">JOIN BOARDLY</span><h1>Create your account</h1>
-      <div className="role-selector" aria-label="Choose account experience">
-        <button type="button" className={signupRole === 'renter' ? 'selected' : ''} onClick={() => { setSignupRole('renter'); resetMessages() }}>User / Renter <small>Find a room</small></button>
-        <button type="button" className={signupRole === 'owner' ? 'selected' : ''} onClick={startOwnerRegistration}>Boarding-house Owner <small>Manage a property</small></button>
-      </div>
+      <span className="auth-kicker">{signupRole === 'owner' ? 'OWNER SIGNUP' : 'RENTER SIGNUP'}</span>
+      <h1>{signupRole === 'owner' ? 'Create your owner account' : 'Create your renter account'}</h1>
+      <p className="registration-intro">{signupRole === 'owner' ? 'Complete the steps to set up your owner application.' : connected ? 'Create an account to continue to available room listings.' : 'Enter a few details to open the renter preview.'}</p>
 
       {signupRole === 'renter' ? <section className="registration-form-section">
-        <h2>Renter account details</h2><p>Just the basics to explore the room-finder preview.</p>
+        <h2>Your details</h2><p>Use an email and password to continue to the room-finder experience.</p>
         <form className="auth-form" onSubmit={submitRenterRegistration} noValidate>
           <label className="auth-label">Nickname<input name="nickname" autoComplete="nickname" required minLength={2} maxLength={30} />{renderError('nickname')}</label>
           <label className="auth-label">Email<input name="email" type="email" autoComplete="email" required />{renderError('email')}</label>
           {passwordFields()}
           {Object.keys(fieldErrors).length > 0 && <span className="auth-field-error" role="alert">Please correct the highlighted fields before continuing.</span>}
-          <button className="public-register-button auth-full-button" type="submit">Continue to room finder</button>
+          <button className="public-register-button auth-full-button" type="submit">{connected ? 'Create renter account' : 'Open renter preview'}</button>
         </form>
       </section> : <>
         <div className="owner-stepper" aria-label="Owner application steps">
-          {['Account', 'Property', 'Verification', 'Review', 'Submitted'].map((label, index) => {
+          {['Account', 'Property', 'Documents', 'Review'].map((label, index) => {
             const stepNumber = index + 1
-            const isDone = ownerStep > Math.min(stepNumber, 4)
+            const isDone = ownerStep > stepNumber
             const isCurrent = ownerStep === stepNumber
             return <div className={`owner-step${isDone ? ' done' : ''}${isCurrent ? ' current' : ''}`} key={label}><span>{isDone ? '✓' : stepNumber}</span><small>{label}</small></div>
           })}
         </div>
         {ownerStep === 1 && <section className="registration-form-section">
-          <h2>Account information</h2><p>These details help identify the operator responsible for this application.</p>
+          <h2>Owner details</h2><p>Add your contact details to start the owner application.</p>
           <form className="auth-form owner-form-grid" onSubmit={continueOwnerAccount} noValidate>
             <label className="auth-label">Full name<input name="fullName" autoComplete="name" required />{renderError('fullName')}</label>
             <label className="auth-label">Nickname<input name="nickname" autoComplete="nickname" required minLength={2} maxLength={30} />{renderError('nickname')}</label>
@@ -886,11 +945,11 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated, o
           </form>
         </section>}
         {ownerStep === 3 && <section className="registration-form-section">
-          <h2>Verification information</h2><p>Documents remain in this page's local memory. Nothing is uploaded or verified in this prototype.</p>
+          <h2>Verification documents</h2><p>Select the documents requested below. Files remain in this page's memory; they are not uploaded or verified in this prototype.</p>
           <div className="document-upload-list">
-            {documentUpload('governmentId', 'Government-issued ID', true)}
+            {documentUpload('governmentId', 'National ID or government-issued ID', true)}
             {documentUpload('ownershipProof', 'Proof of ownership or authorization to operate', true)}
-            {documentUpload('permit', 'Property / business permit', false)}
+            {documentUpload('permit', 'Business or property permit', false)}
           </div>
           <div className="security-notice"><strong>Your documents will be reviewed after submission.</strong><span>Verification Pending. This frontend does not inspect, verify, or approve identity or property documents.</span></div>
           <div className="owner-form-actions"><button className="auth-secondary-button" type="button" onClick={() => { setOwnerStep(2); resetMessages() }}>Back</button><button className="public-register-button" type="button" onClick={goToReview}>Review application <span>→</span></button></div>
@@ -900,11 +959,11 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated, o
           <form className="auth-form" onSubmit={submitOwnerApplication} noValidate>
             <div className="review-section"><h3>Account information</h3><dl><div><dt>Full name</dt><dd>{ownerAccount.fullName}</dd></div><div><dt>Nickname</dt><dd>{ownerAccount.nickname}</dd></div><div><dt>Email</dt><dd>{ownerAccount.email}</dd></div><div><dt>Phone</dt><dd>{ownerAccount.phone}</dd></div></dl></div>
             <div className="review-section"><h3>Property information</h3><dl><div><dt>Boarding house</dt><dd>{property.name}</dd></div><div><dt>Address</dt><dd>{property.address}, {property.city}, {property.province}</dd></div><div><dt>Number of rooms</dt><dd>{property.roomCount}</dd></div><div><dt>Property type</dt><dd>{property.propertyType}</dd></div><div><dt>Rental range</dt><dd>{property.rentRange}</dd></div></dl></div>
-            <div className="review-section"><h3>Verification documents</h3><dl><div><dt>Government ID</dt><dd>{documents.governmentId ? `Selected · ${documents.governmentId.name}` : 'Not uploaded'}</dd></div><div><dt>Ownership / authorization</dt><dd>{documents.ownershipProof ? `Selected · ${documents.ownershipProof.name}` : 'Not uploaded'}</dd></div><div><dt>Permit</dt><dd>{documents.permit ? `Selected · ${documents.permit.name}` : 'Not provided (optional)'}</dd></div></dl></div>
+            <div className="review-section"><h3>Verification documents</h3><dl><div><dt>National / government ID</dt><dd>{documents.governmentId ? `Selected · ${documents.governmentId.name}` : 'Not uploaded'}</dd></div><div><dt>Ownership / authorization</dt><dd>{documents.ownershipProof ? `Selected · ${documents.ownershipProof.name}` : 'Not uploaded'}</dd></div><div><dt>Business / property permit</dt><dd>{documents.permit ? `Selected · ${documents.permit.name}` : 'Not provided (optional)'}</dd></div></dl></div>
             <label className="confirm-accuracy"><input type="checkbox" checked={confirmedAccurate} onChange={(event) => setConfirmedAccurate(event.target.checked)} /><span>I confirm that the information I provided is accurate.</span></label>
             {renderError('confirmation')}
             {formMessage && <div className="auth-inline-notice" role="status">{formMessage}</div>}
-            <div className="owner-form-actions"><button className="auth-secondary-button" type="button" onClick={() => { setOwnerStep(3); resetMessages() }}>Back</button><button className="public-register-button" type="submit">Submit for Verification</button></div>
+            <div className="owner-form-actions"><button className="auth-secondary-button" type="button" onClick={() => { setOwnerStep(3); resetMessages() }}>Back</button>{formMessage && !connected ? <button className="public-register-button" type="button" onClick={() => onPreviewOwner(demoSignupPlan)}>Continue to {demoSignupPlan === 'free' ? 'Free' : demoSignupPlan === 'pro' ? 'Pro' : 'Premium'} sample workspace</button> : <button className="public-register-button" type="submit">Finish demo review</button>}</div>
           </form>
         </section>}
       </>}
