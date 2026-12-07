@@ -95,7 +95,7 @@ type PropertyLocation = {
 
 type GenderPolicy = 'All genders' | 'Men only' | 'Women only' | 'Separate rooms for men and women'
 
-type AppearanceTheme = 'light' | 'dark'
+type AppearanceTheme = 'dark'
 type AppearancePreference = { theme: AppearanceTheme; accentColor: string; backgroundColor: string }
 
 const appearancePresets = [
@@ -106,7 +106,6 @@ const appearancePresets = [
 ] as const
 
 const defaultAppearance: AppearancePreference = { theme: 'dark', accentColor: appearancePresets[0].accentColor, backgroundColor: appearancePresets[0].backgroundColor }
-const legacyAppearanceAccents = ['#2471b8', '#28785c', '#845b35', '#7053a3']
 
 function getReadableAccentText(hexColor: string): string {
   const red = Number.parseInt(hexColor.slice(1, 3), 16) / 255
@@ -122,11 +121,8 @@ function loadAppearancePreference(): AppearancePreference {
   try {
     const accentColor = window.localStorage.getItem('boardly-owner-accent')
     const backgroundColor = window.localStorage.getItem('boardly-owner-background')
-    return {
-      theme: defaultAppearance.theme,
-      accentColor: accentColor && /^#[0-9a-f]{6}$/i.test(accentColor) && !legacyAppearanceAccents.includes(accentColor.toLowerCase()) ? accentColor : defaultAppearance.accentColor,
-      backgroundColor: backgroundColor && appearancePresets.some((preset) => preset.backgroundColor === backgroundColor) ? backgroundColor : defaultAppearance.backgroundColor,
-    }
+    const savedPreset = appearancePresets.find((preset) => preset.accentColor === accentColor && preset.backgroundColor === backgroundColor)
+    return savedPreset ? { theme: 'dark', ...savedPreset } : defaultAppearance
   } catch {
     return defaultAppearance
   }

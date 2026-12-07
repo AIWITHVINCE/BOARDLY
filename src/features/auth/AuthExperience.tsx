@@ -16,7 +16,7 @@ type Props = {
   onRenterAuthenticated: (session: AuthResponse) => void
 }
 
-type Screen = 'landing' | 'login' | 'register' | 'owner-register' | 'owner-demo-verification' | 'forgot' | 'reset' | 'pending' | 'owner-access'
+type Screen = 'landing' | 'login' | 'register' | 'owner-register' | 'owner-demo-verification' | 'owner-plan-select' | 'forgot' | 'reset' | 'pending' | 'owner-access'
 type SignupRole = 'renter' | 'owner'
 type OwnerStep = 1 | 2 | 3 | 4
 type OwnerAccount = {
@@ -44,6 +44,23 @@ type DocumentKind = 'governmentId' | 'ownershipProof' | 'permit'
 type PaidPlan = 'PRO' | 'PREMIUM'
 
 const documentLimit = 10 * 1024 * 1024
+const demoOwnerAccount = {
+  fullName: 'Alex Sample',
+  nickname: 'Alex',
+  email: 'owner.demo@example.invalid',
+  phone: '09000000000',
+  password: 'BoardlyDemo123',
+}
+const demoOwnerProperty: PropertyDetails = {
+  name: 'Sample Boarding House',
+  address: '123 Demo Street',
+  city: 'Quezon City',
+  province: 'Metro Manila',
+  roomCount: '6–10',
+  propertyType: 'Boarding House',
+  rentRange: '₱5,000–₱8,000',
+  description: 'A fictional boarding house used to preview the owner signup steps.',
+}
 const acceptedExtensions = ['jpg', 'jpeg', 'png', 'pdf']
 const extensionMimeTypes: Record<string, string[]> = {
   jpg: ['image/jpeg'],
@@ -90,7 +107,7 @@ function WalkthroughScreen({ step }: { step: typeof walkthroughSteps[number] }) 
   </div>
 }
 
-function ProcessWalkthrough() {
+function ProcessWalkthrough({ onSignUp }: { onSignUp: () => void }) {
   const [activeStep, setActiveStep] = useState(0)
   const stepRefs = useRef<Array<HTMLButtonElement | null>>([])
   useEffect(() => {
@@ -134,6 +151,7 @@ function ProcessWalkthrough() {
         <div className="walkthrough-laptop-caption">A clearer view, one step at a time</div>
       </div>
     </div>
+    <div className="walkthrough-cta"><button className="public-register-button" type="button" onClick={onSignUp}>Create your free account <span>→</span></button><p>Takes about 2 minutes. No credit card needed.</p></div>
   </section>
 }
 function FeatureOrbit() {
@@ -569,6 +587,40 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated, o
     setFormMessage('')
   }
 
+  const attachFictionalDocument = (kind: DocumentKind) => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 960
+    canvas.height = 600
+    const context = canvas.getContext('2d')
+    if (!context) return
+    context.fillStyle = '#f4f8fb'
+    context.fillRect(0, 0, canvas.width, canvas.height)
+    context.strokeStyle = '#9eb3c3'
+    context.lineWidth = 4
+    context.strokeRect(24, 24, canvas.width - 48, canvas.height - 48)
+    context.textAlign = 'center'
+    context.fillStyle = '#24506a'
+    context.font = 'bold 48px sans-serif'
+    context.fillText('SAMPLE ONLY', canvas.width / 2, 210)
+    context.font = 'bold 30px sans-serif'
+    context.fillText(kind === 'governmentId' ? 'DEMO ID UPLOAD' : kind === 'ownershipProof' ? 'DEMO OWNERSHIP FILE' : 'DEMO PERMIT FILE', canvas.width / 2, 280)
+    context.fillStyle = '#536979'
+    context.font = '24px sans-serif'
+    context.fillText('NOT A REAL ID, PERMIT, OR PROOF OF OWNERSHIP', canvas.width / 2, 350)
+    context.fillText('For interface testing only · Not uploaded or stored', canvas.width / 2, 405)
+    canvas.toBlob((blob) => {
+      if (!blob) return
+      const file = new File([blob], `SAMPLE-NOT-REAL-${kind}.png`, { type: 'image/png' })
+      setDocuments((current) => ({ ...current, [kind]: { name: file.name, size: file.size, file } }))
+      setFieldErrors((current) => {
+        const next = { ...current }
+        delete next[kind]
+        return next
+      })
+      setFormMessage('')
+    }, 'image/png')
+  }
+
   const goToReview = () => {
     const errors: Record<string, string> = {}
     if (!documents.governmentId) errors.governmentId = 'Please upload a valid government-issued ID.'
@@ -586,7 +638,8 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated, o
       return
     }
     setFieldErrors({})
-    setFormMessage('Backend unavailable in this frontend-only demo. Your application and documents were not submitted or saved. Open the owner sample preview to explore Boardly.')
+    setFormMessage('')
+    setScreen('owner-plan-select')
   }
 
   const submitLogin = async (event: FormEvent<HTMLFormElement>) => {
@@ -677,17 +730,17 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated, o
     ? <span className="auth-field-error" role="alert">{fieldErrors[field]}</span>
     : null
 
-  const passwordFields = (confirmPassword = true) => <>
+  const passwordFields = (confirmPassword = true, demoSample = false) => <>
     <label className="auth-label">Password
       <span className="auth-password-wrap">
-        <input name="password" type={showPassword ? 'text' : 'password'} autoComplete={screen === 'login' ? 'current-password' : 'new-password'} required />
+        <input name="password" type={showPassword ? 'text' : 'password'} autoComplete={screen === 'login' ? 'current-password' : 'new-password'} required defaultValue={demoSample ? demoOwnerAccount.password : undefined} />
         <button className="auth-show-password" type="button" onClick={() => setShowPassword((shown) => !shown)} aria-label={showPassword ? 'Hide password' : 'Show password'}>{showPassword ? 'Hide' : 'Show'}</button>
       </span>
       {renderError('password')}
       {screen !== 'login' && <small>Use 12 to 128 characters. No special character pattern is required.</small>}
     </label>
     {confirmPassword && <label className="auth-label">Confirm password
-      <input name="confirmPassword" type="password" autoComplete="new-password" required />
+      <input name="confirmPassword" type="password" autoComplete="new-password" required defaultValue={demoSample ? demoOwnerAccount.password : undefined} />
       {renderError('confirmPassword')}
     </label>}
   </>
@@ -715,6 +768,7 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated, o
           if (fileInputs.current[kind]) fileInputs.current[kind]!.value = ''
         }}>Remove</button>
       </div> : <button className="document-choose-button" type="button" onClick={() => fileInputs.current[kind]?.click()}><span aria-hidden="true">↑</span> Upload document</button>}
+      {!connected && <button className="auth-secondary-button" type="button" onClick={() => attachFictionalDocument(kind)}>Use fictional sample file</button>}
       {renderError(kind)}
     </div>
   }
@@ -729,12 +783,12 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated, o
       </nav>
     </header>
     <main>
-      <LandingExperience onSignUp={startRegistration} onLogIn={openLogin} showSignup={!connected} />
+      <LandingExperience onSignUp={startRegistration} onLogIn={openLogin} showSignup />
       <section className="landing-proof"><span>ONE CLEAR VIEW OF YOUR PROPERTY</span><div><b>Rooms</b><i /><b>Tenants</b><i /><b>Payments</b><i /><b>Expenses</b><i /><b>Performance</b></div></section>
       <section className="landing-features" id="features">
         <FeatureOrbit />
       </section>
-      <ProcessWalkthrough />
+      <ProcessWalkthrough onSignUp={startRegistration} />
       <section className="landing-pricing" id="pricing">
         <div className="pricing-heading">
           <span>STRAIGHTFORWARD PLANS FOR OWNERS</span>
@@ -865,6 +919,30 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated, o
     </main>
   </div>
 
+  if (screen === 'owner-plan-select') return <div className="auth-shell owner-plan-select-shell">
+    <header className="auth-topbar"><button className="auth-back-home" type="button" onClick={() => { setScreen('register'); setOwnerStep(4) }}>Back to review</button><img src={boardlyLogo} alt="Boardly" /></header>
+    <section className="landing-pricing owner-plan-selection">
+      <div className="pricing-heading">
+        <span>OWNER SIGNUP COMPLETE</span>
+        <h2>Choose a plan for your <em>sample dashboard.</em></h2>
+        <p>Pick Free, Pro, or Premium to open the owner workspace with that plan's sample feature access.</p>
+      </div>
+      <div className="pricing-grid">
+        {pricingPlans.map((plan) => {
+          const planCode = plan.name.toLowerCase() as OwnerPlanCode
+          return <article className={`pricing-plan tilt-card${plan.name === 'PREMIUM' ? ' pricing-plan-featured' : ''}`} key={plan.name}>
+            {plan.name === 'PREMIUM' && <span className="pricing-popular">Most Popular</span>}
+            <div className="pricing-plan-title"><h3>{plan.name}</h3><p>{plan.description}</p></div>
+            <div className="pricing-price"><strong>{plan.price}</strong><span>per month</span></div>
+            <ul>{plan.features.map((feature, index) => <li className={index === 0 && plan.name !== 'FREE' ? 'pricing-includes' : ''} key={feature}><span aria-hidden="true">{index === 0 && plan.name !== 'FREE' ? '↳' : '✓'}</span>{feature}</li>)}</ul>
+            <button className={`pricing-cta${plan.name === 'PREMIUM' ? ' pricing-cta-featured' : ''}`} type="button" onClick={() => onPreviewOwner(planCode)}>Open {plan.name} sample dashboard</button>
+          </article>
+        })}
+      </div>
+      <p className="pricing-disclaimer">This opens a mock-data preview. Your signup details and documents are not saved, and no payment or subscription is created.</p>
+    </section>
+  </div>
+
   if (screen === 'forgot') return <div className="auth-shell">
     <header className="auth-topbar"><button className="auth-back-home" type="button" onClick={openLogin}>← Back to log in</button><img src={boardlyLogo} alt="Boardly" /></header>
     <main className="auth-card auth-small-card"><span className="auth-kicker">ACCOUNT HELP</span><h1>Password recovery</h1><p>{connected ? 'Enter your account email. If it matches an active account, Boardly will send a one-time reset link.' : 'Password recovery is available in connected mode. This static demo has no account credentials.'}</p>{connected && <form className="auth-form" onSubmit={(event) => void submitPasswordResetRequest(event)} noValidate><label className="auth-label">Email<input name="email" type="email" autoComplete="email" required />{renderError('email')}</label>{formMessage && <div className="auth-inline-notice" role="status">{formMessage}</div>}<button className="public-register-button auth-full-button" type="submit">Send reset link</button></form>}<button className="auth-back-home" type="button" onClick={openLogin}>Return to log in</button></main>
@@ -898,6 +976,7 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated, o
       <span className="auth-kicker">{signupRole === 'owner' ? 'OWNER SIGNUP' : 'RENTER SIGNUP'}</span>
       <h1>{signupRole === 'owner' ? 'Create your owner account' : 'Create your renter account'}</h1>
       <p className="registration-intro">{signupRole === 'owner' ? 'Complete the steps to set up your owner application.' : connected ? 'Create an account to continue to available room listings.' : 'Enter a few details to open the renter preview.'}</p>
+      {signupRole === 'owner' && !connected && <p className="auth-demo-disclaimer">Fictional sample details are prefilled for testing. Change them if you want to try your own values.</p>}
 
       {signupRole === 'renter' ? <section className="registration-form-section">
         <h2>Your details</h2><p>Use an email and password to continue to the room-finder experience.</p>
@@ -920,11 +999,11 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated, o
         {ownerStep === 1 && <section className="registration-form-section">
           <h2>Owner details</h2><p>Add your contact details to start the owner application.</p>
           <form className="auth-form owner-form-grid" onSubmit={continueOwnerAccount} noValidate>
-            <label className="auth-label">Full name<input name="fullName" autoComplete="name" required />{renderError('fullName')}</label>
-            <label className="auth-label">Nickname<input name="nickname" autoComplete="nickname" required minLength={2} maxLength={30} />{renderError('nickname')}</label>
-            <label className="auth-label">Email<input name="email" type="email" autoComplete="email" required />{renderError('email')}</label>
-            <label className="auth-label">Phone number<input name="phone" type="tel" autoComplete="tel" required placeholder="09XXXXXXXXX or +639XXXXXXXXX" />{renderError('phone')}</label>
-            {passwordFields()}
+            <label className="auth-label">Full name<input name="fullName" autoComplete="name" required defaultValue={!connected ? (ownerAccount.fullName || demoOwnerAccount.fullName) : ownerAccount.fullName} />{renderError('fullName')}</label>
+            <label className="auth-label">Nickname<input name="nickname" autoComplete="nickname" required minLength={2} maxLength={30} defaultValue={!connected ? (ownerAccount.nickname || demoOwnerAccount.nickname) : ownerAccount.nickname} />{renderError('nickname')}</label>
+            <label className="auth-label">Email<input name="email" type="email" autoComplete="email" required defaultValue={!connected ? (ownerAccount.email || demoOwnerAccount.email) : ownerAccount.email} />{renderError('email')}</label>
+            <label className="auth-label">Phone number<input name="phone" type="tel" autoComplete="tel" required placeholder="09XXXXXXXXX or +639XXXXXXXXX" defaultValue={!connected ? (ownerAccount.phone || demoOwnerAccount.phone) : ownerAccount.phone} />{renderError('phone')}</label>
+            {passwordFields(true, !connected)}
             {Object.keys(fieldErrors).length > 0 && <span className="auth-field-error owner-form-wide" role="alert">Please correct the highlighted fields to continue.</span>}
             <button className="public-register-button auth-full-button owner-form-wide" type="submit">Continue to property details <span>→</span></button>
           </form>
@@ -932,14 +1011,14 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated, o
         {ownerStep === 2 && <section className="registration-form-section">
           <h2>Boarding-house information</h2><p>Tell us about the property you operate. Please provide realistic details.</p>
           <form className="auth-form owner-form-grid" onSubmit={continuePropertyDetails} noValidate>
-            <label className="auth-label owner-form-wide">Boarding-house name<input name="propertyName" required defaultValue={property.name} />{renderError('propertyName')}</label>
-            <label className="auth-label owner-form-wide">Complete property address<input name="address" autoComplete="street-address" required defaultValue={property.address} />{renderError('address')}</label>
-            <label className="auth-label">City / municipality<input name="city" required defaultValue={property.city} />{renderError('city')}</label>
-            <label className="auth-label">Province<input name="province" required defaultValue={property.province} />{renderError('province')}</label>
-            <label className="auth-label">Number of rooms<select name="roomCount" required defaultValue={property.roomCount}><option value="">Select range</option><option>1–5</option><option>6–10</option><option>11–20</option><option>21+</option></select>{renderError('roomCount')}</label>
-            <label className="auth-label">Property type<select name="propertyType" required defaultValue={property.propertyType}><option value="">Select type</option><option>Boarding House</option><option>Dormitory</option><option>Bedspace</option><option>Other</option></select>{renderError('propertyType')}</label>
-            <label className="auth-label owner-form-wide">Monthly rental price range<select name="rentRange" required defaultValue={property.rentRange}><option value="">Select a range</option><option>Below ₱5,000</option><option>₱5,000–₱8,000</option><option>₱8,001–₱12,000</option><option>₱12,001–₱20,000</option><option>Above ₱20,000</option></select>{renderError('rentRange')}</label>
-            <label className="auth-label owner-form-wide">Boarding-house description<textarea name="description" minLength={25} maxLength={500} rows={4} required defaultValue={property.description} placeholder="Describe your rooms, shared spaces, and what makes the property a good place to stay." />{renderError('description')}<small>At least 25 characters; up to 500.</small></label>
+            <label className="auth-label owner-form-wide">Boarding-house name<input name="propertyName" required defaultValue={property.name || (!connected ? demoOwnerProperty.name : '')} />{renderError('propertyName')}</label>
+            <label className="auth-label owner-form-wide">Complete property address<input name="address" autoComplete="street-address" required defaultValue={property.address || (!connected ? demoOwnerProperty.address : '')} />{renderError('address')}</label>
+            <label className="auth-label">City / municipality<input name="city" required defaultValue={property.city || (!connected ? demoOwnerProperty.city : '')} />{renderError('city')}</label>
+            <label className="auth-label">Province<input name="province" required defaultValue={property.province || (!connected ? demoOwnerProperty.province : '')} />{renderError('province')}</label>
+            <label className="auth-label">Number of rooms<select name="roomCount" required defaultValue={property.roomCount || (!connected ? demoOwnerProperty.roomCount : '')}><option value="">Select range</option><option>1–5</option><option>6–10</option><option>11–20</option><option>21+</option></select>{renderError('roomCount')}</label>
+            <label className="auth-label">Property type<select name="propertyType" required defaultValue={property.propertyType || (!connected ? demoOwnerProperty.propertyType : '')}><option value="">Select type</option><option>Boarding House</option><option>Dormitory</option><option>Bedspace</option><option>Other</option></select>{renderError('propertyType')}</label>
+            <label className="auth-label owner-form-wide">Monthly rental price range<select name="rentRange" required defaultValue={property.rentRange || (!connected ? demoOwnerProperty.rentRange : '')}><option value="">Select a range</option><option>Below ₱5,000</option><option>₱5,000–₱8,000</option><option>₱8,001–₱12,000</option><option>₱12,001–₱20,000</option><option>Above ₱20,000</option></select>{renderError('rentRange')}</label>
+            <label className="auth-label owner-form-wide">Boarding-house description<textarea name="description" minLength={25} maxLength={500} rows={4} required defaultValue={property.description || (!connected ? demoOwnerProperty.description : '')} placeholder="Describe your rooms, shared spaces, and what makes the property a good place to stay." />{renderError('description')}<small>At least 25 characters; up to 500.</small></label>
             {Object.keys(fieldErrors).length > 0 && <span className="auth-field-error owner-form-wide" role="alert">Please correct the highlighted property details.</span>}
             <div className="owner-form-actions owner-form-wide"><button className="auth-secondary-button" type="button" onClick={() => { setOwnerStep(1); resetMessages() }}>Back</button><button className="public-register-button" type="submit">Continue to verification <span>→</span></button></div>
           </form>
