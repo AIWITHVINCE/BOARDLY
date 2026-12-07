@@ -683,7 +683,6 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated, o
       <nav className="public-nav" aria-label="Main navigation">
         <a href="#home">Home</a><a href="#features">Features</a><a href="#how-it-works">How it works</a><a href="#pricing">Pricing</a>
       </nav>
-      <div className="public-header-actions"><button className="public-login-button" type="button" onClick={openLogin}>Log in</button>{!connected && <button className="public-register-button" type="button" onClick={startRegistration}>Get started</button>}</div>
     </header>
     <main>
       <LandingExperience onSignUp={startRegistration} onLogIn={openLogin} showSignup={!connected} />
@@ -777,11 +776,10 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated, o
     </main>
   </div>
 
-  if (screen === 'owner-register') return <div className="auth-shell">
+  if (screen === 'owner-register') return <div className="auth-shell owner-signup-shell">
     <header className="auth-topbar"><button className="auth-back-home" type="button" onClick={() => { resetMessages(); setScreen('landing') }}>Back to home</button><img src={boardlyLogo} alt="Boardly" /></header>
     <main className="auth-card auth-small-card">
       <span className="auth-kicker">OWNER ACCOUNT</span><h1>Create your owner account</h1>
-      <p className="prototype-unavailable" role="note">This guided signup is a presentation demo. It does not create an account or save your information.</p>
       <p>Continue with fictional documents to preview the owner verification step and dashboard.</p>
       <form className="auth-form" onSubmit={submitOwnerRegistration} noValidate>
         <label className="auth-label">Email<input name="email" type="email" autoComplete="email" required />{renderError('email')}</label>
