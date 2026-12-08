@@ -1402,6 +1402,12 @@
 .walkthrough-screen-content { display: grid; height: 100%; grid-template-rows: 13% 1fr 9%; background: linear-gradient(145deg, #f9fcff, #edf7f5); color: #26394c; animation: walkthrough-screen-in .42s cubic-bezier(.2,.7,.2,1) both; }
 .walkthrough-screen-account-preview, .walkthrough-screen-registration-preview { display: block; overflow: hidden; background: #07111d; }
 .walkthrough-screen-account-preview img, .walkthrough-screen-registration-preview img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center top; }
+.walkthrough-screen-rooms-preview { display: grid; grid-template-rows: 1fr; overflow: hidden; place-items: center; background: #07111d; }
+.walkthrough-screen-rooms-preview img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center; }
+.walkthrough-screen-finance-preview { display: grid; grid-template-rows: 1fr; overflow: hidden; place-items: center; background: #07111d; }
+.walkthrough-screen-finance-preview img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center; }
+.walkthrough-screen-overview-preview { display: grid; grid-template-rows: 1fr; overflow: hidden; place-items: center; background: #07111d; }
+.walkthrough-screen-overview-preview img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center; }
 .walkthrough-screen-top { display: flex; align-items: center; gap: 6px; padding: 0 4.5%; border-bottom: 1px solid #e4edf0; background: #ffffffb8; }
 .walkthrough-brand-mark { display: grid; width: 15px; height: 15px; place-items: center; border-radius: 5px; background: #159b88; color: white; font-family: 'Bricolage Grotesque', sans-serif; font-size: 9px; font-weight: 800; }
 .walkthrough-screen-top strong { color: #30465a; font-size: clamp(7px, .8vw, 10px); font-weight: 700; }

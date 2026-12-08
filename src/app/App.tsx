@@ -1695,7 +1695,7 @@ function App() {
     }
 
     closeModal()
-    setNotice(modal?.type === 'payment' ? 'Sample rent status updated. Any linked renter can see the owner-recorded receipt.' : '')
+    setNotice('')
   }
 
   const downloadReport = () => {
@@ -1852,7 +1852,7 @@ function App() {
               <button className="notification-button" aria-label={`Notifications${notificationRead ? '' : ', unread'}`} type="button" onClick={() => { setActiveNav('Notifications'); setNotificationRead(true) }}>
                 <Icon name="bell" />{!notificationRead && <span className="notification-dot" />}
               </button>
-              <details className="preview-account-menu"><summary aria-label="My profile menu"><span className="avatar owner-avatar top-avatar">JD</span><span className="preview-account-label">My profile</span><Icon name="chevron" size={15} /></summary><div className="preview-account-dropdown"><strong>Jamie Dela Cruz</strong><small>Property owner</small><button type="button" onClick={(event) => { setActiveNav('Owner profile'); event.currentTarget.closest('details')?.removeAttribute('open') }}><Icon name="users" size={16} />Profile</button><button type="button" onClick={(event) => { setActiveNav('Settings'); event.currentTarget.closest('details')?.removeAttribute('open') }}><Icon name="settings" size={16} />Settings</button><div className="preview-account-divider" /><button className="is-logout" type="button" onClick={exitOwnerPreview}>Log out</button></div></details>
+              <details className="preview-account-menu"><summary aria-label="My profile menu"><span className="preview-account-label">My profile</span></summary><div className="preview-account-dropdown"><strong>Jamie Dela Cruz</strong><small>Property owner</small><button type="button" onClick={(event) => { setActiveNav('Owner profile'); event.currentTarget.closest('details')?.removeAttribute('open') }}><Icon name="users" size={16} />Profile</button><button type="button" onClick={(event) => { setActiveNav('Settings'); event.currentTarget.closest('details')?.removeAttribute('open') }}><Icon name="settings" size={16} />Settings</button><div className="preview-account-divider" /><button className="is-logout" type="button" onClick={exitOwnerPreview}>Log out</button></div></details>
             </>}
           </div>
         </header>
@@ -2033,7 +2033,8 @@ function App() {
             <section className="stats-grid section-stats" aria-label="Tenant summary">
               <article className="stat-card"><div className="stat-heading"><span>Active tenants</span><span className="stat-icon icon-blue"><Icon name="users" /></span></div><div className="stat-value">{expectedTenantCount}</div></article>
               <article className="stat-card"><div className="stat-heading"><span>At boarding house</span><span className="stat-icon icon-green"><Icon name="building" /></span></div><div className="stat-value">{tenants.filter((tenant) => tenant.presence_status === 'at_property').length}</div></article>
-              <article className="stat-card"><div className="stat-heading"><span>Away or at home</span><span className="stat-icon icon-amber"><Icon name="clock" /></span></div><div className="stat-value">{tenants.filter((tenant) => tenant.presence_status === 'away' || tenant.presence_status === 'at_home').length}</div></article>
+              <article className="stat-card"><div className="stat-heading"><span>Away</span><span className="stat-icon icon-amber"><Icon name="clock" /></span></div><div className="stat-value">{tenants.filter((tenant) => tenant.presence_status === 'away').length}</div></article>
+              <article className="stat-card"><div className="stat-heading"><span>At home</span><span className="stat-icon icon-lilac"><Icon name="building" /></span></div><div className="stat-value">{tenants.filter((tenant) => tenant.presence_status === 'at_home').length}</div></article>
             </section>
             <section className="panel section-panel">
               <div className="panel-header section-panel-header">
@@ -2057,25 +2058,25 @@ function App() {
               description={previewPlan === 'free' ? 'Record whether rent has been received for each tenant.' : 'Track rent received and follow up on payments that need attention.'}
               action={previewPlan === 'free' ? undefined : <button className="button button-secondary" type="button" onClick={downloadReport}><Icon name="download" size={16} /> Export report</button>}
             />
-            <section className="stats-grid section-stats" aria-label="Payment summary">
+            <section className="stats-grid section-stats owner-payments-summary" aria-label="Payment summary">
               <article className="stat-card"><div className="stat-heading"><span>Collected</span><span className="stat-icon icon-green"><Icon name="receipt" /></span></div><div className="stat-value money">{formatPeso(collectedRent)}</div><div className="stat-foot">of {formatPeso(expectedRent)} expected this month</div></article>
               <article className="stat-card"><div className="stat-heading"><span>Paid</span><span className="stat-icon icon-blue"><Icon name="users" /></span></div><div className="stat-value">{paidTenantCount} <span className="stat-unit">/ {expectedTenantCount}</span></div><div className="stat-foot">Tenants paid this month</div></article>
               {previewPlan !== 'free' && <><article className="stat-card"><div className="stat-heading"><span>Outstanding</span><span className="stat-icon icon-amber"><Icon name="clock" /></span></div><div className="stat-value money">{formatPeso(outstandingRent)}</div><div className="stat-foot">{formatPeso(pendingRent)} pending · {formatPeso(overdueRent)} overdue</div></article><article className="stat-card"><div className="stat-heading"><span>Overdue</span><span className="stat-icon icon-rose"><Icon name="clock" /></span></div><div className="stat-value">{tenants.filter((tenant) => tenant.status === 'Overdue').length}</div><div className="stat-foot">{formatPeso(overdueRent)} past due</div></article></>}
             </section>
-            <section className="panel section-panel">
+            <section className="panel section-panel owner-payments-list">
               <div className="panel-header section-panel-header">
                 <div><h2>{currentMonthLabel()} rent payments</h2><p>{previewPlan === 'free' ? 'Record whether rent has been received.' : 'Monthly due dates and payment status by tenant'}</p></div>
                 <label className="filter-select"><span className="sr-only">Filter payments</span><select value={paymentFilter === 'Overdue' && previewPlan === 'free' ? 'All payments' : paymentFilter} onChange={(event) => setPaymentFilter(event.target.value)}><option>All payments</option><option>Paid</option><option>Due soon</option>{previewPlan !== 'free' && <option>Overdue</option>}</select><Icon name="chevron" size={15} /></label>
               </div>
               <div className="table-scroll">
                 <table className="directory-table">
-                  <thead><tr><th>TENANT</th><th>ROOM</th><th>RENT AMOUNT</th>{previewPlan !== 'free' && <th>DUE DATE</th>}<th>STATUS</th><th>ACTION</th><th><span className="sr-only">More options</span></th></tr></thead>
-                  <tbody>{visibleTenants.map((tenant) => { const basic = previewPlan === 'free' && tenant.status !== 'Paid'; const statusLabel = basic ? 'Not recorded' : tenant.status; return <tr key={tenant.name}><td><div className="tenant-cell"><span className={`avatar tenant-avatar ${tenant.color}`}>{tenant.initials}</span><strong>{tenant.name}</strong></div></td><td>{tenant.room}</td><td className="amount-cell">{formatPeso(tenant.amount)}</td>{previewPlan !== 'free' && <td>{formatDisplayDate(tenant.dueDate)}</td>}<td><span className={`status-pill ${basic ? 'due-soon' : tenant.status.toLowerCase().replace(' ', '-')}`}><i />{statusLabel}</span></td><td>{tenant.status === 'Paid' ? <span className="payment-recorded">Sample status</span> : <button className="record-payment-button" type="button" onClick={() => openModal({ type: 'payment', tenant })}>Mark sample paid</button>}</td><td><button className="icon-button row-more" aria-label={`Options for ${tenant.name}'s payment`} type="button" onClick={() => openModal({ type: 'payment', tenant })}><Icon name="dots" /></button></td></tr> })}</tbody>
+                  <thead><tr><th>TENANT</th><th>ROOM</th><th>RENT AMOUNT</th>{previewPlan !== 'free' && <th>DUE DATE</th>}<th>STATUS</th><th><span className="sr-only">More options</span></th></tr></thead>
+                  <tbody>{visibleTenants.map((tenant) => { const basic = previewPlan === 'free' && tenant.status !== 'Paid'; const statusLabel = basic ? 'Not recorded' : tenant.status; return <tr key={tenant.name}><td><div className="tenant-cell"><span className={`avatar tenant-avatar ${tenant.color}`}>{tenant.initials}</span><strong>{tenant.name}</strong></div></td><td>{tenant.room}</td><td className="amount-cell">{formatPeso(tenant.amount)}</td>{previewPlan !== 'free' && <td>{formatDisplayDate(tenant.dueDate)}</td>}<td><span className={`status-pill ${basic ? 'due-soon' : tenant.status.toLowerCase().replace(' ', '-')}`}><i />{statusLabel}</span></td><td><button className="icon-button row-more" aria-label={`Options for ${tenant.name}'s payment`} type="button" onClick={() => openModal({ type: 'payment', tenant })}><Icon name="dots" /></button></td></tr> })}</tbody>
                 </table>
                 {visibleTenants.length === 0 && <p className="empty-state">No payments match this filter.</p>}
               </div>
             </section>
-            <section className="panel section-panel preview-shared-receipts">
+            <section className="panel section-panel preview-shared-receipts owner-payments-receipts">
               <div className="panel-header"><div><h2>Shared renter receipts</h2><p>Owner-recorded sample receipts also appear in the linked renter’s My payments view.</p></div><span className="demo-tag">{dashboardData.payments.length} sample receipts</span></div>
               {dashboardData.payments.length ? <div className="renter-payment-list">{[...dashboardData.payments].reverse().map((payment) => <article className="renter-payment-row" key={payment.id}><span className="payment-history-icon"><Icon name="receipt" size={17} /></span><div className="renter-payment-info"><strong>{payment.renterName}</strong><span>{payment.propertyName} · {payment.roomName} · {payment.period}</span><small>{payment.method} · {payment.paidAt}</small></div><strong className="renter-payment-amount">{formatPeso(payment.amount)}</strong><span className="request-status status-accepted">Recorded</span></article>)}</div> : <div className="empty-state"><strong>No sample receipts yet</strong><p>After a renter confirms move-in, mark their rent as paid to show the shared receipt here and in the renter preview.</p></div>}
             </section>
@@ -2143,11 +2144,18 @@ function App() {
             </section>
             <section className="panel section-panel">
               <div className="panel-header"><div><h2>Expense breakdown</h2><p>{financialPeriod === 'This Month' ? 'Recorded costs for this month' : 'Sample category estimates for this period'}</p></div><button className="text-link" type="button" onClick={() => setActiveNav('Expenses')}>Manage expenses <span>→</span></button></div>
-              <div className="financial-breakdown-list">{[...new Set(expenses.map((expense) => expense.category))].map((category) => {
+              <div className="financial-expense-chart" role="list" aria-label={`Expense breakdown for ${financialPeriod}`}>
+                {[...new Set(expenses.map((expense) => expense.category))].map((category) => {
                 const currentAmount = expenses.filter((expense) => expense.category === category).reduce((total, expense) => total + expense.amount, 0)
-                const amount = Math.round(financialSnapshot.expenses * currentAmount / monthlyExpenses)
-                return <div className="financial-breakdown-row" key={category}><span><i className={`category-dot category-${category.toLowerCase()}`} />{category}</span><strong>{formatPeso(amount)}</strong><small>{financialSnapshot.expenses ? Math.round(amount / financialSnapshot.expenses * 100) : 0}% of expenses</small></div>
-              })}</div>
+                const amount = monthlyExpenses > 0 ? Math.round(financialSnapshot.expenses * currentAmount / monthlyExpenses) : 0
+                const percentage = financialSnapshot.expenses > 0 ? Math.round(amount / financialSnapshot.expenses * 100) : 0
+                return <div className="financial-expense-chart-row" role="listitem" key={category}>
+                  <div className="financial-expense-chart-heading"><span><i className={`category-dot category-${category.toLowerCase()}`} />{category}</span><strong>{formatPeso(amount)}</strong></div>
+                  <div className="financial-expense-track" aria-hidden="true"><span className={`financial-expense-bar category-${category.toLowerCase()}`} style={{ width: `${percentage}%` }} /></div>
+                  <small>{percentage}% of expenses</small>
+                </div>
+              })}
+              </div>
             </section>
           </> : activeNav === 'Vacancies' ? <>
             <PageHeading

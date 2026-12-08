@@ -92,19 +92,16 @@ function WalkthroughScreen({ step }: { step: typeof walkthroughSteps[number] }) 
   if (step.screen === 'property') return <div className="walkthrough-screen-content walkthrough-screen-registration-preview" key={step.screen}>
     <img src="/owner-registration-preview.png" alt="Sample of the owner registration form with account details and setup steps" />
   </div>
-
-  return <div className={`walkthrough-screen-content walkthrough-screen-${step.screen}`} key={step.screen}>
-    <div className="walkthrough-screen-top"><span className="walkthrough-brand-mark">B</span><strong>Boardly</strong><span className="walkthrough-screen-avatar" aria-hidden="true" /></div>
-    <div className="walkthrough-screen-body">
-      <span className="walkthrough-screen-eyebrow">{step.eyebrow}</span>
-      <h3>{step.metric}</h3>
-      {step.screen === 'property' && <div className="walkthrough-property-panel"><span>PROPERTY DETAILS</span><b>{step.sample.property}</b><p>{step.sample.type}</p><div><i>{step.sample.rooms}</i><small>Rooms</small><i>{step.sample.available}</i><small>Available</small></div></div>}
-      {step.screen === 'rooms' && <div className="walkthrough-room-map">{step.sample.rooms.map((state, index) => <span className={`room-chip room-chip-${state}`} key={index}>R{String(index + 1).padStart(2, '0')}</span>)}</div>}
-      {step.screen === 'finance' && <div className="walkthrough-finance-panel"><div><span>PAID</span><b>{step.sample.paid}</b></div><div><span>DUE SOON</span><b>{step.sample.due}</b></div><div><span>EXPENSES</span><b>{step.sample.expenses}</b></div><div className="walkthrough-mini-bars">{step.sample.bars.map((height, index) => <i style={{ height: `${height}%` }} key={index} />)}</div></div>}
-      {step.screen === 'overview' && <div className="walkthrough-overview-panel"><div><b>{step.sample.occupied}</b><span>Occupied</span></div><div><b>{step.sample.vacant}</b><span>Vacant</span></div><div><b>{step.sample.netCash}</b><span>Net cash this month</span></div><div className="walkthrough-progress"><i style={{ width: step.sample.occupancy }} /></div></div>}
-    </div>
-    <div className="walkthrough-screen-footer"><span><i /> Sample workspace</span><span>{String(walkthroughSteps.indexOf(step) + 1).padStart(2, '0')} / 05</span></div>
+  if (step.screen === 'rooms') return <div className="walkthrough-screen-content walkthrough-screen-rooms-preview" key={step.screen}>
+    <img src="/landing-step-3-rooms.png" alt="Boardly owner Rooms page showing room cards and their occupancy status" />
   </div>
+  if (step.screen === 'finance') return <div className="walkthrough-screen-content walkthrough-screen-finance-preview" key={step.screen}>
+    <img src="/landing-step-4-finance.png" alt="Boardly owner Payments page showing rent summaries and tenant payment statuses" />
+  </div>
+  if (step.screen === 'overview') return <div className="walkthrough-screen-content walkthrough-screen-overview-preview" key={step.screen}>
+    <img src="/landing-step-5-overview.png" alt="Boardly owner Financial Overview showing income, rent, expenses, profit, and the expense breakdown chart" />
+  </div>
+  return null
 }
 
 function ProcessWalkthrough({ onSignUp }: { onSignUp: () => void }) {
