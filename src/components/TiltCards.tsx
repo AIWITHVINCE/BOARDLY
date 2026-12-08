@@ -12,7 +12,6 @@ const TILT_SELECTOR = [
   '.app-shell .help-card',
   '.app-shell .property-overview-card',
   '.app-shell .listing-management-card',
-  '.app-shell .assistant-page-card',
   '.app-shell .profile-preview-card',
   '.app-shell .settings-preview-card',
   '.app-shell .connected-property-card',

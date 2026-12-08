@@ -332,7 +332,6 @@ const navItems: { label: string; icon: IconName }[] = [
   { label: 'Financial Overview', icon: 'chart' },
   { label: 'Vacancies', icon: 'door' },
   { label: 'Listings', icon: 'map' },
-  { label: 'AI Assistant', icon: 'sparkles' },
   { label: 'Reports', icon: 'download' },
   { label: 'Notifications', icon: 'bell' },
 ]
@@ -356,7 +355,6 @@ const previewNavFeatures: Partial<Record<string, OwnerPlanFeature>> = {
   'Financial Overview': 'financial_overview',
   Reports: 'reports',
   Vacancies: 'vacancy_insights',
-  'AI Assistant': 'ai_assistant',
 }
 
 function PreviewPlanGate({ feature, plan, onViewPlans }: { feature: OwnerPlanFeature; plan: OwnerPlanCode; onViewPlans: () => void }) {
@@ -2182,14 +2180,6 @@ function App() {
               <div className="listing-management-art"><img src="/demo-properties/property-1.jpg" alt="Property exterior" /><span className="listing-cover-mark"><Icon name="building" size={26} /></span><span className="map-country-tag">Philippines</span></div>
               <div className="listing-management-content"><span className="detail-eyebrow">PROPERTY LISTING</span><h2>Boardly Residence</h2><p>{dashboardData.location.address}, {dashboardData.location.barangay}, {dashboardData.location.city}, {dashboardData.location.province}</p><div className="amenity-chip-row">{dashboardData.propertyAmenities.slice(0, 5).map((amenity) => <span className="amenity-chip" key={amenity}>{amenity}</span>)}</div><div className="listing-management-actions"><button className="button button-secondary" type="button" onClick={() => setActiveNav('Property location')}><Icon name="settings" size={16} /> Edit details</button></div></div>
             </section>
-          </> : activeNav === 'AI Assistant' ? <>
-            <PageHeading
-              eyebrow="BUSINESS ASSISTANT"
-              title="AI Assistant"
-              description="Ask about room availability, rent status, or expenses."
-              action={<button className="button button-primary" type="button" onClick={() => setAssistantOpen(true)}><Icon name="message" size={16} /> Open assistant chat</button>}
-            />
-            <section className="panel assistant-page-card"><span className="assistant-avatar"><Icon name="sparkles" size={20} /></span><div><h2>Your management assistant</h2><p>Get a quick summary of your vacancies, tenant payment status, or expense records.</p><div className="assistant-suggestions"><button type="button" onClick={() => { setAssistantOpen(true); askAssistant('Which rooms are vacant?') }}>Which rooms are vacant? <b>→</b></button><button type="button" onClick={() => { setAssistantOpen(true); askAssistant('Who has overdue rent?') }}>Who has overdue rent? <b>→</b></button><button type="button" onClick={() => { setAssistantOpen(true); askAssistant('Summarize my expenses') }}>Summarize my expenses <b>→</b></button></div></div></section>
           </> : activeNav === 'Reports' ? <>
             <PageHeading
               eyebrow="PROPERTY PERFORMANCE"
@@ -2611,7 +2601,7 @@ function App() {
           {assistantOpen && <section className="assistant-panel" aria-label="Boardly assistant">
             <div className="assistant-header">
               <span className="assistant-avatar"><Icon name="sparkles" size={18} /></span>
-              <div className="assistant-title"><strong>Boardly assistant</strong><span><i /> Demo mode · Mock data</span></div>
+              <div className="assistant-title"><strong>Boardly assistant</strong></div>
               <button className="assistant-close" type="button" aria-label="Close assistant" onClick={() => setAssistantOpen(false)}><Icon name="close" size={17} /></button>
             </div>
             <div className="assistant-messages" aria-live="polite">
@@ -2638,10 +2628,9 @@ function App() {
               <input aria-label="Message Boardly assistant" placeholder="Message Boardly..." value={assistantDraft} onChange={(event) => setAssistantDraft(event.target.value)} />
               <button type="submit" aria-label="Send message" disabled={!assistantDraft.trim()}><Icon name="send" size={16} /></button>
             </form>
-            <p className="assistant-disclaimer">Preview only · Replies are sample responses, not AI-generated.</p>
           </section>}
           <button className={`assistant-launcher${assistantOpen ? ' is-open' : ''}`} type="button" aria-label={assistantOpen ? 'Close Boardly assistant' : 'Chat with Boardly'} aria-expanded={assistantOpen} onClick={() => setAssistantOpen((open) => !open)}>
-            <Icon name={assistantOpen ? 'close' : 'sparkles'} size={19} /><span>{assistantOpen ? 'Close' : 'Chat with Boardly'}</span>
+            <img src="/chatbot-mascot-green.svg" alt="" />
           </button>
         </div>
       </main>
