@@ -104,7 +104,7 @@ function WalkthroughScreen({ step }: { step: typeof walkthroughSteps[number] }) 
   return null
 }
 
-function ProcessWalkthrough({ onSignUp }: { onSignUp: () => void }) {
+function ProcessWalkthrough() {
   const [activeStep, setActiveStep] = useState(0)
   const stepRefs = useRef<Array<HTMLButtonElement | null>>([])
   useEffect(() => {
@@ -148,7 +148,6 @@ function ProcessWalkthrough({ onSignUp }: { onSignUp: () => void }) {
         <div className="walkthrough-laptop-caption">A clearer view, one step at a time</div>
       </div>
     </div>
-    <div className="walkthrough-cta"><button className="public-register-button" type="button" onClick={onSignUp}>Create your free account <span>→</span></button><p>Takes about 2 minutes. No credit card needed.</p></div>
   </section>
 }
 function FeatureOrbit() {
@@ -785,12 +784,11 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated, o
       <section className="landing-features" id="features">
         <FeatureOrbit />
       </section>
-      <ProcessWalkthrough onSignUp={startRegistration} />
+      <ProcessWalkthrough />
       <section className="landing-pricing" id="pricing">
         <div className="pricing-heading">
           <span>STRAIGHTFORWARD PLANS FOR OWNERS</span>
           <h2>Run your boarding house with <em>more clarity.</em></h2>
-          <p>Spend less time keeping track of the details and get a clearer view of rent, expenses, and vacancies as your business grows.</p>
         </div>
         <div className="pricing-grid">
           {pricingPlans.map((plan) => (
@@ -823,14 +821,11 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated, o
           ))}
         </div>
         <div className="pricing-reassurance">
-          <span className="pricing-reassurance-icon" aria-hidden="true">↗</span>
           <div>
-            <h3>Start free. Upgrade when you need more.</h3>
-            <p>Boardly lets boarding-house owners start with essential management tools for free. As their business grows, they can upgrade to access advanced financial management and AI-assisted features.</p>
+            <h3>Start with the essentials. Grow at your own pace.</h3>
+            <p>Begin with the tools you need to manage your boarding house, then upgrade as your needs grow to access expanded financial tools and AI-assisted features.</p>
           </div>
         </div>
-        <p className="pricing-disclaimer">Prices shown are monthly. Pro and Premium selections use a demo signup and sample workspace; no account, payment, or subscription is created.</p>
-        <button className="pricing-dashboard-preview" type="button" onClick={() => onPreviewOwner('free')}>Preview Free owner dashboard (mock data)</button>
       </section>
       {selectedPlan && !connected && <div className="pricing-modal-backdrop" onMouseDown={(event) => {
         if (event.target === event.currentTarget) setSelectedPlan(null)

@@ -406,6 +406,5 @@ export default function LandingExperience({ onSignUp, onLogIn, showSignup }: Pro
       <DashboardCards opened={opened} orbitControls={orbitControls} />
       <svg className="connector-lines" viewBox="0 0 1000 560" aria-hidden="true"><defs><marker id="intro-arrow" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#50d7c2" /></marker></defs><path className="intro-connector" d="M260 280 C210 280 165 280 100 280" markerEnd="url(#intro-arrow)" /></svg>
     </div>
-    <div className="dashboard-keyboard-control"><button type="button" aria-expanded={opened} onClick={() => setOpened((value) => !value)}>{opened ? 'Close dashboard' : 'Open dashboard'}</button></div>
   </section>
 }

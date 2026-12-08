@@ -81,9 +81,6 @@
 .kpi-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin: 14px 0 10px; }.kpi-row div { display: grid; gap: 2px; padding: 6px 4px; border-radius: 7px; background: #eaf3fa; }.kpi-row strong { color: #1b3a52; font: 600 15px 'Bricolage Grotesque', sans-serif; }.kpi-row small { color: #71869a; font-size: 7px; }
 .room-map { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; perspective: 300px; }.room-tile { display: flex; height: 25px; align-items: center; justify-content: space-between; padding: 0 5px; border: 1px solid #49d5be55; border-radius: 5px; background: #49d5be1c; color: #26766f; animation: room-pop .5s backwards; }.room-tile:nth-child(3n) { animation-delay: .04s; }.room-tile:nth-child(3n + 1) { animation-delay: .1s; }.room-tile small { font-size: 7px; }.room-tile i { width: 5px; height: 5px; border-radius: 50%; background: #49d5be; }.room-tile.vacant { border-color: #579bff55; background: #579bff1c; color: #386ea7; }.room-tile.vacant i { background: #579bff; }.room-tile.repair { border-color: #f4b65666; background: #f4b65624; color: #926216; }.room-tile.repair i { background: #f4b656; }
 .room-map-legend { display: flex; gap: 10px; margin-top: 8px; color: #71869a; font-size: 7px; }.room-map-legend span { display: flex; align-items: center; gap: 4px; }.room-map-legend i { width: 5px; height: 5px; }
-.dashboard-keyboard-control { grid-column: 1 / -1; z-index: 2; justify-self: center; margin-top: -14px; }
-.dashboard-keyboard-control button { min-height: 38px; padding: 0 15px; border: 1px solid #67d3c377; border-radius: 8px; background: #102c36d9; color: #c4f7ef; font: 600 11px 'DM Sans', sans-serif; cursor: pointer; }
-.dashboard-keyboard-control button:hover { border-color: #80e4d5; background: #173d48; }
 @keyframes bar-rise { from { transform: scaleY(.03); } to { transform: scaleY(1); } }
 .laptop-cards .bar-column i { animation: none; }
 .laptop-cards.is-open .bar-column i { animation: bar-rise .72s cubic-bezier(.2,.8,.2,1) both; }
@@ -125,7 +122,6 @@
   .connector-lines { display: none; }
   .dashboard-open .laptop-card { transform: scale(1) translateY(0); animation: card-in .42s cubic-bezier(.2,.8,.2,1) both; transition: none; }
   .dashboard-open .occupancy-card { animation-delay: .08s; }.dashboard-open .rent-chart-card { animation-delay: .2s; }.dashboard-open .status-card { animation-delay: .32s; }.dashboard-open .rooms-card { animation-delay: .44s; }
-  .dashboard-keyboard-control { align-self: center; margin-top: 12px; }
 }
 @media (max-width: 580px) {
   .laptop-landing { padding: 34px 15px 24px; }

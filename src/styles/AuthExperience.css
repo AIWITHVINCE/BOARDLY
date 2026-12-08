@@ -455,19 +455,16 @@
 .pricing-cta-featured:hover { background: #1264dc; }
 .pricing-card-note { margin-top: 9px; color: #687990; font-size: 12px; text-align: center; }
 .pricing-reassurance {
-  display: flex;
   max-width: 850px;
-  align-items: flex-start;
-  gap: 17px;
-  padding: 21px 25px;
+  padding: 28px 30px;
   margin: 35px auto 0;
   border: 1px solid #ffffff20;
   border-radius: 12px;
-  background: #ffffff0b;
+  background: linear-gradient(120deg, #49d5be0d, #ffffff08 55%, #49d5be0d);
+  text-align: center;
 }
-.pricing-reassurance-icon { display: grid; width: 37px; height: 37px; flex: 0 0 37px; place-items: center; border: 1px solid #559cff55; border-radius: 10px; background: #267dff24; color: #81b7ff; font-size: 21px; }
-.pricing-reassurance h3 { margin: 0 0 6px; color: #f7faff; font-size: 19px; }
-.pricing-reassurance p { margin: 0; color: #bdcbe0; font-size: 14px; line-height: 1.7; }
+.pricing-reassurance h3 { margin: 0 0 8px; color: #f7faff; font-size: 21px; letter-spacing: -.25px; }
+.pricing-reassurance p { max-width: 680px; margin: 0 auto; color: #bdcbe0; font-size: 14px; line-height: 1.7; }
 .pricing-disclaimer { margin: 15px 0 0; color: #9eafc6; font-size: 12px; text-align: center; }
 .pricing-dashboard-preview { display: block; padding: 10px 14px; margin: 12px auto 0; border: 1px solid #ffffff2b; border-radius: 8px; background: #ffffff0a; color: #c6d9f2; font: inherit; font-size: 14px; cursor: pointer; transition: border-color .18s ease, background .18s ease, color .18s ease; }
 .pricing-dashboard-preview:hover { border-color: #67aaff; background: #267dff1c; color: white; }
@@ -537,7 +534,7 @@
   .pricing-plan { padding: 24px 20px 20px; }
   .pricing-plan-title p { min-height: 0; }
   .pricing-plan li { font-size: 14px; }
-  .pricing-reassurance { gap: 12px; padding: 17px 15px; margin-top: 23px; }
+  .pricing-reassurance { padding: 17px 15px; margin-top: 23px; }
   .pricing-reassurance h3 { font-size: 17px; }
   .pricing-reassurance p { font-size: 13px; }
   .pricing-modal { padding: 33px 20px 24px; }
@@ -1650,7 +1647,6 @@
 .pricing-cta-featured:hover { background: #12696d; }
 .pricing-card-note { color: #9db3be; }
 .pricing-plan-featured .pricing-card-note { color: #bdd5d3; }
-.pricing-reassurance-icon { border-color: #49d5be55; background: #49d5be18; color: #75e4d1; }
 .pricing-dashboard-preview:hover { border-color: #49d5be; background: #49d5be18; }
 .pricing-modal { border-color: #49d5be48; background: linear-gradient(145deg, #14283a, #0b1927); }
 .pricing-modal-close { background: #ffffff12; color: #d5e5e8; }
