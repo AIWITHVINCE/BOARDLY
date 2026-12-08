@@ -1038,7 +1038,6 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated, o
           </form>
         </section>}
       </>}
-      <p className="auth-demo-disclaimer">Frontend prototype only. Validation is not authentication or identity verification. Passwords and documents are not sent or stored.</p>
       <p className="auth-switch">Already have an account? <button type="button" onClick={openLogin}>Log in</button></p>
     </main>
   </div>

@@ -444,8 +444,7 @@ function currentDayLabel() {
 }
 
 function currentGreeting() {
-  const hour = new Date().getHours()
-  return hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
+  return 'Welcome'
 }
 
 function PageHeading({ eyebrow, title, description, action }: { eyebrow: string; title: string; description: string; action?: ReactNode }) {
@@ -1733,7 +1732,7 @@ function App() {
     setPreviewPlan(normalizeOwnerPlan(plan))
     setAppMode('owner')
     setActiveNav('Dashboard')
-    setNotice('Welcome back.')
+    setNotice('')
     setDashboardVisible(true)
   }
 

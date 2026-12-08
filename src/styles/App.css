@@ -2913,43 +2913,54 @@ tbody tr:last-child td {
   align-items: stretch;
 }
 
-.location-form { display: flex; flex-direction: column; gap: 14px; }
+.location-form { display: flex; flex-direction: column; gap: 17px; padding: 23px; border-radius: 14px; }
+.app-shell.owner-mode .location-form { border-color: #bfd3c5; background: #e5f1e9; }
+.app-shell.owner-mode .location-form .property-rules-editor { border-color: #bfd3c5; background: #dcebe1; }
+.app-shell.owner-mode .location-form .property-rules-heading strong { color: #173b2c; }
+.app-shell.owner-mode .location-form .property-rules-heading span { color: #496555; }
+.app-shell.owner-mode .location-form .amenity-checkbox { color: #335344; }
+.app-shell.owner-mode .location-form .property-policy-fields select { border-color: #aac4b1; background: #d8e9dd; color: #173b2c; font-size: 14px; }
+.app-shell.owner-mode .location-form .form-hint { color: #496555; }
 .location-form .panel-header { margin-bottom: 0; }
+.location-form .panel-header h2 { color: #173b2c; font-size: 19px; letter-spacing: -.2px; }
+.location-form .panel-header p { margin-top: 5px; color: #496555; font-size: 13px; }
 .location-form label,
 .stay-request-form label,
 .coordinate-row label {
   display: grid;
-  gap: 6px;
-  color: #5f6872;
-  font-size: 10px;
-  font-weight: 600;
+  gap: 8px;
+  color: #335344;
+  font-size: 13px;
+  font-weight: 650;
 }
 
 .location-form input,
+.location-form select,
 .stay-request-form input,
 .stay-request-form select,
 .stay-request-form textarea,
 .coordinate-row input {
   width: 100%;
-  min-height: 38px;
-  padding: 9px 10px;
-  border: 1px solid #e3e8ee;
-  border-radius: 7px;
+  min-height: 48px;
+  padding: 11px 13px;
+  border: 1px solid #aac4b1;
+  border-radius: 8px;
   outline: 0;
-  background: white;
-  color: #343a41;
+  background: #d8e9dd;
+  color: #173b2c;
   font: inherit;
-  font-size: 11px;
+  font-size: 14px;
 }
 
 .location-form input:focus,
+.location-form select:focus,
 .stay-request-form input:focus,
 .stay-request-form select:focus,
 .stay-request-form textarea:focus,
 .coordinate-row input:focus,
-.listing-search input:focus { border-color: #88bce7; box-shadow: 0 0 0 3px #1688e814; }
+.listing-search input:focus { border-color: #168f84; box-shadow: 0 0 0 3px #168f8424; }
 
-.location-form .form-row { gap: 10px; }
+.location-form .form-row { gap: 14px; }
 .coordinate-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .location-form .form-hint { margin: -2px 0 0; }
 .location-save-button { justify-content: center; margin-top: auto; }
@@ -3439,6 +3450,8 @@ h1 { color: #111d31; font-size: clamp(28px, 2.4vw, 36px); }
   color: #315a89;
   font-size: 13px;
 }
+.vacancy-alert { border-color: #dce4ef; background: #f2f5fa; color: #53647a; }
+.app-shell.owner-mode.theme-dark .vacancy-alert { border-color: #ffffff20; background: var(--boardly-page-background, #07131f); color: #c3d3dc; }
 .listing-management-card { overflow: hidden; }
 .listing-management-art {
   position: relative;
@@ -4262,6 +4275,30 @@ h1 { color: #111d31; font-size: clamp(28px, 2.4vw, 36px); }
   background: linear-gradient(145deg, #112631, #0c202b 80%);
   box-shadow: 0 12px 30px #02080e38, inset 0 1px #ffffff0a;
   transition: transform .22s cubic-bezier(.2, .8, .2, 1), border-color .22s ease, box-shadow .22s ease;
+}
+.app-shell.owner-mode.theme-dark .page-motion > .location-editor-grid > .location-form {
+  border-color: #34505a;
+  background: linear-gradient(145deg, #112631, #0c202b 80%);
+}
+.app-shell.owner-mode.theme-dark .location-form label { color: #d6e5e7; }
+.app-shell.owner-mode.theme-dark .location-form .panel-header p { color: #a9bdc8; }
+.app-shell.owner-mode.theme-dark .location-form .property-rules-editor { border-color: #34505a; background: #102630; }
+.app-shell.owner-mode.theme-dark .location-form .property-rules-heading strong { color: #e5f1ef; }
+.app-shell.owner-mode.theme-dark .location-form .property-rules-heading span,
+.app-shell.owner-mode.theme-dark .location-form .form-hint { color: #a9bdc8; }
+.app-shell.owner-mode.theme-dark .location-form .amenity-checkbox { color: #d6e5e7; }
+.app-shell.owner-mode.theme-dark .location-form input,
+.app-shell.owner-mode.theme-dark .location-form select,
+.app-shell.owner-mode.theme-dark .location-form .property-policy-fields select {
+  border-color: #45616a;
+  background: #142c36;
+  color: #f0f7f6;
+}
+.app-shell.owner-mode.theme-dark .location-form input::placeholder { color: #a8bfbd; }
+.app-shell.owner-mode.theme-dark .location-form input:focus,
+.app-shell.owner-mode.theme-dark .location-form select:focus {
+  border-color: #49d5be;
+  box-shadow: 0 0 0 3px #49d5be28;
 }
 .app-shell.owner-mode.theme-dark .stat-card:hover,
 .app-shell.owner-mode.theme-dark .page-motion > .panel:hover,
@@ -5179,3 +5216,53 @@ h1 { color: #111d31; font-size: clamp(28px, 2.4vw, 36px); }
   color: #b8f3e8;
 }
 .app-shell.owner-mode.theme-dark .property-overview-card .button-secondary:hover { border-color: #49d5be99; background: #17443f; color: #effbf8; }
+
+/* Use the My Profile save button treatment for owner workspace actions. */
+.app-shell.owner-mode .button {
+  min-height: 42px;
+  padding: 0 15px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 650;
+}
+.app-shell.owner-mode .button-primary,
+.app-shell.owner-mode .button-secondary {
+  border: 1px solid var(--brand-blue);
+  background: var(--brand-blue);
+  color: var(--accent-foreground, #fff);
+  box-shadow: 0 5px 14px color-mix(in srgb, var(--brand-blue) 18%, transparent);
+}
+.app-shell.owner-mode .button-primary:hover,
+.app-shell.owner-mode .button-secondary:hover {
+  border-color: var(--brand-blue-dark);
+  background: var(--brand-blue-dark);
+  color: var(--accent-foreground, #fff);
+}
+.app-shell.owner-mode .button:disabled { cursor: not-allowed; opacity: .58; transform: none; }
+.connected-owner-shell .connected-owner-main .button,
+.connected-owner-shell .connected-owner-header .button {
+  min-height: 42px;
+  padding: 0 15px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 650;
+}
+.connected-owner-shell .connected-owner-main .button-primary,
+.connected-owner-shell .connected-owner-main .button-secondary,
+.connected-owner-shell .connected-owner-header .button-primary,
+.connected-owner-shell .connected-owner-header .button-secondary {
+  border: 1px solid var(--boardly-accent);
+  background: var(--boardly-accent);
+  color: var(--boardly-accent-foreground);
+  box-shadow: 0 5px 14px color-mix(in srgb, var(--boardly-accent) 18%, transparent);
+}
+.connected-owner-shell .connected-owner-main .button-primary:hover,
+.connected-owner-shell .connected-owner-main .button-secondary:hover,
+.connected-owner-shell .connected-owner-header .button-primary:hover,
+.connected-owner-shell .connected-owner-header .button-secondary:hover {
+  border-color: color-mix(in srgb, var(--boardly-accent) 78%, #07131f);
+  background: color-mix(in srgb, var(--boardly-accent) 78%, #07131f);
+  color: var(--boardly-accent-foreground);
+}
+.connected-owner-shell .connected-owner-main .button:disabled,
+.connected-owner-shell .connected-owner-header .button:disabled { cursor: not-allowed; opacity: .58; transform: none; }
