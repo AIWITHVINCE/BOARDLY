@@ -306,6 +306,7 @@ type MarketListing = MapProperty & {
   rooms: { name: string; roomNumber?: string | null; bedCount?: number | null; roomType?: string; roomStyle?: string; bathroomAccess?: string; rent: number; amenities: string[]; imageUrl?: string }[]
   isOwnerProperty: boolean
 }
+type FocusedRenterRoom = { room: MarketListing['rooms'][number]; propertyName: string }
 
 function loadDashboardData(): DashboardData {
   return {
@@ -960,6 +961,32 @@ function AuthenticatedOwnerWorkspace({
   </div>
 }
 
+function TypingText({ text, startDelay = 0 }: { text: string; startDelay?: number }) {
+  const [displayedText, setDisplayedText] = useState('')
+  useEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setDisplayedText(text)
+      return
+    }
+    setDisplayedText('')
+    let index = 0
+    let intervalId = 0
+    const timeoutId = window.setTimeout(() => {
+      intervalId = window.setInterval(() => {
+        index += 1
+        setDisplayedText(text.slice(0, index))
+        if (index >= text.length) window.clearInterval(intervalId)
+      }, 22)
+    }, startDelay)
+    return () => {
+      window.clearTimeout(timeoutId)
+      window.clearInterval(intervalId)
+    }
+  }, [startDelay, text])
+
+  return <span className={`renter-room-typing-text${displayedText.length < text.length ? ' is-typing' : ''}`}><span aria-hidden="true">{displayedText}</span><span className="sr-only">{text}</span></span>
+}
+
 function App() {
   const frontendMode = getFrontendMode()
   const [dashboardVisible, setDashboardVisible] = useState(false)
@@ -995,11 +1022,12 @@ function App() {
   const [paymentFilter, setPaymentFilter] = useState('All payments')
   const [expenseFilter, setExpenseFilter] = useState('All categories')
   const [listingSearch, setListingSearch] = useState('')
-  const [selectedListingId, setSelectedListingId] = useState('maple-house')
+  const [selectedListingId, setSelectedListingId] = useState('')
   const [renterName, setRenterName] = useState('Taylor Santos')
   const [activeConversationId, setActiveConversationId] = useState('')
   const [messageDraft, setMessageDraft] = useState('')
   const [requestRoom, setRequestRoom] = useState('')
+  const [focusedRenterRoom, setFocusedRenterRoom] = useState<FocusedRenterRoom | null>(null)
   const [requestMessage, setRequestMessage] = useState('')
   const [maxBudget, setMaxBudget] = useState('')
   const [desiredRoomType, setDesiredRoomType] = useState('Any type')
@@ -1257,13 +1285,13 @@ function App() {
     if (preferredGenderPolicy === 'Women only') return policy === 'All genders' || policy === 'Women only' || policy === 'Separate rooms for men and women'
     return policy === 'All genders' || policy === 'Separate rooms for men and women'
   }
+  const roomMatchesRequirements = (listing: MarketListing, room: MarketListing['rooms'][number]) => {
+    const roomType = room.bedCount ? (room.bedCount === 1 ? 'Single' : 'Shared') : room.roomType === 'shared' || room.name.includes('Shared') ? 'Shared' : 'Single'
+    return (!maxBudget || room.rent <= Number(maxBudget))
+      && (desiredRoomType === 'Any type' || roomType === desiredRoomType)
+      && requiredAmenities.every((amenity) => listing.amenities.includes(amenity) || room.amenities.includes(amenity))
+  }
   const filteredListings = mapListings.filter((listing) => {
-    const matchingRooms = listing.rooms.filter((room) => {
-      const roomType = room.bedCount ? (room.bedCount === 1 ? 'Single' : 'Shared') : room.roomType === 'shared' || room.name.includes('Shared') ? 'Shared' : 'Single'
-      return (!maxBudget || room.rent <= Number(maxBudget))
-        && (desiredRoomType === 'Any type' || roomType === desiredRoomType)
-        && requiredAmenities.every((amenity) => listing.amenities.includes(amenity) || room.amenities.includes(amenity))
-    })
     const matchesCurfew = latestCurfew === 'Any curfew'
       || (latestCurfew === 'No curfew'
         ? listing.curfew === 'No curfew'
@@ -1272,18 +1300,10 @@ function App() {
     return listingMatches(listing, listingSearch)
       && matchesGenderPreference(listing.genderPolicy)
       && matchesCurfew
-      && matchingRooms.length > 0
-  }).map((listing) => ({
-    ...listing,
-    rooms: listing.rooms.filter((room) => {
-      const roomType = room.bedCount ? (room.bedCount === 1 ? 'Single' : 'Shared') : room.roomType === 'shared' || room.name.includes('Shared') ? 'Shared' : 'Single'
-      return (!maxBudget || room.rent <= Number(maxBudget))
-        && (desiredRoomType === 'Any type' || roomType === desiredRoomType)
-        && requiredAmenities.every((amenity) => listing.amenities.includes(amenity) || room.amenities.includes(amenity))
-    }),
-  }))
-  const selectedListing = filteredListings.find((listing) => listing.id === selectedListingId) ?? filteredListings[0]
-  const selectedListingRoom = selectedListing?.rooms.find((room) => room.name === requestRoom) ?? selectedListing?.rooms[0]
+      && listing.rooms.some((room) => roomMatchesRequirements(listing, room))
+  })
+  const selectedListing = filteredListings.find((listing) => listing.id === selectedListingId)
+  const selectedListingRoom = selectedListing?.rooms.find((room) => room.name === requestRoom)
   const activeConversation = dashboardData.conversations.find((conversation) => conversation.id === activeConversationId)
   const clearRoomRequirements = () => {
     setMaxBudget('')
@@ -1721,6 +1741,8 @@ function App() {
     if (nickname) setRenterName(nickname)
     setAppMode('renter')
     setActiveNav('Find a room')
+    setSelectedListingId('')
+    setRequestRoom('')
     setNotice('')
     setDashboardVisible(true)
   }
@@ -2346,7 +2368,7 @@ function App() {
                     key={listing.id}
                     onClick={() => {
                       setSelectedListingId(listing.id)
-                      setRequestRoom(listing.rooms[0]?.name ?? '')
+                      setRequestRoom('')
                     }}
                   >
                     <span className={`listing-cover listing-cover-${listing.id}${listing.imageUrl ? ' has-photo' : ''}`}>
@@ -2377,7 +2399,7 @@ function App() {
                       price: listing.rooms.length ? Math.min(...listing.rooms.map((room) => room.rent)) : undefined,
                     }))}
                     selectedId={selectedListingId}
-                    center={filteredListings.find((item) => item.id === selectedListingId)
+                    center={selectedListing
                       ? [selectedListing.latitude, selectedListing.longitude]
                       : filteredListings[0]
                         ? [filteredListings[0].latitude, filteredListings[0].longitude]
@@ -2386,13 +2408,14 @@ function App() {
                     bounds={filteredListings.map((listing) => [listing.latitude, listing.longitude])}
                     onSelect={(id) => {
                       setSelectedListingId(id)
-                      setRequestRoom(mapListings.find((listing) => listing.id === id)?.rooms[0]?.name ?? '')
+                      setRequestRoom('')
                     }}
                   />
                   <p className="map-attribution-note">Map tiles © OpenStreetMap contributors</p>
                 </section>
+                {!selectedListing && <section className="panel renter-property-empty"><span className="empty-icon"><Icon name="door" size={20} /></span><strong>Choose a boarding house</strong><p>Select a property from the results or map to see all of its available rooms.</p></section>}
                 {selectedListing && <section className="panel listing-detail-panel renter-property-review-card">
-                  <div className="listing-detail-heading"><div><span className="detail-eyebrow">BOARDING HOUSE</span><h2>{selectedListing.name}</h2></div><span className="owner-initial-avatar">JD</span></div>
+                  <div className="listing-detail-heading"><div><span className="detail-eyebrow">BOARDING HOUSE</span><h2>{selectedListing.name}</h2></div><button className="renter-back-to-results" type="button" onClick={() => { setSelectedListingId(''); setRequestRoom('') }}>Back to properties</button></div>
                   {selectedListing.imageUrl && <figure className="listing-detail-photo-wrap"><img className="listing-detail-photo" src={selectedListing.imageUrl} alt={`${selectedListing.name} property photo`} onError={(event) => { event.currentTarget.parentElement?.remove() }} /><figcaption>Property photo</figcaption></figure>}
                   <p className="listing-description">{selectedListing.description}</p>
                   <div className="exact-address"><Icon name="map" size={16} /><span><strong>{selectedListing.address}</strong><small>{selectedListing.barangay}, {selectedListing.city}, {selectedListing.province} {selectedListing.postalCode}</small></span></div>
@@ -2407,21 +2430,33 @@ function App() {
                     <span><small>GENDER POLICY</small><strong>{selectedListing.genderPolicy}</strong></span>
                   </div>
                   <div className="listing-detail-divider" />
-                  <div className="listing-detail-heading"><div><h3>Request a stay</h3><p>The owner will review your request before you become a tenant.</p></div></div>
-                  {selectedListing.rooms.length ? <form className="stay-request-form" onSubmit={submitStayRequest}>
+                  <div className="renter-room-selection-heading"><div><h3>Available rooms</h3><p>Choose a room in this boarding house to see its details.</p></div><span>{selectedListing.rooms.length} available</span></div>
+                  {selectedListing.rooms.length ? <div className="renter-room-choices" role="group" aria-label={`Available rooms at ${selectedListing.name}`}>
+                    {selectedListing.rooms.map((room) => <button className={`renter-room-choice${requestRoom === room.name ? ' selected' : ''}`} type="button" key={room.name} aria-pressed={requestRoom === room.name} onClick={() => { setRequestRoom(room.name); setFocusedRenterRoom({ room, propertyName: selectedListing.name }) }}>
+                      {room.imageUrl ? <img src={room.imageUrl} alt="" onError={(event) => { event.currentTarget.remove() }} /> : <span className="renter-room-choice-icon"><Icon name="door" size={20} /></span>}
+                      <span className="renter-room-choice-copy"><strong>{room.roomNumber ? `Room ${room.roomNumber}` : room.name}</strong><small>{room.bedCount ? (room.bedCount === 1 ? 'Single occupancy' : `${room.bedCount}-bed shared room`) : room.roomType === 'shared' ? 'Shared room' : 'Private room'}{room.roomStyle === 'studio' ? ' · Studio' : ''}{room.bathroomAccess ? ` · ${room.bathroomAccess === 'private' ? 'Private' : 'Shared'} bathroom` : ''}</small>{room.amenities.length > 0 && <small>{room.amenities.slice(0, 3).join(' · ')}</small>}</span>
+                      <span className="renter-room-choice-price"><strong>₱{room.rent.toLocaleString('en-PH')}</strong><small>/month</small></span>
+                    </button>)}
+                  </div> : <div className="unavailable-note">This property has no available room options right now.</div>}
+                  {selectedListingRoom && <>
+                    {selectedListingRoom.imageUrl && <figure className="listing-detail-photo-wrap room-detail-photo-wrap"><img className="listing-detail-photo" src={selectedListingRoom.imageUrl} alt={`${selectedListingRoom.name} room photo`} onError={(event) => { event.currentTarget.parentElement?.remove() }} /><figcaption>Selected room photo</figcaption></figure>}
+                    <div className="room-amenity-summary"><strong>Room amenities</strong><div className="amenity-chip-row">{selectedListingRoom.amenities.length
+                      ? selectedListingRoom.amenities.map((amenity) => <span className="amenity-chip" key={amenity}>{amenity}</span>)
+                      : <span className="detail-empty-value">No room amenities listed</span>}</div></div>
+                  </>}
+                  {selectedListingRoom && <>
+                  <div className="listing-detail-divider" />
+                  <div className="listing-detail-heading"><div><h3>Request this room</h3><p>The owner will review your request before you become a tenant.</p></div></div>
+                  <form className="stay-request-form" onSubmit={submitStayRequest}>
                     <label>Sample renter<input required value={renterName} disabled aria-label="Fictional sample renter" /></label>
                     <label>Phone number <span className="optional-label">not collected in preview</span><input type="tel" disabled placeholder="Not collected in this preview" /></label>
-                    <label>Choose a room<select required value={selectedListingRoom?.name ?? ''} onChange={(event) => setRequestRoom(event.target.value)}>{selectedListing.rooms.map((room) => <option key={room.name} value={room.name}>{room.roomNumber ? `Room ${room.roomNumber} · ` : ''}{room.name}{room.bedCount ? ` · ${room.bedCount === 1 ? 'Single occupancy' : `${room.bedCount}-bed shared room`}` : ''}{room.roomStyle === 'studio' ? ' · Studio' : ''}{room.bathroomAccess ? ` · ${room.bathroomAccess === 'private' ? 'Private' : 'Shared'} bathroom` : ''} · ₱{room.rent.toLocaleString('en-PH')}/mo</option>)}</select></label>
-                    {selectedListingRoom?.imageUrl && <figure className="listing-detail-photo-wrap room-detail-photo-wrap"><img className="listing-detail-photo" src={selectedListingRoom.imageUrl} alt={`${selectedListingRoom.name} room photo`} onError={(event) => { event.currentTarget.parentElement?.remove() }} /><figcaption>Room photo</figcaption></figure>}
-                    {selectedListingRoom && <div className="room-amenity-summary"><strong>Room amenities</strong><div className="amenity-chip-row">{selectedListingRoom.amenities.length
-                      ? selectedListingRoom.amenities.map((amenity) => <span className="amenity-chip" key={amenity}>{amenity}</span>)
-                      : <span className="detail-empty-value">No room amenities listed</span>}</div></div>}
                     <label>Note to owner <span className="optional-label">sample text only</span><textarea rows={2} value={requestMessage} onChange={(event) => setRequestMessage(event.target.value)} placeholder="Use fictional text in this preview" /></label>
                       <div className="listing-detail-actions">
                       <button className="button button-secondary" type="button" onClick={() => startConversation(selectedListing, renterName)}><Icon name="message" size={15} /> Message owner</button>
-                      <button className="button button-primary" type="submit">Add sample request</button>
+                      <button className="button button-primary" type="submit">Request this room</button>
                     </div>
-                  </form> : <div className="unavailable-note">This property has no available room options in the demo right now.</div>}
+                  </form>
+                  </>}
                 </section>}
               </div>
             </section>
@@ -2687,6 +2722,31 @@ function App() {
                 {!focusedRoomEditing && <button className="room-edit-button" type="button" onClick={() => { openModal({ type: 'room-status', room: focusedRoom }); setFocusedRoomEditing(true) }}>Edit room &amp; amenities</button>}
               </div>
             </div>
+          </div>
+        </article>
+      </div>, document.body,
+    )}
+    {focusedRenterRoom && createPortal(
+      <div className="room-focus-layer renter-room-focus-layer">
+        <button className="room-focus-backdrop" type="button" aria-label="Close room details" onClick={() => setFocusedRenterRoom(null)} />
+        <article className="room-card is-expanded renter-room-focus" role="dialog" aria-modal="true" aria-label={`${focusedRenterRoom.room.name} details`} onKeyDown={(event) => { if (event.key === 'Escape') setFocusedRenterRoom(null) }}>
+          <button className="renter-room-focus-close" type="button" autoFocus aria-label="Close room details" onClick={() => setFocusedRenterRoom(null)}><Icon name="close" size={18} /></button>
+          <div className="renter-room-focus-photo">
+            {focusedRenterRoom.room.imageUrl ? <img src={focusedRenterRoom.room.imageUrl} alt={`${focusedRenterRoom.room.name} room`} onError={(event) => { event.currentTarget.remove() }} /> : <Icon name="door" size={38} />}
+            <span className="status-pill status-accepted">Available</span>
+          </div>
+          <div className="renter-room-focus-content">
+            <span className="detail-eyebrow">ROOM DETAILS</span>
+            <h2>{focusedRenterRoom.room.roomNumber ? `Room ${focusedRenterRoom.room.roomNumber}` : focusedRenterRoom.room.name}</h2>
+            <p className="renter-room-focus-property">{focusedRenterRoom.propertyName}</p>
+            <div className="renter-room-focus-summary"><TypingText text={`Room details for ${focusedRenterRoom.propertyName}. Review the room type, bathroom access, and amenities before requesting a stay.`} startDelay={80} /></div>
+            <dl className="renter-room-focus-facts">
+              <div><dt>Room type</dt><dd><TypingText text={focusedRenterRoom.room.bedCount ? (focusedRenterRoom.room.bedCount === 1 ? 'Single occupancy' : `${focusedRenterRoom.room.bedCount}-bed shared room`) : focusedRenterRoom.room.roomType === 'shared' ? 'Shared room' : 'Private room'} startDelay={250} /></dd></div>
+              <div><dt>Bathroom</dt><dd><TypingText text={focusedRenterRoom.room.bathroomAccess ? `${focusedRenterRoom.room.bathroomAccess === 'private' ? 'Private' : 'Shared'} bathroom` : 'Not specified'} startDelay={420} /></dd></div>
+              <div><dt>Room style</dt><dd><TypingText text={focusedRenterRoom.room.roomStyle === 'studio' ? 'Studio' : 'Standard'} startDelay={590} /></dd></div>
+              <div><dt>Amenities</dt><dd><TypingText text={focusedRenterRoom.room.amenities.length ? focusedRenterRoom.room.amenities.join(', ') : 'No room amenities listed'} startDelay={760} /></dd></div>
+            </dl>
+            <div className="renter-room-focus-footer"><strong>₱{focusedRenterRoom.room.rent.toLocaleString('en-PH')}<small>/month</small></strong><button className="button button-primary" type="button" onClick={() => { setFocusedRenterRoom(null); window.setTimeout(() => document.querySelector('.stay-request-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60) }}>Continue with this room</button></div>
           </div>
         </article>
       </div>, document.body,

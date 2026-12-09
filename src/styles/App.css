@@ -5491,3 +5491,107 @@ h1 { color: #111d31; font-size: clamp(28px, 2.4vw, 36px); }
   background: #07172199;
   color: #a9bdc8;
 }
+.renter-property-empty { display: grid; justify-items: start; gap: 8px; padding: 20px; }
+.renter-property-empty strong { color: #e6f3f4; }
+.renter-property-empty p { margin: 0; color: #a9bdc8; }
+.renter-room-selection-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.renter-room-selection-heading h3 { margin: 0; color: #f2f8fa; font-size: 16px; }
+.renter-room-selection-heading p { margin: 5px 0 0; color: #a9bdc8; font-size: 12px; }
+.renter-room-selection-heading > span { flex: 0 0 auto; color: #70dfcd; font-size: 12px; font-weight: 700; }
+.renter-back-to-results { padding: 8px 11px; border: 1px solid #49d5be55; border-radius: 8px; background: #123239; color: #b8f3e8; cursor: pointer; font: inherit; font-size: 12px; font-weight: 650; }
+.renter-back-to-results:hover { border-color: #49d5be99; background: #17443f; }
+.renter-room-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr)); gap: 10px; }
+.renter-room-choice {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: 68px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 11px;
+  padding: 10px;
+  border: 1px solid #ffffff20;
+  border-radius: 12px;
+  background: #07172199;
+  color: #d2e0e5;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+  transition: border-color .18s ease, background .18s ease, box-shadow .18s ease, transform .18s ease;
+}
+.renter-room-choice:hover { transform: translateY(-1px); border-color: #49d5be88; background: #102a35; }
+.renter-room-choice.selected { border-color: #49d5be; background: linear-gradient(145deg, #17443f, #123239); box-shadow: 0 0 0 2px #49d5be22; }
+.renter-room-choice > img,
+.renter-room-choice-icon { display: grid; width: 68px; height: 62px; place-items: center; overflow: hidden; border-radius: 8px; background: #123239; color: #70dfcd; object-fit: cover; }
+.renter-room-choice-copy { display: grid; min-width: 0; gap: 4px; }
+.renter-room-choice-copy strong { overflow: hidden; color: #f2f8fa; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.renter-room-choice-copy small { overflow: hidden; color: #a9bdc8; font-size: 10px; line-height: 1.4; text-overflow: ellipsis; }
+.renter-room-choice-price { display: grid; justify-items: end; gap: 2px; }
+.renter-room-choice-price strong { color: #70dfcd; font-size: 13px; white-space: nowrap; }
+.renter-room-choice-price small { color: #91a6b4; font-size: 9px; }
+@media (max-width: 520px) {
+  .renter-room-choice { grid-template-columns: 56px minmax(0, 1fr) auto; gap: 8px; padding: 8px; }
+  .renter-room-choice > img, .renter-room-choice-icon { width: 56px; height: 56px; }
+  .renter-property-review-card { padding: 15px; }
+}
+
+.renter-room-focus {
+  width: min(680px, calc(100vw - 32px));
+  overflow: hidden;
+  border: 1px solid #49d5be66;
+  border-radius: 18px;
+  background: linear-gradient(145deg, #142b36, #07131f 88%);
+  color: #edf7f7;
+  box-shadow: 0 28px 90px #000b, 0 0 0 1px #49d5be24;
+}
+.renter-room-focus-close {
+  position: absolute;
+  z-index: 2;
+  top: 12px;
+  right: 12px;
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border: 1px solid #ffffff35;
+  border-radius: 50%;
+  background: #07131fd9;
+  color: #edf7f7;
+  cursor: pointer;
+}
+.renter-room-focus-close:hover { border-color: #49d5be; color: #70dfcd; }
+.renter-room-focus-photo {
+  position: relative;
+  display: grid;
+  height: clamp(190px, 32vh, 270px);
+  place-items: center;
+  overflow: hidden;
+  background: #0c202b;
+  color: #70dfcd;
+}
+.renter-room-focus-photo > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.renter-room-focus-photo > .status-pill { z-index: 1; top: 14px; left: 14px; right: auto; }
+.renter-room-focus-content { display: grid; gap: 12px; padding: 22px 24px 24px; }
+.renter-room-focus-content > .detail-eyebrow { color: #70dfcd; }
+.renter-room-focus-content h2 { margin: 0; color: #f2f8fa; font-size: 23px; }
+.renter-room-focus-property { margin: -8px 0 0; color: #a9bdc8; font-size: 13px; }
+.renter-room-focus-summary { min-height: 44px; color: #c4d3de; font-size: 13px; line-height: 1.65; }
+.renter-room-focus-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin: 0; }
+.renter-room-focus-facts > div { min-width: 0; padding: 11px 12px; border: 1px solid #ffffff20; border-radius: 9px; background: #07172199; }
+.renter-room-focus-facts dt { margin-bottom: 5px; color: #70dfcd; font-size: 10px; font-weight: 750; letter-spacing: .05em; text-transform: uppercase; }
+.renter-room-focus-facts dd { overflow-wrap: anywhere; margin: 0; color: #edf7f7; font-size: 13px; line-height: 1.45; }
+.renter-room-typing-text.is-typing > span:first-child::after { display: inline-block; margin-left: 2px; color: #70dfcd; content: '▍'; animation: renter-typing-caret .8s steps(2, start) infinite; }
+@keyframes renter-typing-caret { to { visibility: hidden; } }
+.renter-room-focus-footer { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding-top: 13px; border-top: 1px solid #ffffff20; }
+.renter-room-focus-footer > strong { color: #70dfcd; font-size: 19px; white-space: nowrap; }
+.renter-room-focus-footer > strong small { margin-left: 4px; color: #a9bdc8; font-size: 11px; font-weight: 500; }
+.renter-room-focus-footer .button { min-height: 40px; }
+@media (max-width: 520px) {
+  .renter-room-focus-content { gap: 10px; padding: 18px; }
+  .renter-room-focus-content h2 { font-size: 20px; }
+  .renter-room-focus-facts { gap: 7px; }
+  .renter-room-focus-facts > div { padding: 9px; }
+  .renter-room-focus-footer { align-items: stretch; flex-direction: column; }
+  .renter-room-focus-footer .button { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .renter-room-typing-text.is-typing > span:first-child::after { animation: none; }
+}
