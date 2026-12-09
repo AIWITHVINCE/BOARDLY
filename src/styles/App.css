@@ -3256,8 +3256,8 @@ tbody tr:last-child td {
   background: linear-gradient(180deg, #101a2a, #0b1422);
   box-shadow: 8px 0 30px #0b14220c;
 }
-.brand { position: relative; width: 100%; height: 112px; overflow: hidden; }
-.brand img { position: absolute; top: -29px; left: calc(50% - 90px); width: 180px; height: 180px; max-width: none; object-fit: contain; }
+.brand { position: relative; width: 100%; height: 96px; overflow: hidden; }
+.brand img { position: absolute; top: -15px; left: calc(50% - 70px); width: 140px; height: 140px; max-width: none; object-fit: contain; }
 .side-label { color: #91a3bb; font-size: 11px; }
 .nav-link { color: #c3d0e1; font-size: 14px; }
 .nav-link:hover { background: #ffffff0d; color: #dcecff; }
@@ -3746,6 +3746,10 @@ h1 { color: #111d31; font-size: clamp(28px, 2.4vw, 36px); }
 
 .connected-renter-shell { min-height: 100vh; padding: 32px clamp(20px, 5vw, 72px); background: #f6f8fb; color: #12212a; }
 .connected-renter-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; max-width: 1180px; margin: 0 auto 24px; }
+.connected-renter-brand-heading { display: grid; gap: 4px; }
+.connected-renter-brand-heading > img { display: block; width: 112px; height: auto; margin-bottom: 10px; }
+.connected-renter-header > .renter-account-menu { align-self: flex-start; margin-left: auto; }
+.app-shell:not(.owner-mode) .topbar-actions { margin-left: auto; }
 .connected-renter-header h1 { margin: 8px 0 4px; color: #07191e; }
 .connected-renter-header p { margin: 0; color: #53636e; }
 .connected-renter-grid { display: grid; grid-template-columns: minmax(280px, .9fr) minmax(320px, 1.1fr); gap: 20px; max-width: 1180px; margin: 0 auto; }
@@ -3775,7 +3779,7 @@ h1 { color: #111d31; font-size: clamp(28px, 2.4vw, 36px); }
 .renter-tenancy-card .auth-demo-disclaimer { font-size: 12px; color: #53636e; }
 .connected-owner-request-list .owner-move-in-form { flex: 0 1 300px; }
 @media (max-width: 760px) { .connected-owner-request-list article { align-items: stretch; flex-direction: column; } .owner-move-in-form { min-width: 0; } }
-@media (max-width: 760px) { .connected-renter-header { flex-direction: column; } .connected-renter-grid { grid-template-columns: 1fr; } }
+@media (max-width: 760px) { .connected-renter-header { flex-direction: column; } .connected-renter-header > .renter-account-menu { align-self: flex-end; } .connected-renter-grid { grid-template-columns: 1fr; } }
 
 .connected-owner-shell.theme-dark {
   --connected-bg: #07131f;
@@ -5063,6 +5067,26 @@ h1 { color: #111d31; font-size: clamp(28px, 2.4vw, 36px); }
 }
 .app-shell.owner-mode.theme-dark .preview-account-menu > summary strong,
 .app-shell.owner-mode.theme-dark .preview-account-menu > summary span { color: #e9f5f5; }
+.app-shell:not(.owner-mode).theme-dark .renter-preview-account-menu > summary {
+  border-color: #ffffff30;
+  background: linear-gradient(145deg, #16313be0, #0d202be0);
+  color: #e9f5f5;
+}
+.app-shell:not(.owner-mode).theme-dark .renter-preview-account-menu > summary:hover {
+  border-color: #49d5be88;
+  background: linear-gradient(145deg, #1a3e43ed, #102832ed);
+}
+.app-shell:not(.owner-mode).theme-dark .renter-preview-account-menu .preview-account-dropdown {
+  border-color: #ffffff30;
+  background: linear-gradient(145deg, #142b36e8, #0b1a27e8);
+  color: #edf7f7;
+  box-shadow: 0 26px 64px #02080e82, inset 0 1px #ffffff18;
+}
+.app-shell:not(.owner-mode).theme-dark .renter-preview-account-menu .preview-account-dropdown > strong { color: #f2f8fa; }
+.app-shell:not(.owner-mode).theme-dark .renter-preview-account-menu .preview-account-dropdown > small { border-color: #ffffff20; color: #a9bdc8; }
+.app-shell:not(.owner-mode).theme-dark .renter-preview-account-menu .preview-account-dropdown button { color: #d2e0e5; }
+.app-shell:not(.owner-mode).theme-dark .renter-preview-account-menu .preview-account-dropdown button:hover { background: #49d5be20; color: #f2f8fa; }
+.app-shell:not(.owner-mode).theme-dark .renter-preview-account-menu .preview-account-dropdown button.is-logout { color: #ffb4c0; }
 .connected-owner-shell.theme-dark .connected-owner-account-dropdown,
 .app-shell.owner-mode.theme-dark .preview-account-dropdown {
   border-color: #ffffff30;
@@ -5348,3 +5372,122 @@ h1 { color: #111d31; font-size: clamp(28px, 2.4vw, 36px); }
 }
 .connected-owner-shell .connected-owner-main .button:disabled,
 .connected-owner-shell .connected-owner-header .button:disabled { cursor: not-allowed; opacity: .58; transform: none; }
+
+/* Renter discovery cards follow the owner room-card navy and teal style. */
+.app-shell:not(.owner-mode).theme-dark .listing-card {
+  overflow: hidden;
+  border-color: #7cdbc83d;
+  border-radius: 16px;
+  background: linear-gradient(145deg, #142b36ef, #0b1a27ef);
+  box-shadow: 0 12px 30px #02080e38, inset 0 1px #ffffff0a;
+  color: #edf7f7;
+}
+.app-shell:not(.owner-mode).theme-dark .listing-card:hover {
+  transform: translateY(-3px);
+  border-color: #49d5be88;
+  box-shadow: 0 20px 40px #02080e55, 0 0 0 1px #49d5be30;
+}
+.app-shell:not(.owner-mode).theme-dark .listing-card.selected {
+  border-color: #49d5be;
+  box-shadow: 0 0 0 2px #49d5be30, 0 14px 34px #02080e45;
+}
+.app-shell:not(.owner-mode).theme-dark .listing-cover {
+  height: 164px;
+  background: linear-gradient(145deg, #163541, #0d222e 75%);
+}
+.app-shell:not(.owner-mode).theme-dark .listing-cover-sunrise-boarding {
+  background: linear-gradient(145deg, #273a38, #142b30 75%);
+}
+.app-shell:not(.owner-mode).theme-dark .listing-cover-garden-house {
+  background: linear-gradient(145deg, #183b38, #102a30 75%);
+}
+.app-shell:not(.owner-mode).theme-dark .listing-cover.has-photo { background: #10232f; }
+.app-shell:not(.owner-mode).theme-dark .listing-cover-mark {
+  width: 56px;
+  height: 60px;
+  border-color: #49d5be66;
+  border-radius: 22px 22px 5px 5px;
+  background: #07172199;
+  color: #70dfcd;
+  box-shadow: 0 8px 24px #02080e55;
+}
+.app-shell:not(.owner-mode).theme-dark .listing-available {
+  border: 1px solid #49d5be55;
+  background: #0b242be8;
+  color: #a9eadf;
+}
+.app-shell:not(.owner-mode).theme-dark .listing-card-body { gap: 10px; padding: 15px 16px 17px; }
+.app-shell:not(.owner-mode).theme-dark .listing-card-title strong { color: #f2f8fa; }
+.app-shell:not(.owner-mode).theme-dark .listing-card-title > span { color: #70dfcd; }
+.app-shell:not(.owner-mode).theme-dark .listing-card-title small,
+.app-shell:not(.owner-mode).theme-dark .listing-card-meta { color: #91a6b4; }
+.app-shell:not(.owner-mode).theme-dark .listing-location-line { color: #c4d3de; }
+.app-shell:not(.owner-mode).theme-dark .listing-location-line svg { color: #70dfcd; }
+.app-shell:not(.owner-mode).theme-dark .listing-card .amenity-chip {
+  border-color: #ffffff20;
+  background: #07172199;
+  color: #c4d3de;
+}
+.app-shell:not(.owner-mode).theme-dark .renter-property-review-card {
+  gap: 16px;
+  padding: 20px;
+  border-color: #7cdbc83d;
+  border-radius: 16px;
+  background: linear-gradient(145deg, #142b36ef, #0b1a27ef);
+  box-shadow: 0 22px 55px #02080e55, inset 0 1px #ffffff12;
+  color: #edf7f7;
+}
+.app-shell:not(.owner-mode).theme-dark .renter-property-review-card .detail-eyebrow { color: #70dfcd; }
+.app-shell:not(.owner-mode).theme-dark .renter-property-review-card .listing-detail-heading h2,
+.app-shell:not(.owner-mode).theme-dark .renter-property-review-card .listing-detail-heading h3 { color: #f2f8fa; }
+.app-shell:not(.owner-mode).theme-dark .renter-property-review-card .listing-detail-heading p,
+.app-shell:not(.owner-mode).theme-dark .renter-property-review-card .listing-description,
+.app-shell:not(.owner-mode).theme-dark .renter-property-review-card .listing-detail-photo-wrap figcaption { color: #a9bdc8; }
+.app-shell:not(.owner-mode).theme-dark .renter-property-review-card .listing-detail-photo {
+  max-height: 280px;
+  border: 1px solid #ffffff20;
+  border-radius: 12px;
+}
+.app-shell:not(.owner-mode).theme-dark .renter-property-review-card .exact-address { color: #70dfcd; }
+.app-shell:not(.owner-mode).theme-dark .renter-property-review-card .exact-address strong { color: #e6f3f4; }
+.app-shell:not(.owner-mode).theme-dark .renter-property-review-card .exact-address small { color: #a9bdc8; }
+.app-shell:not(.owner-mode).theme-dark .renter-property-review-card .listing-info-block,
+.app-shell:not(.owner-mode).theme-dark .renter-property-review-card .property-policy-summary > span,
+.app-shell:not(.owner-mode).theme-dark .renter-property-review-card .room-amenity-summary {
+  border: 1px solid #ffffff20;
+  border-radius: 10px;
+  background: #07172199;
+  box-shadow: inset 0 1px #ffffff08;
+}
+.app-shell:not(.owner-mode).theme-dark .renter-property-review-card .listing-info-heading,
+.app-shell:not(.owner-mode).theme-dark .renter-property-review-card .room-amenity-summary > strong { color: #e6f3f4; }
+.app-shell:not(.owner-mode).theme-dark .renter-property-review-card .listing-info-heading svg { color: #70dfcd; }
+.app-shell:not(.owner-mode).theme-dark .renter-property-review-card .amenity-chip {
+  border-color: #49d5be38;
+  background: #49d5be12;
+  color: #a9e8dc;
+}
+.app-shell:not(.owner-mode).theme-dark .renter-property-review-card .property-policy-summary > span { padding: 12px; }
+.app-shell:not(.owner-mode).theme-dark .renter-property-review-card .property-policy-summary small { color: #70dfcd; }
+.app-shell:not(.owner-mode).theme-dark .renter-property-review-card .property-policy-summary strong { color: #e6f3f4; }
+.app-shell:not(.owner-mode).theme-dark .renter-property-review-card .listing-detail-divider { background: #ffffff20; }
+.app-shell:not(.owner-mode).theme-dark .renter-property-review-card .stay-request-form label { color: #d2e0e5; }
+.app-shell:not(.owner-mode).theme-dark .renter-property-review-card .stay-request-form input,
+.app-shell:not(.owner-mode).theme-dark .renter-property-review-card .stay-request-form select,
+.app-shell:not(.owner-mode).theme-dark .renter-property-review-card .stay-request-form textarea {
+  border-color: #ffffff24;
+  background: #071721b8;
+  color: #edf7f7;
+}
+.app-shell:not(.owner-mode).theme-dark .renter-property-review-card .stay-request-form input::placeholder,
+.app-shell:not(.owner-mode).theme-dark .renter-property-review-card .stay-request-form textarea::placeholder { color: #8299a4; }
+.app-shell:not(.owner-mode).theme-dark .renter-property-review-card .stay-request-form :is(input, select, textarea):focus {
+  border-color: #49d5be;
+  box-shadow: 0 0 0 3px #49d5be24;
+}
+.app-shell:not(.owner-mode).theme-dark .renter-property-review-card .optional-label { color: #91a6b4; }
+.app-shell:not(.owner-mode).theme-dark .renter-property-review-card .unavailable-note {
+  border: 1px solid #ffffff20;
+  background: #07172199;
+  color: #a9bdc8;
+}

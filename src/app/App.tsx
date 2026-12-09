@@ -747,7 +747,7 @@ function AuthenticatedRenterWorkspace({ session, onLogout, onClosureConfirmed }:
   }
 
   return <div className="connected-renter-shell">
-    <header className="connected-renter-header"><div><span className="eyebrow">AUTHENTICATED RENTER WORKSPACE</span><h1>Find your next room</h1><p>Signed in as {session.email}. Submit requests using live available listings.</p></div><button className="button button-secondary" type="button" onClick={() => void handleLogout()}>Log out</button></header>
+    <header className="connected-renter-header"><div className="connected-renter-brand-heading"><img src={boardlyLogo} alt="Boardly" /><span className="eyebrow">AUTHENTICATED RENTER WORKSPACE</span><h1>Find your next room</h1><p>Signed in as {session.email}. Submit requests using live available listings.</p></div><details className="connected-owner-account-menu renter-account-menu"><summary><span className="avatar owner-avatar">{session.email.slice(0, 2).toUpperCase()}</span><span className="connected-owner-account-copy"><strong>Profile</strong><small>{session.email}</small></span><Icon name="chevron" size={15} /></summary><div className="connected-owner-account-dropdown"><button type="button" onClick={(event) => { window.scrollTo({ top: 0, behavior: 'smooth' }); event.currentTarget.closest('details')?.removeAttribute('open') }}><Icon name="users" size={16} />Profile</button><button type="button" onClick={(event) => { document.querySelector('.account-privacy-controls')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); event.currentTarget.closest('details')?.removeAttribute('open') }}><Icon name="settings" size={16} />Settings</button><div className="connected-owner-menu-divider" /><button className="is-logout" type="button" onClick={(event) => { event.currentTarget.closest('details')?.removeAttribute('open'); void handleLogout() }}><span aria-hidden="true">↪</span>Log out</button></div></details></header>
     {error && <p role="alert" className="connected-owner-alert">{error}</p>}
     {notice && <p role="status" className="storage-notice">{notice}</p>}
     {loading ? <p role="status">Loading available rooms…</p> : <div className="connected-renter-grid">
@@ -774,7 +774,7 @@ function AuthenticatedRenterWorkspace({ session, onLogout, onClosureConfirmed }:
       <h4>Rent payment history</h4>{tenancy.charges.length === 0 ? <p>No rent charges have been recorded.</p> : <div className="connected-renter-requests">{tenancy.charges.map((charge) => <article key={`${tenancy.assignment_id}-${charge.period}-${charge.due_date}`}><strong>{charge.period} · ₱{Number(charge.amount).toLocaleString('en-PH')}</strong><span>{charge.status === 'void' ? 'Voided' : `Due ${charge.due_date} · Recorded paid ₱${Number(charge.paid_amount).toLocaleString('en-PH')} · Balance ₱${Number(charge.outstanding_balance).toLocaleString('en-PH')}`}</span>{charge.void_reason && <p>Void reason: {charge.void_reason}</p>}{charge.receipts.map((receipt, index) => <div key={`${receipt.received_date}-${index}`}><p>Owner-recorded payment: ₱{Number(receipt.amount).toLocaleString('en-PH')} · {receipt.received_date} · applied ₱{Number(receipt.remaining_applied_amount).toLocaleString('en-PH')}</p>{receipt.reversals.map((reversal, reversalIndex) => <p key={`${reversal.reversed_at}-${reversalIndex}`}>Reversed ₱{Number(reversal.amount).toLocaleString('en-PH')}: {reversal.reason}</p>)}</div>)}</article>)}</div>}
       <p className="auth-demo-disclaimer">Payment entries reflect records entered by the owner; they are not electronic payment verification.</p>
     </article>)}</section>
-    <AccountPrivacyControls onClosureConfirmed={onClosureConfirmed} />
+    <div id="renter-account-controls"><AccountPrivacyControls onClosureConfirmed={onClosureConfirmed} /></div>
     <p className="auth-demo-disclaimer">Only your requests are visible here. Owners can see requests for their own properties only.</p>
   </div>
 }
@@ -1850,6 +1850,7 @@ function App() {
               </button>
               <details className="preview-account-menu"><summary aria-label="My profile menu"><span className="preview-account-label">My profile</span></summary><div className="preview-account-dropdown"><strong>Jamie Dela Cruz</strong><small>Property owner</small><button type="button" onClick={(event) => { setActiveNav('Owner profile'); event.currentTarget.closest('details')?.removeAttribute('open') }}><Icon name="users" size={16} />Profile</button><button type="button" onClick={(event) => { setActiveNav('Settings'); event.currentTarget.closest('details')?.removeAttribute('open') }}><Icon name="settings" size={16} />Settings</button><div className="preview-account-divider" /><button className="is-logout" type="button" onClick={exitOwnerPreview}>Log out</button></div></details>
             </>}
+            {appMode === 'renter' && <details className="preview-account-menu renter-preview-account-menu"><summary aria-label="Renter profile menu"><span className="preview-account-label">Profile</span><Icon name="chevron" size={15} /></summary><div className="preview-account-dropdown"><strong>{renterName}</strong><small>Renter</small><button type="button" onClick={(event) => { setActiveNav('Renter profile'); event.currentTarget.closest('details')?.removeAttribute('open') }}><Icon name="users" size={16} />Profile</button><button type="button" onClick={(event) => { setActiveNav('Renter settings'); event.currentTarget.closest('details')?.removeAttribute('open') }}><Icon name="settings" size={16} />Settings</button><div className="preview-account-divider" /><button className="is-logout" type="button" onClick={exitOwnerPreview}>Log out</button></div></details>}
           </div>
         </header>
 
@@ -2219,6 +2220,12 @@ function App() {
           </> : activeNav === 'Owner profile' ? <>
             <PageHeading eyebrow="OWNER PROFILE" title="Owner profile" description="Your contact details and verification status." />
             <section className="panel profile-preview-card"><div className="avatar owner-avatar profile-preview-avatar">JD</div><div><div className="profile-preview-heading"><span className="detail-eyebrow">OWNER PROFILE</span><span className="profile-preview-sample-badge">Presentation sample</span></div><h2>Jamie Dela Cruz</h2><p>Property owner · Boardly Residence</p><dl className="connected-owner-profile-details"><div><dt>Account email</dt><dd>jamie.delacruz@example.com</dd></div><div><dt>Phone number</dt><dd>+63 917 000 0000</dd></div><div><dt>Verification status</dt><dd>Sample account · not verified</dd></div></dl><p className="profile-preview-sample-note">Fictional details for the panel presentation. No real owner information is shown.</p></div></section>
+          </> : activeNav === 'Renter profile' && appMode === 'renter' ? <>
+            <PageHeading eyebrow="RENTER ACCOUNT" title="Profile" description="Your renter profile for this workspace." />
+            <section className="panel profile-preview-card renter-profile-card"><div className="avatar owner-avatar profile-preview-avatar">{renterName.split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? '').join('')}</div><div><div className="profile-preview-heading"><span className="detail-eyebrow">RENTER PROFILE</span></div><h2>{renterName}</h2><p>Renter</p></div></section>
+          </> : activeNav === 'Renter settings' && appMode === 'renter' ? <>
+            <PageHeading eyebrow="RENTER PREFERENCES" title="Settings" description="Your renter workspace follows Boardly’s saved appearance." />
+            <section className="panel settings-preview-card"><div className="settings-preview-row"><span><strong>Workspace appearance</strong><small>Theme and accent colors match the current Boardly appearance.</small></span><span className="appearance-preset-preview" style={{ background: `linear-gradient(145deg, ${appearance.backgroundColor}, color-mix(in srgb, ${appearance.backgroundColor} 72%, #28434c) 88%)` }}><i style={{ backgroundColor: appearance.accentColor }} /><i style={{ backgroundColor: appearance.accentColor, opacity: .35 }} /></span></div></section>
           </> : activeNav === 'Settings' ? <>
             <PageHeading eyebrow="WORKSPACE PREFERENCES" title="Settings" description="Choose colors that make your workspace comfortable to use." />
             <section className="panel settings-preview-card">
@@ -2384,7 +2391,7 @@ function App() {
                   />
                   <p className="map-attribution-note">Map tiles © OpenStreetMap contributors</p>
                 </section>
-                {selectedListing && <section className="panel listing-detail-panel">
+                {selectedListing && <section className="panel listing-detail-panel renter-property-review-card">
                   <div className="listing-detail-heading"><div><span className="detail-eyebrow">BOARDING HOUSE</span><h2>{selectedListing.name}</h2></div><span className="owner-initial-avatar">JD</span></div>
                   {selectedListing.imageUrl && <figure className="listing-detail-photo-wrap"><img className="listing-detail-photo" src={selectedListing.imageUrl} alt={`${selectedListing.name} property photo`} onError={(event) => { event.currentTarget.parentElement?.remove() }} /><figcaption>Property photo</figcaption></figure>}
                   <p className="listing-description">{selectedListing.description}</p>
