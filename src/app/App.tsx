@@ -2613,7 +2613,7 @@ function App() {
             </form>
           </section>
         </div>}
-        <div className="assistant-widget">
+        {appMode === 'owner' && <div className="assistant-widget">
           {assistantOpen && <section className="assistant-panel" aria-label="Boardly assistant">
             <div className="assistant-header">
               <span className="assistant-avatar"><Icon name="sparkles" size={18} /></span>
@@ -2648,7 +2648,7 @@ function App() {
           <button className={`assistant-launcher${assistantOpen ? ' is-open' : ''}`} type="button" aria-label={assistantOpen ? 'Close Boardly assistant' : 'Chat with Boardly'} aria-expanded={assistantOpen} onClick={() => setAssistantOpen((open) => !open)}>
             <img src="/chatbot-mascot-green.svg" alt="" />
           </button>
-        </div>
+        </div>}
       </main>
     </div>
     </div>
