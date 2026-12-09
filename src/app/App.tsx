@@ -1800,7 +1800,6 @@ function App() {
         </a>
 
         <div className="side-label">{appMode === 'owner' ? 'OWNER WORKSPACE' : 'ROOM FINDER'}</div>
-        {appMode === 'owner' && <div className="preview-plan-badge"><span>DEMO PLAN</span><strong>{ownerPlanNames[previewPlan]}</strong><button type="button" onClick={exitOwnerPreview}>View plans</button></div>}
         <nav className="side-nav" aria-label="Main navigation">
           {visibleNavItems.map((item) => (
             <button
@@ -2166,8 +2165,25 @@ function App() {
               <article className="stat-card"><div className="stat-heading"><span>Monthly rent potential</span><span className="stat-icon icon-green"><Icon name="chart" /></span></div><div className="stat-value money">{formatPeso(rooms.filter((room) => room.status === 'Vacant').reduce((total, room) => total + room.rent, 0))}</div><div className="stat-foot">From vacant rooms in the list</div></article>
             </section>
             <section className="panel section-panel">
-              <div className="panel-header"><div><h2>Available rooms</h2><p>Review the rent and amenities before you publish.</p></div></div>
-              <div className="room-card-grid">{rooms.filter((room) => room.status === 'Vacant').map((room) => <article className="room-card" key={room.name}><div className={`room-card-illustration room-illustration-vacant${room.imageUrl ? ' has-room-photo' : ''}`}>{room.imageUrl && <img className="room-card-photo" src={room.imageUrl} alt={`${room.name} room`} onError={(event) => { event.currentTarget.parentElement?.classList.remove('has-room-photo'); event.currentTarget.remove() }} />}<span className="room-card-door"><Icon name="door" size={27} /></span><span className="status-pill room-status vacant"><i />Vacant</span></div><div className="room-card-content"><div className="room-card-title"><div><h3>{room.name}</h3><span>{room.type}</span></div></div><div className="room-card-footer"><span>{room.amenities.join(' · ') || 'No amenities added'}</span><strong>{formatPeso(room.rent)}<small>/mo</small></strong></div><button className="room-edit-button" type="button" onClick={() => openModal({ type: 'room-status', room })}>Update room</button></div></article>)}</div>
+              <div className="panel-header vacancy-rooms-heading">
+                <div><h2>Available rooms</h2><p>Review each room’s details and monthly rent.</p></div>
+                <span className="vacancy-room-count">{availableRoomCount} available</span>
+              </div>
+              {availableRoomCount > 0 ? <div className="room-card-grid vacancy-room-grid">
+                {rooms.filter((room) => room.status === 'Vacant').map((room) => <article className="room-card vacancy-room-card" key={room.name}>
+                  <div className={`room-card-illustration room-illustration-vacant${room.imageUrl ? ' has-room-photo' : ''}`}>
+                    {room.imageUrl && <img className="room-card-photo" src={room.imageUrl} alt={`${room.name} room`} onError={(event) => { event.currentTarget.parentElement?.classList.remove('has-room-photo'); event.currentTarget.remove() }} />}
+                    <span className="room-card-door"><Icon name="door" size={27} /></span>
+                    <span className="status-pill room-status vacant"><i />Vacant</span>
+                  </div>
+                  <div className="room-card-content vacancy-room-content">
+                    <div className="room-card-title"><div><h3>{room.name}</h3><span>{room.type}</span></div></div>
+                    <div className="vacancy-room-amenities"><span>AMENITIES</span><p>{room.amenities.join(' · ') || 'No amenities added'}</p></div>
+                    <div className="vacancy-room-rent"><span>Monthly rent</span><strong>{formatPeso(room.rent)}<small>/mo</small></strong></div>
+                    <button className="button button-primary vacancy-room-update" type="button" onClick={() => openModal({ type: 'room-status', room })}>Update room</button>
+                  </div>
+                </article>)}
+              </div> : <div className="empty-state vacancy-empty-state"><span className="empty-icon"><Icon name="door" size={20} /></span><strong>No rooms are available right now</strong><p>Rooms marked vacant will appear here.</p></div>}
               {availableRoomCount > 0 && <p className="vacancy-alert"><Icon name="bell" size={16} /> You have {availableRoomCount} room{availableRoomCount === 1 ? '' : 's'} to fill. Make sure the listing details are up to date.</p>}
             </section>
           </> : activeNav === 'Listings' ? <>

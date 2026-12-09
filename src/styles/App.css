@@ -1989,6 +1989,28 @@ tbody tr:last-child td {
   font-weight: 400;
 }
 
+.vacancy-rooms-heading { align-items: flex-start; gap: 14px; }
+.vacancy-room-count { flex: 0 0 auto; padding: 6px 10px; border: 1px solid #dce4ef; border-radius: 999px; background: #f2f5fa; color: #53647a; font-size: 12px; font-weight: 650; }
+.vacancy-room-card { display: flex; height: 100%; flex-direction: column; }
+.vacancy-room-card .room-card-illustration { height: 132px; }
+.vacancy-room-content { display: flex; flex: 1; flex-direction: column; gap: 14px; padding: 16px; }
+.vacancy-room-content .room-card-title { min-height: 42px; }
+.vacancy-room-content .room-card-title h3 { font-size: 15px; }
+.vacancy-room-content .room-card-title > div > span { font-size: 12px; line-height: 1.4; }
+.vacancy-room-amenities { display: grid; min-height: 54px; align-content: start; gap: 5px; }
+.vacancy-room-amenities > span { color: #75849a; font-size: 10px; font-weight: 750; letter-spacing: .07em; }
+.vacancy-room-amenities p { margin: 0; color: #43536a; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.vacancy-room-rent { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 12px; border-top: 1px solid #ffffff20; }
+.vacancy-room-rent > span { color: #a9bdc8; font-size: 12px; }
+.vacancy-room-rent strong { color: #f2f8fa; font-size: 16px; white-space: nowrap; }
+.vacancy-room-rent small { margin-left: 3px; color: #a9bdc8; font-size: 11px; font-weight: 500; }
+.vacancy-room-update { width: 100%; margin-top: auto; }
+.vacancy-empty-state { padding: 34px 16px; }
+.app-shell.owner-mode .vacancy-room-count { border-color: #49d5be38; background: #49d5be12; color: #a9e8dc; }
+.app-shell.owner-mode .vacancy-room-amenities > span { color: #a9bdc8; }
+.app-shell.owner-mode .vacancy-room-amenities p { color: #d7e3e7; }
+.app-shell.owner-mode.theme-dark .vacancy-room-count { border-color: #49d5be38; background: #49d5be12; color: #a9e8dc; }
+
 .directory-table {
   min-width: 700px;
 }
@@ -2720,9 +2742,13 @@ tbody tr:last-child td {
     gap: 9px;
   }
 
+  .vacancy-room-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+
   .room-card-illustration {
     height: 88px;
   }
+
+  .vacancy-room-card .room-card-illustration { height: 120px; }
 
   .room-card-content {
     padding-right: 8px;
@@ -4168,11 +4194,6 @@ h1 { color: #111d31; font-size: clamp(28px, 2.4vw, 36px); }
   .connected-owner-account-menu .avatar { width: 34px; height: 34px; flex-basis: 34px; }
 }
 
-.preview-plan-badge { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 3px 8px; padding: 10px 12px; border: 1px solid #e0e9e1; border-radius: 12px; background: #f5f9f5; }
-.preview-plan-badge > span { color: #738274; font-size: 9px; font-weight: 800; letter-spacing: .1em; }
-.preview-plan-badge > strong { grid-column: 1; color: #264b39; font-size: 14px; }
-.preview-plan-badge > button { grid-column: 2; grid-row: 1 / span 2; padding: 6px 8px; border: 1px solid #d5e1d7; border-radius: 8px; background: #fff; color: #3e6f53; cursor: pointer; font: inherit; font-size: 10px; font-weight: 700; }
-.preview-plan-badge > button:hover { border-color: #80ae8d; background: #eef7f0; }
 .preview-plan-gate { display: grid; max-width: 650px; justify-items: start; gap: 12px; padding: clamp(24px, 5vw, 42px); margin: clamp(24px, 6vh, 70px) auto; text-align: left; }
 .preview-plan-gate-icon { display: grid; width: 48px; height: 48px; place-items: center; border-radius: 15px; background: color-mix(in srgb, var(--boardly-accent, #315fce) 12%, white); color: var(--boardly-accent, #315fce); font-size: 23px; }
 .preview-plan-gate h1 { margin: 0; color: var(--connected-ink, #17283e); font-size: clamp(23px, 3vw, 30px); letter-spacing: -.04em; }
@@ -4290,26 +4311,21 @@ h1 { color: #111d31; font-size: clamp(28px, 2.4vw, 36px); }
 .app-shell.owner-mode.theme-dark .stat-foot,
 .app-shell.owner-mode.theme-dark .empty-state { color: #a9bdc8; }
 .app-shell.owner-mode.theme-dark .help-card,
-.app-shell.owner-mode.theme-dark .profile-info,
-.app-shell.owner-mode.theme-dark .preview-plan-badge {
+.app-shell.owner-mode.theme-dark .profile-info {
   border-color: #ffffff1c;
   background: #102a35;
   color: #dcebef;
 }
 .app-shell.owner-mode.theme-dark .help-card strong,
-.app-shell.owner-mode.theme-dark .profile-info strong,
-.app-shell.owner-mode.theme-dark .preview-plan-badge > strong { color: #eaf7f7; }
+.app-shell.owner-mode.theme-dark .profile-info strong { color: #eaf7f7; }
 .app-shell.owner-mode.theme-dark .help-card p,
-.app-shell.owner-mode.theme-dark .profile-info span,
-.app-shell.owner-mode.theme-dark .preview-plan-badge > span { color: #a9bdc8; }
-.app-shell.owner-mode.theme-dark .preview-plan-badge > button,
+.app-shell.owner-mode.theme-dark .profile-info span { color: #a9bdc8; }
 .app-shell.owner-mode.theme-dark .button-secondary,
 .app-shell.owner-mode.theme-dark .appearance-choice {
   border-color: #ffffff24;
   background: #102a35;
   color: #d2e0e5;
 }
-.app-shell.owner-mode.theme-dark .preview-plan-badge > button:hover,
 .app-shell.owner-mode.theme-dark .button-secondary:hover { border-color: #49d5be88; background: #16433f; color: #eafffb; }
 .app-shell.owner-mode.theme-dark input,
 .app-shell.owner-mode.theme-dark select,
