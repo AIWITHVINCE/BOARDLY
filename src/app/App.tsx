@@ -170,6 +170,19 @@ type RentPayment = {
   method: 'Owner-recorded sample'
 }
 
+type DemoPaymentReceipt = {
+  id: string
+  receiptNumber: string
+  requestId: string
+  renterName: string
+  propertyName: string
+  roomName: string
+  amount: number
+  period: string
+  paidAt: string
+  method: 'Cash' | 'GCash'
+}
+
 type DashboardData = {
   tenants: Tenant[]
   rooms: Room[]
@@ -181,6 +194,7 @@ type DashboardData = {
   requests: StayRequest[]
   conversations: Conversation[]
   payments: RentPayment[]
+  demoReceipts: DemoPaymentReceipt[]
 }
 
 type ModalState =
@@ -357,6 +371,7 @@ function loadDashboardData(): DashboardData {
     requests: [],
     conversations: [],
     payments: [],
+    demoReceipts: [],
   }
 }
 
@@ -839,6 +854,16 @@ function OwnerStayRequests() {
 
   useEffect(() => { void load() }, [load])
 
+  useEffect(() => {
+    const refresh = () => { void load() }
+    const timer = window.setInterval(refresh, 30000)
+    window.addEventListener('focus', refresh)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('focus', refresh)
+    }
+  }, [load])
+
   const decide = async (request: ConnectedRenterRequest, decision: 'accept' | 'decline') => {
     setError('')
     setNotice('')
@@ -1042,6 +1067,8 @@ function App() {
   const [genderPolicyDraft, setGenderPolicyDraft] = useState<GenderPolicy>(dashboardData.genderPolicy)
   const [modal, setModal] = useState<ModalState>(null)
   const [modalError, setModalError] = useState('')
+  const [demoPaymentDialog, setDemoPaymentDialog] = useState<{ request: StayRequest; receipt?: DemoPaymentReceipt } | null>(null)
+  const [demoPaymentMethod, setDemoPaymentMethod] = useState<DemoPaymentReceipt['method']>('Cash')
   const [roomPhotoDraft, setRoomPhotoDraft] = useState<File | null>(null)
   const [roomPhotoDraftUrl, setRoomPhotoDraftUrl] = useState<string | null>(null)
   const [notice, setNotice] = useState('')
@@ -1077,6 +1104,15 @@ function App() {
   const [publicListingsLoading, setPublicListingsLoading] = useState(false)
   const [publicListingsError, setPublicListingsError] = useState('')
   const accentTextColor = getReadableAccentText(appearance.accentColor)
+
+  useEffect(() => {
+    if (!demoPaymentDialog) return
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setDemoPaymentDialog(null)
+    }
+    window.addEventListener('keydown', closeOnEscape)
+    return () => window.removeEventListener('keydown', closeOnEscape)
+  }, [demoPaymentDialog])
 
   useEffect(() => {
     const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -1266,6 +1302,7 @@ function App() {
   const renterRequests = dashboardData.requests.filter((request) => request.renterName.toLowerCase() === renterName.trim().toLowerCase())
   const acceptedRenterRequests = renterRequests.filter((request) => request.status === 'Accepted')
   const renterPayments = dashboardData.payments.filter((payment) => payment.renterName.toLowerCase() === renterName.trim().toLowerCase())
+  const renterDemoReceipts = dashboardData.demoReceipts.filter((receipt) => receipt.renterName.toLowerCase() === renterName.trim().toLowerCase())
   const currentPeriod = currentPaymentPeriod()
   const demoListings: MarketListing[] = [
     {
@@ -1618,8 +1655,36 @@ function App() {
     })
   }
 
-  const payRent = () => {
-    setNotice('Payments are not connected. No money was charged, and no payment status was changed.')
+  const payRent = (request: StayRequest) => {
+    setDemoPaymentMethod('Cash')
+    setDemoPaymentDialog({ request })
+  }
+
+  const confirmDemoPayment = () => {
+    const dialog = demoPaymentDialog
+    if (!dialog || dialog.receipt) return
+    const request = dialog.request
+    const id = crypto.randomUUID()
+    const receipt: DemoPaymentReceipt = {
+      id,
+      receiptNumber: `DEMO-${id.slice(0, 8).toUpperCase()}`,
+      requestId: request.id,
+      renterName: request.renterName,
+      propertyName: request.propertyName,
+      roomName: request.roomName,
+      amount: request.monthlyRent,
+      period: currentPaymentPeriod(),
+      paidAt: currentRequestDate(),
+      method: demoPaymentMethod,
+    }
+    saveDashboardData({
+      ...dashboardData,
+      demoReceipts: [
+        ...dashboardData.demoReceipts.filter((item) => item.requestId !== request.id || item.period !== receipt.period),
+        receipt,
+      ],
+    })
+    setDemoPaymentDialog({ request, receipt })
   }
 
   const confirmMoveIn = (request: StayRequest) => {
@@ -1790,13 +1855,21 @@ function App() {
 
   const enterRenterPreview = (nickname: string) => {
     scrollDemoContentToTop()
-    if (nickname) setRenterName(nickname)
+    setRenterName(nickname.trim() || 'Taylor Sample')
     setAppMode('renter')
     setActiveNav('Find a room')
     setSelectedListingId('')
     setRequestRoom('')
     setNotice('')
     setDashboardVisible(true)
+  }
+
+  const switchPreviewRole = () => {
+    const nextMode = appMode === 'owner' ? 'renter' : 'owner'
+    setAppMode(nextMode)
+    setActiveNav(nextMode === 'owner' ? 'Stay requests' : 'Find a room')
+    setNotice(`Switched to the ${nextMode} preview. Sample requests and messages are shared in this browser session only.`)
+    scrollDemoContentToTop('smooth')
   }
 
   const previewOwnerDashboard = (plan: OwnerPlanCode = 'free') => {
@@ -1910,6 +1983,9 @@ function App() {
       <main className="main-area" id="overview">
         <header className="topbar">
           <div className="topbar-actions">
+            <button className="preview-role-switch" type="button" onClick={switchPreviewRole}>
+              Switch to {appMode === 'owner' ? 'renter' : 'owner'} preview
+            </button>
             {appMode === 'owner' && <label className="property-select">
               <span className="property-dot" />
               <select aria-label="Select property" defaultValue="maple">
@@ -2525,8 +2601,10 @@ function App() {
             <section className="my-stays-list">
               {acceptedRenterRequests.length ? acceptedRenterRequests.map((request) => {
                 const tenant = tenants.find((item) => item.name.toLowerCase() === request.renterName.toLowerCase() && item.room === request.roomName)
-                const paidThisPeriod = dashboardData.payments.some((payment) => payment.requestId === request.id && payment.period === currentPeriod)
+                const ownerRecordedPaid = dashboardData.payments.some((payment) => payment.requestId === request.id && payment.period === currentPeriod)
                   || tenant?.status === 'Paid'
+                const demoReceiptThisPeriod = renterDemoReceipts.find((receipt) => receipt.requestId === request.id && receipt.period === currentPeriod)
+                const paidThisPeriod = ownerRecordedPaid || Boolean(demoReceiptThisPeriod)
                 return <article className="panel my-stay-card" key={request.id}>
                   <div className="my-stay-main">
                     <span className="my-stay-room-icon"><Icon name="door" size={20} /></span>
@@ -2536,7 +2614,7 @@ function App() {
                   <div className="my-stay-details">
                     <span><small>MONTHLY RENT</small><strong>{formatPeso(request.monthlyRent)}</strong></span>
                     <span><small>PAYMENT DUE</small><strong>{request.movedIn ? tenant?.dueDate ?? 'Contact your owner' : 'Confirm move-in first'}</strong></span>
-                    <span><small>PAYMENT STATUS</small><strong className={`my-stay-payment-state${paidThisPeriod ? ' paid' : ''}`}>{paidThisPeriod ? `Paid · ${currentPeriod}` : request.movedIn ? tenant?.status ?? 'Due soon' : 'Not available yet'}</strong></span>
+                    <span><small>PAYMENT STATUS</small><strong className={`my-stay-payment-state${paidThisPeriod ? ' paid' : ''}`}>{demoReceiptThisPeriod ? `Demo receipt · ${currentPeriod}` : ownerRecordedPaid ? `Paid · ${currentPeriod}` : request.movedIn ? tenant?.status ?? 'Due soon' : 'Not available yet'}</strong></span>
                   </div>
                   <div className="my-stay-actions">
                     <button className="button button-secondary" type="button" onClick={() => {
@@ -2545,9 +2623,11 @@ function App() {
                     }}><Icon name="message" size={15} /> Message owner</button>
                     {!request.movedIn
                       ? <button className="button button-primary" type="button" onClick={() => confirmMoveIn(request)}><Icon name="check" size={15} /> Confirm sample move-in</button>
-                      : paidThisPeriod
-                      ? <span className="rent-paid-confirmation"><Icon name="check" size={15} /> {dashboardData.payments.some((payment) => payment.requestId === request.id && payment.period === currentPeriod) ? 'Payment recorded' : 'Paid by owner'}</span>
-                      : <button className="button button-primary simulate-payment-button" type="button" onClick={payRent}><Icon name="wallet" size={15} /> View payment options</button>}
+                      : demoReceiptThisPeriod
+                      ? <button className="button button-secondary" type="button" onClick={() => setDemoPaymentDialog({ request, receipt: demoReceiptThisPeriod })}><Icon name="receipt" size={15} /> View synthetic receipt</button>
+                      : ownerRecordedPaid
+                      ? <span className="rent-paid-confirmation"><Icon name="check" size={15} /> Payment recorded</span>
+                      : <button className="button button-primary simulate-payment-button" type="button" onClick={() => payRent(request)}><Icon name="wallet" size={15} /> View payment options</button>}
                   </div>
                 </article>
               }) : <div className="panel empty-state my-stay-empty"><span className="empty-icon"><Icon name="door" size={20} /></span><strong>No confirmed sample stay</strong><p>This fictional demo has no confirmed stay. Requests and payment options are unavailable because no backend is connected.</p><button className="button button-primary" type="button" onClick={() => setActiveNav('My requests')}>View sample requests</button></div>}
@@ -2556,17 +2636,25 @@ function App() {
             <PageHeading
               eyebrow="RENT PAYMENT HISTORY"
               title="My payments"
-              description="Review fictional receipts recorded by the owner in this shared presentation demo."
-              action={<span className="demo-tag">{renterPayments.length} sample entries</span>}
+              description="Review owner-recorded sample payments and synthetic payment receipts from this preview."
+              action={<span className="demo-tag">{renterPayments.length + renterDemoReceipts.length} sample entries</span>}
             />
-            <p className="demo-payment-notice" id="demo-payment-unavailable"><Icon name="wallet" size={15} /> Sample receipts are not real transactions. No money is moved and no payment provider is connected.</p>
+            <p className="demo-payment-notice" id="demo-payment-unavailable"><Icon name="wallet" size={15} /> All payment entries here are fictional demo records. No money is moved, and renter-created receipts do not confirm that the owner received payment.</p>
             <section className="panel renter-payments-panel">
-              {renterPayments.length ? <div className="renter-payment-list">{[...renterPayments].reverse().map((payment) => <article className="renter-payment-row" key={payment.id}>
+              {renterPayments.length || renterDemoReceipts.length ? <div className="renter-payment-list">
+                {[...renterPayments].reverse().map((payment) => <article className="renter-payment-row" key={payment.id}>
                 <span className="payment-history-icon"><Icon name="receipt" size={17} /></span>
                 <div className="renter-payment-info"><strong>{payment.propertyName}</strong><span>{payment.roomName} · {payment.period}</span><small>{payment.method} · {payment.paidAt}</small></div>
                 <strong className="renter-payment-amount">{formatPeso(payment.amount)}</strong>
                 <span className="request-status status-accepted">Paid</span>
-              </article>)}</div> : <div className="empty-state"><span className="empty-icon"><Icon name="receipt" size={20} /></span><strong>No sample receipts yet</strong><p>After the owner records a sample receipt, it will appear here. This preview does not process payments.</p><button className="button button-primary" type="button" onClick={() => setActiveNav(acceptedRenterRequests.length ? 'My stay' : 'Find a room')}>{acceptedRenterRequests.length ? 'Go to My stay' : 'Find a room'}</button></div>}
+                </article>)}
+                {[...renterDemoReceipts].reverse().map((receipt) => <article className="renter-payment-row" key={receipt.id}>
+                  <span className="payment-history-icon"><Icon name="receipt" size={17} /></span>
+                  <div className="renter-payment-info"><strong>{receipt.propertyName}</strong><span>{receipt.roomName} · {receipt.period}</span><small>Synthetic demo receipt {receipt.receiptNumber} · {receipt.method} · {receipt.paidAt}</small></div>
+                  <strong className="renter-payment-amount">{formatPeso(receipt.amount)}</strong>
+                  <span className="request-status status-pending">Demo</span>
+                </article>)}
+              </div> : <div className="empty-state"><span className="empty-icon"><Icon name="receipt" size={20} /></span><strong>No sample receipts yet</strong><p>Owner-recorded sample receipts and synthetic renter demo receipts will appear here. This preview does not process payments.</p><button className="button button-primary" type="button" onClick={() => setActiveNav(acceptedRenterRequests.length ? 'My stay' : 'Find a room')}>{acceptedRenterRequests.length ? 'Go to My stay' : 'Find a room'}</button></div>}
             </section>
           </> : activeNav === 'Stay requests' || activeNav === 'My requests' ? <>
             <PageHeading
@@ -2747,6 +2835,44 @@ function App() {
       </main>
     </div>
     </div>
+    {demoPaymentDialog && createPortal(
+      <div className="demo-payment-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) setDemoPaymentDialog(null) }}>
+        <section className="demo-payment-dialog" role="dialog" aria-modal="true" aria-labelledby="demo-payment-title" aria-describedby="demo-payment-description" tabIndex={-1} autoFocus>
+          <button className="demo-payment-close" type="button" aria-label="Close payment dialog" onClick={() => setDemoPaymentDialog(null)}>×</button>
+          {demoPaymentDialog.receipt ? <>
+            <div className="demo-receipt-success"><span><Icon name="check" size={20} /></span><div><span className="demo-receipt-label">SYNTHETIC DEMO RECEIPT</span><h2 id="demo-payment-title">Receipt created</h2></div></div>
+            <div className="demo-receipt-paper" aria-live="polite">
+              <div className="demo-receipt-number"><span>Receipt number</span><strong>{demoPaymentDialog.receipt.receiptNumber}</strong></div>
+              <dl>
+                <div><dt>Renter</dt><dd>{demoPaymentDialog.receipt.renterName}</dd></div>
+                <div><dt>Property</dt><dd>{demoPaymentDialog.receipt.propertyName}</dd></div>
+                <div><dt>Room</dt><dd>{demoPaymentDialog.receipt.roomName}</dd></div>
+                <div><dt>Rent period</dt><dd>{demoPaymentDialog.receipt.period}</dd></div>
+                <div><dt>Payment method</dt><dd>{demoPaymentDialog.receipt.method} · Simulated</dd></div>
+                <div><dt>Date</dt><dd>{demoPaymentDialog.receipt.paidAt}</dd></div>
+                <div className="demo-receipt-total"><dt>Amount</dt><dd>{formatPeso(demoPaymentDialog.receipt.amount)}</dd></div>
+              </dl>
+              <p>This receipt is fictional. No money was transferred, and the owner has not confirmed receiving payment.</p>
+            </div>
+            <button className="button button-primary demo-payment-submit" type="button" onClick={() => setDemoPaymentDialog(null)}>Done</button>
+          </> : <>
+            <span className="demo-receipt-label">DEMO PAYMENT</span>
+            <h2 id="demo-payment-title">Choose payment method</h2>
+            <p id="demo-payment-description" className="demo-payment-summary">{demoPaymentDialog.request.propertyName} · {demoPaymentDialog.request.roomName}<strong>{formatPeso(demoPaymentDialog.request.monthlyRent)}</strong></p>
+            <div className="demo-payment-methods" role="group" aria-label="Choose a simulated payment method">
+              {(['Cash', 'GCash'] as const).map((method) => <button className={`demo-payment-method${demoPaymentMethod === method ? ' selected' : ''}`} type="button" key={method} aria-pressed={demoPaymentMethod === method} onClick={() => setDemoPaymentMethod(method)}>
+                <span className={`demo-payment-method-icon ${method === 'GCash' ? 'gcash' : 'cash'}`}><Icon name={method === 'Cash' ? 'wallet' : 'receipt'} size={19} /></span>
+                <span><strong>{method}</strong><small>{method === 'Cash' ? 'Simulated cash payment' : 'Simulated GCash payment'}</small></span>
+                <i aria-hidden="true" />
+              </button>)}
+            </div>
+            <p className="demo-payment-dialog-note">Preview only. This does not open GCash, charge an account, or notify the owner that money was received.</p>
+            <button className="button button-primary demo-payment-submit" type="button" onClick={confirmDemoPayment}>Confirm demo payment</button>
+          </>}
+        </section>
+      </div>,
+      document.body,
+    )}
     {focusedRoom && createPortal(
       <div className="room-focus-layer">
         <button className={`room-focus-backdrop${roomViewClosing ? ' is-closing' : ''}`} type="button" aria-label="Close room details" onClick={closeRoomFocus} />

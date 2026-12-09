@@ -5611,3 +5611,121 @@ h1 { color: #111d31; font-size: clamp(28px, 2.4vw, 36px); }
 @media (prefers-reduced-motion: reduce) {
   .renter-room-typing-text.is-typing > span:first-child::after { animation: none; }
 }
+
+.app-shell:not(.owner-mode).theme-dark .my-stay-card {
+  border-color: #ffffff20;
+  background: linear-gradient(145deg, #0c202b, #0a1a25);
+  box-shadow: 0 16px 38px #02080e50, inset 0 1px #ffffff0a;
+}
+.app-shell:not(.owner-mode).theme-dark .my-stay-card:hover { border-color: #49d5be66; }
+.app-shell:not(.owner-mode).theme-dark .my-stay-main h2 { color: #f2f8fa; }
+.app-shell:not(.owner-mode).theme-dark .my-stay-main p { color: #a9bdc8; }
+.app-shell:not(.owner-mode).theme-dark .my-stay-room-icon { background: #123c3d; color: #70dfcd; }
+.app-shell:not(.owner-mode).theme-dark .my-stay-details > span { border: 1px solid #ffffff17; background: #071721; }
+.app-shell:not(.owner-mode).theme-dark .my-stay-details small { color: #80cfc2; }
+.app-shell:not(.owner-mode).theme-dark .my-stay-details strong { color: #edf7f7; }
+.app-shell:not(.owner-mode).theme-dark .my-stay-details .my-stay-payment-state { color: #f2c879; }
+.app-shell:not(.owner-mode).theme-dark .my-stay-details .my-stay-payment-state.paid { color: #86dfb0; }
+.app-shell:not(.owner-mode).theme-dark .demo-payment-notice { border-color: #315b61; background: #102c35; color: #b6d8d8; }
+
+.demo-payment-overlay {
+  position: fixed;
+  z-index: 40;
+  inset: 0;
+  display: grid;
+  overflow-y: auto;
+  place-items: center;
+  padding: 20px;
+  background: #020a10a8;
+  backdrop-filter: blur(10px);
+  animation: demo-payment-fade-in .2s ease both;
+}
+.demo-payment-dialog {
+  position: relative;
+  width: min(100%, 440px);
+  max-height: min(760px, calc(100dvh - 40px));
+  overflow-y: auto;
+  padding: 28px;
+  border: 1px solid #49d5be52;
+  border-radius: 20px;
+  outline: none;
+  background: linear-gradient(155deg, #102832, #0a1924 78%);
+  box-shadow: 0 30px 100px #000a, inset 0 1px #ffffff12;
+  color: #edf7f7;
+  animation: demo-payment-zoom-in .28s cubic-bezier(.2,.8,.2,1) both;
+}
+.demo-payment-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border: 1px solid #ffffff20;
+  border-radius: 10px;
+  background: #ffffff08;
+  color: #c4d3de;
+  font: inherit;
+  font-size: 23px;
+  cursor: pointer;
+}
+.demo-payment-close:hover { border-color: #49d5be80; color: #fff; }
+.demo-payment-dialog > .demo-receipt-label { display: block; margin: 2px 38px 8px 0; color: #70dfcd; font-size: 10px; font-weight: 800; letter-spacing: .12em; }
+.demo-payment-dialog h2 { margin: 0; color: #f2f8fa; font: 650 24px/1.2 'Bricolage Grotesque', sans-serif; letter-spacing: -.03em; }
+.demo-payment-summary { display: grid; gap: 7px; margin: 13px 0 19px; color: #a9bdc8; font-size: 13px; }
+.demo-payment-summary strong { color: #70dfcd; font-size: 21px; }
+.demo-payment-methods { display: grid; gap: 10px; }
+.demo-payment-method {
+  display: grid;
+  min-height: 74px;
+  grid-template-columns: 42px minmax(0, 1fr) 18px;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid #ffffff20;
+  border-radius: 13px;
+  background: #071721a8;
+  color: #edf7f7;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color .16s ease, background .16s ease, transform .16s ease;
+}
+.demo-payment-method:hover { transform: translateY(-1px); border-color: #49d5be70; }
+.demo-payment-method.selected { border-color: #49d5be; background: #12383a; box-shadow: inset 0 0 0 1px #49d5be45; }
+.demo-payment-method-icon { display: grid; width: 42px; height: 42px; place-items: center; border-radius: 12px; background: #173b39; color: #70dfcd; }
+.demo-payment-method-icon.gcash { background: #143752; color: #8ecbff; }
+.demo-payment-method > span:nth-child(2) { display: grid; gap: 4px; }
+.demo-payment-method strong { font-size: 14px; }
+.demo-payment-method small { color: #a9bdc8; font-size: 11px; }
+.demo-payment-method > i { width: 16px; height: 16px; border: 1px solid #718a91; border-radius: 50%; }
+.demo-payment-method.selected > i { border: 5px solid #70dfcd; background: #0b2028; }
+.demo-payment-dialog-note { margin: 14px 0; color: #a9bdc8; font-size: 11px; line-height: 1.55; }
+.demo-payment-submit { width: 100%; min-height: 44px; justify-content: center; margin-top: 8px; }
+.demo-receipt-success { display: flex; align-items: center; gap: 12px; margin: 4px 38px 18px 0; }
+.demo-receipt-success > span { display: grid; width: 42px; height: 42px; place-items: center; border-radius: 50%; background: #174c3e; color: #9be8c5; }
+.demo-receipt-success .demo-receipt-label { display: block; margin-bottom: 5px; color: #70dfcd; font-size: 9px; font-weight: 800; letter-spacing: .1em; }
+.demo-receipt-success h2 { font-size: 21px; }
+.demo-receipt-paper { padding: 18px; border: 1px dashed #7ab6a3; border-radius: 14px; background: #e8f2ed; color: #19332f; }
+.demo-receipt-number { display: grid; gap: 4px; padding-bottom: 13px; border-bottom: 1px dashed #9bb9ad; }
+.demo-receipt-number span { color: #55736b; font-size: 10px; }
+.demo-receipt-number strong { color: #183f37; font-size: 14px; letter-spacing: .04em; }
+.demo-receipt-paper dl { display: grid; gap: 10px; margin: 14px 0; }
+.demo-receipt-paper dl > div { display: flex; justify-content: space-between; gap: 12px; }
+.demo-receipt-paper dt { color: #58716a; font-size: 11px; }
+.demo-receipt-paper dd { margin: 0; color: #1b3630; font-size: 11px; font-weight: 700; text-align: right; }
+.demo-receipt-paper .demo-receipt-total { padding-top: 12px; border-top: 1px dashed #9bb9ad; }
+.demo-receipt-paper .demo-receipt-total dt { color: #244b40; font-weight: 750; }
+.demo-receipt-paper .demo-receipt-total dd { color: #14513f; font-size: 17px; }
+.demo-receipt-paper > p { margin: 14px 0 0; padding-top: 11px; border-top: 1px solid #cadbd3; color: #5e766f; font-size: 10px; line-height: 1.5; }
+@keyframes demo-payment-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes demo-payment-zoom-in { from { opacity: 0; transform: translateY(10px) scale(.94); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@media (max-width: 520px) {
+  .demo-payment-overlay { padding: 12px; }
+  .demo-payment-dialog { padding: 24px 18px 18px; border-radius: 16px; }
+  .demo-receipt-paper { padding: 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .demo-payment-overlay, .demo-payment-dialog { animation: none; }
+  .demo-payment-method { transition: none; }
+}
