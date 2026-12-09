@@ -308,6 +308,42 @@ type MarketListing = MapProperty & {
 }
 type FocusedRenterRoom = { room: MarketListing['rooms'][number]; propertyName: string }
 
+const syntheticPropertyLocations = [
+  { id: 'sample-mindanao-davao', name: 'Davao Garden Boarding House', barangay: 'Poblacion District', city: 'Davao City', province: 'Davao del Sur', postalCode: '8000', latitude: 7.0731, longitude: 125.6128, rent: 5200 },
+  { id: 'sample-mindanao-cdo', name: 'Cagayan de Oro City Rooms', barangay: 'Nazareth', city: 'Cagayan de Oro City', province: 'Misamis Oriental', postalCode: '9000', latitude: 8.4542, longitude: 124.6319, rent: 4800 },
+  { id: 'sample-mindanao-gensan', name: 'General Santos Harbor Stay', barangay: 'City Heights', city: 'General Santos City', province: 'South Cotabato', postalCode: '9500', latitude: 6.1164, longitude: 125.1716, rent: 4500 },
+  { id: 'sample-mindanao-zamboanga', name: 'Zamboanga Vista Boarding', barangay: 'Tetuan', city: 'Zamboanga City', province: 'Zamboanga del Sur', postalCode: '7000', latitude: 6.9214, longitude: 122.0790, rent: 4200 },
+  { id: 'sample-mindanao-butuan', name: 'Butuan Riverside Rooms', barangay: 'Libertad', city: 'Butuan City', province: 'Agusan del Norte', postalCode: '8600', latitude: 8.9475, longitude: 125.5406, rent: 4000 },
+  { id: 'sample-mindanao-iligan', name: 'Iligan Hillside Home', barangay: 'Pala-o', city: 'Iligan City', province: 'Lanao del Norte', postalCode: '9200', latitude: 8.2280, longitude: 124.2452, rent: 3800 },
+  { id: 'sample-mindanao-cotabato', name: 'Cotabato Central Boarding', barangay: 'Rosary Heights', city: 'Cotabato City', province: 'Maguindanao del Norte', postalCode: '9600', latitude: 7.2047, longitude: 124.2310, rent: 3500 },
+  { id: 'sample-mindanao-tagum', name: 'Tagum Garden Rooms', barangay: 'Magugpo East', city: 'Tagum City', province: 'Davao del Norte', postalCode: '8100', latitude: 7.4478, longitude: 125.8078, rent: 3900 },
+  { id: 'sample-mindanao-dipolog', name: 'Dipolog Seaside Stay', barangay: 'Minaog', city: 'Dipolog City', province: 'Zamboanga del Norte', postalCode: '7100', latitude: 8.5880, longitude: 123.3409, rent: 3600 },
+  { id: 'sample-mindanao-tandag', name: 'Tandag Bayview Boarding', barangay: 'Bag-ong Lungsod', city: 'Tandag City', province: 'Surigao del Sur', postalCode: '8300', latitude: 9.0789, longitude: 126.1986, rent: 3200 },
+  { id: 'sample-mindanao-malaybalay', name: 'Malaybalay Pine Rooms', barangay: 'Sumpong', city: 'Malaybalay City', province: 'Bukidnon', postalCode: '8700', latitude: 8.1575, longitude: 125.1278, rent: 3400 },
+  { id: 'sample-visayas-cebu', name: 'Cebu City Central Rooms', barangay: 'Lahug', city: 'Cebu City', province: 'Cebu', postalCode: '6000', latitude: 10.3157, longitude: 123.8854, rent: 6500 },
+  { id: 'sample-visayas-iloilo', name: 'Iloilo Heritage Home', barangay: 'Jaro', city: 'Iloilo City', province: 'Iloilo', postalCode: '5000', latitude: 10.7202, longitude: 122.5621, rent: 5000 },
+  { id: 'sample-visayas-bacolod', name: 'Bacolod Garden Boarding', barangay: 'Villamonte', city: 'Bacolod City', province: 'Negros Occidental', postalCode: '6100', latitude: 10.6765, longitude: 122.9509, rent: 4300 },
+  { id: 'sample-visayas-tacloban', name: 'Tacloban City Rooms', barangay: 'Downtown', city: 'Tacloban City', province: 'Leyte', postalCode: '6500', latitude: 11.2440, longitude: 125.0030, rent: 4000 },
+  { id: 'sample-luzon-manila', name: 'Manila University Boarding', barangay: 'Sampaloc', city: 'Manila', province: 'Metro Manila', postalCode: '1008', latitude: 14.5995, longitude: 120.9842, rent: 7000 },
+  { id: 'sample-luzon-baguio', name: 'Baguio Pine View Rooms', barangay: 'Aurora Hill', city: 'Baguio City', province: 'Benguet', postalCode: '2600', latitude: 16.4023, longitude: 120.5960, rent: 5200 },
+  { id: 'sample-luzon-vigan', name: 'Vigan Heritage Boarding', barangay: 'Vigan City Proper', city: 'Vigan City', province: 'Ilocos Sur', postalCode: '2700', latitude: 17.5747, longitude: 120.3869, rent: 3800 },
+  { id: 'sample-luzon-legazpi', name: 'Legazpi Mayon View Rooms', barangay: 'Old Albay District', city: 'Legazpi City', province: 'Albay', postalCode: '4500', latitude: 13.1391, longitude: 123.7438, rent: 4200 },
+  { id: 'sample-luzon-quezon', name: 'Quezon City Study House', barangay: 'Diliman', city: 'Quezon City', province: 'Metro Manila', postalCode: '1101', latitude: 14.6760, longitude: 121.0437, rent: 6800 },
+] satisfies (Pick<MarketListing, 'id' | 'name' | 'barangay' | 'city' | 'province' | 'postalCode' | 'latitude' | 'longitude'> & { rent: number })[]
+
+const syntheticListings: MarketListing[] = syntheticPropertyLocations.map((location) => ({
+  ...location,
+  address: 'Sample neighborhood location',
+  owner: 'Synthetic Sample Owner',
+  description: `Fictional sample boarding house in ${location.city}, added for renter map preview.`,
+  amenities: ['Free Wi-Fi', 'Study area'],
+  curfew: 'No curfew',
+  genderPolicy: 'All genders',
+  rooms: [{ name: `${location.name} · Sample Room`, roomNumber: '01', bedCount: 1, roomType: 'single', roomStyle: 'standard', bathroomAccess: 'shared', rent: location.rent, amenities: ['Free Wi-Fi'], imageUrl: demoRoomPhotos[0] }],
+  isExample: true,
+  isOwnerProperty: false,
+}))
+
 function loadDashboardData(): DashboardData {
   return {
     tenants: initialTenants,
@@ -1258,6 +1294,7 @@ function App() {
       isOwnerProperty: false,
       rooms: listing.rooms.map((room) => ({ ...room, name: `${listing.name} · ${room.name}` })),
     })),
+    ...syntheticListings,
   ].map((listing) => ({
     ...listing,
     rooms: listing.rooms.filter((room) => !dashboardData.requests.some((request) =>
@@ -1302,6 +1339,20 @@ function App() {
       && matchesCurfew
       && listing.rooms.some((room) => roomMatchesRequirements(listing, room))
   })
+  const normalizeCitySearch = (value: string) => value.trim().toLocaleLowerCase().replace(/\bcity\b/g, '').replace(/\s+/g, ' ').trim()
+  const normalizedCitySearch = normalizeCitySearch(listingSearch)
+  const matchingCityListings = normalizedCitySearch
+    ? mapListings.filter((listing) => normalizeCitySearch(listing.city) === normalizedCitySearch)
+    : []
+  const cityFallbackCenters: Record<string, [number, number]> = {
+    tandag: [9.0789, 126.1986],
+  }
+  const searchedCityCenter: [number, number] | undefined = matchingCityListings.length
+    ? [
+        matchingCityListings.reduce((total, listing) => total + listing.latitude, 0) / matchingCityListings.length,
+        matchingCityListings.reduce((total, listing) => total + listing.longitude, 0) / matchingCityListings.length,
+      ]
+    : cityFallbackCenters[normalizedCitySearch]
   const selectedListing = filteredListings.find((listing) => listing.id === selectedListingId)
   const selectedListingRoom = selectedListing?.rooms.find((room) => room.name === requestRoom)
   const activeConversation = dashboardData.conversations.find((conversation) => conversation.id === activeConversationId)
@@ -2330,7 +2381,7 @@ function App() {
               <div className="discovery-results">
                 <label className="listing-search">
                   <Icon name="search" size={18} />
-                  <input aria-label="Search Philippine locations" value={listingSearch} onChange={(event) => setListingSearch(event.target.value)} placeholder="Try Cebu City, Makati, or a barangay" />
+                  <input aria-label="Search Philippine locations" value={listingSearch} onChange={(event) => { setListingSearch(event.target.value); setSelectedListingId(''); setRequestRoom('') }} placeholder="Try Cebu City, Makati, or a barangay" />
                   {listingSearch && <button type="button" aria-label="Clear search" onClick={() => setListingSearch('')}>×</button>}
                 </label>
                 <details className="requirements-panel" open>
@@ -2401,11 +2452,14 @@ function App() {
                     selectedId={selectedListingId}
                     center={selectedListing
                       ? [selectedListing.latitude, selectedListing.longitude]
-                      : filteredListings[0]
+                      : searchedCityCenter
+                        ? searchedCityCenter
+                      : filteredListings.length === 1
                         ? [filteredListings[0].latitude, filteredListings[0].longitude]
                         : [12.8797, 121.774]}
-                    zoom={filteredListings.length > 1 ? 7 : 13}
-                    bounds={filteredListings.map((listing) => [listing.latitude, listing.longitude])}
+                    zoom={selectedListing ? 13 : searchedCityCenter ? 12 : filteredListings.length === 1 ? 12 : 5}
+                    bounds={selectedListing || searchedCityCenter || filteredListings.length < 2 ? undefined : filteredListings.map((listing) => [listing.latitude, listing.longitude])}
+                    restrictToPhilippines
                     onSelect={(id) => {
                       setSelectedListingId(id)
                       setRequestRoom('')
