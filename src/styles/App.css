@@ -5627,6 +5627,107 @@ h1 { color: #111d31; font-size: clamp(28px, 2.4vw, 36px); }
 .app-shell:not(.owner-mode).theme-dark .my-stay-details .my-stay-payment-state { color: #f2c879; }
 .app-shell:not(.owner-mode).theme-dark .my-stay-details .my-stay-payment-state.paid { color: #86dfb0; }
 .app-shell:not(.owner-mode).theme-dark .demo-payment-notice { border-color: #315b61; background: #102c35; color: #b6d8d8; }
+.app-shell.owner-mode.theme-dark .message-row p { border-color: #ffffff20; background: #102833; color: #d2e0e5; }
+.app-shell.owner-mode.theme-dark .message-row.mine p { border-color: #49d5be70; background: #123c3d; color: #d6fff3; }
+.app-shell.owner-mode.theme-dark .message-sender,
+.app-shell.owner-mode.theme-dark .message-row > small { color: #91abb2; }
+.app-shell.owner-mode.theme-dark .messages-panel { border-color: #ffffff1c; background: #0c202b; }
+.app-shell.owner-mode.theme-dark .conversation-thread { background: linear-gradient(160deg, #0c202b, #091923); }
+.app-shell.owner-mode.theme-dark .thread-heading { border-color: #ffffff1a; background: #0b1a26; }
+.app-shell.owner-mode.theme-dark .thread-heading strong { color: #f2f8fa; font-size: 13px; }
+.app-shell.owner-mode.theme-dark .thread-heading small { color: #91abb2; font-size: 10px; }
+.app-shell.owner-mode.theme-dark .thread-messages { background: transparent; }
+.app-shell.owner-mode.theme-dark .message-row { max-width: min(83%, 620px); }
+.app-shell.owner-mode.theme-dark .message-row p { border-radius: 5px 14px 14px; font-size: 13px; }
+.app-shell.owner-mode.theme-dark .message-row.mine p { border-radius: 14px 5px 14px 14px; }
+.app-shell.owner-mode.theme-dark .message-sender { font-size: 10px; }
+.app-shell.owner-mode.theme-dark .message-row > small { font-size: 9px; }
+.app-shell.owner-mode.theme-dark .message-composer { border-color: #ffffff1a; background: #0b1a26; }
+.app-shell.owner-mode.theme-dark .message-composer input {
+  min-height: 42px;
+  border-color: #ffffff24;
+  background: #071721;
+  color: #edf7f7;
+  font-size: 13px;
+}
+.app-shell.owner-mode.theme-dark .message-composer input::placeholder { color: #8299a4; }
+.app-shell.owner-mode.theme-dark .message-composer input:focus { border-color: #49d5be; box-shadow: 0 0 0 3px #49d5be20; }
+.app-shell.owner-mode.theme-dark .message-composer .button { min-height: 42px; }
+.app-shell.owner-mode.theme-dark .thread-welcome,
+.app-shell.owner-mode.theme-dark .thread-empty { color: #a9bdc8; }
+.app-shell.owner-mode.theme-dark .thread-welcome strong,
+.app-shell.owner-mode.theme-dark .thread-empty strong { color: #f2f8fa; font-size: 13px; }
+.app-shell.owner-mode.theme-dark .thread-welcome p,
+.app-shell.owner-mode.theme-dark .thread-empty p { color: #a9bdc8; font-size: 11px; }
+.app-shell.owner-mode.theme-dark .thread-welcome-icon { background: #123c3d; color: #70dfcd; }
+.app-shell.owner-mode.theme-dark .conversation-list {
+  border-color: #ffffff17;
+  background: linear-gradient(160deg, #0b1d27, #081720 82%);
+}
+.app-shell.owner-mode.theme-dark .conversation-list-heading {
+  min-height: 58px;
+  padding: 16px 18px;
+  border-color: #ffffff17;
+  background: #0b1a26;
+  color: #edf7f7;
+  font-size: 13px;
+}
+.app-shell.owner-mode.theme-dark .conversation-list-heading span {
+  min-width: 24px;
+  height: 24px;
+  border: 1px solid #49d5be45;
+  background: #123c3d;
+  color: #9bf0df;
+  font-size: 10px;
+  font-weight: 750;
+}
+.app-shell.owner-mode.theme-dark .conversation-item {
+  position: relative;
+  gap: 11px;
+  padding: 15px 14px;
+  border-color: #ffffff12;
+  background: transparent;
+  transition: background .18s ease, box-shadow .18s ease;
+}
+.app-shell.owner-mode.theme-dark .conversation-item::before {
+  position: absolute;
+  top: 12px;
+  bottom: 12px;
+  left: 0;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: transparent;
+  content: '';
+}
+.app-shell.owner-mode.theme-dark .conversation-item:hover {
+  background: linear-gradient(100deg, #ffffff0a, #49d5be0b);
+  box-shadow: inset 0 1px #ffffff08, inset 0 -1px #ffffff08;
+}
+.app-shell.owner-mode.theme-dark .conversation-item.active {
+  background: linear-gradient(105deg, #123b3b, #102932 78%);
+  box-shadow: inset 0 1px #49d5be24, inset 0 -1px #49d5be18;
+}
+.app-shell.owner-mode.theme-dark .conversation-item.active::before { background: #70dfcd; }
+.app-shell.owner-mode.theme-dark .conversation-item:focus-visible { outline: 2px solid #70dfcd; outline-offset: -2px; }
+.app-shell.owner-mode.theme-dark .conversation-avatar {
+  width: 38px;
+  height: 38px;
+  border: 1px solid #49d5be35;
+  background: linear-gradient(145deg, #194742, #12312f);
+  color: #a8f0e1;
+  font-size: 11px;
+  box-shadow: inset 0 1px #ffffff12, 0 4px 12px #0003;
+}
+.app-shell.owner-mode.theme-dark .conversation-preview { gap: 5px; padding-top: 1px; }
+.app-shell.owner-mode.theme-dark .conversation-preview strong { color: #f2f8fa; font-size: 12px; font-weight: 700; }
+.app-shell.owner-mode.theme-dark .conversation-preview small { color: #a9bdc8; font-size: 10px; }
+.app-shell.owner-mode.theme-dark .conversation-preview .conversation-property {
+  color: #70dfcd;
+  font-size: 9px;
+  font-weight: 650;
+  letter-spacing: .025em;
+}
+.app-shell.owner-mode.theme-dark .conversation-empty { padding: 18px; color: #a9bdc8; font-size: 11px; line-height: 1.6; }
 
 .demo-payment-overlay {
   position: fixed;

@@ -2597,7 +2597,6 @@ function App() {
               title="My stay"
               description="Review an accepted sample request and confirm the preview move-in state. No live account data is used."
             />
-            <p className="demo-payment-notice"><Icon name="wallet" size={15} /> Payment actions are informational only. This preview does not connect to a payment provider or move money.</p>
             <section className="my-stays-list">
               {acceptedRenterRequests.length ? acceptedRenterRequests.map((request) => {
                 const tenant = tenants.find((item) => item.name.toLowerCase() === request.renterName.toLowerCase() && item.room === request.roomName)
@@ -2639,7 +2638,6 @@ function App() {
               description="Review owner-recorded sample payments and synthetic payment receipts from this preview."
               action={<span className="demo-tag">{renterPayments.length + renterDemoReceipts.length} sample entries</span>}
             />
-            <p className="demo-payment-notice" id="demo-payment-unavailable"><Icon name="wallet" size={15} /> All payment entries here are fictional demo records. No money is moved, and renter-created receipts do not confirm that the owner received payment.</p>
             <section className="panel renter-payments-panel">
               {renterPayments.length || renterDemoReceipts.length ? <div className="renter-payment-list">
                 {[...renterPayments].reverse().map((payment) => <article className="renter-payment-row" key={payment.id}>
