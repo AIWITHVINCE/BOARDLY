@@ -10,7 +10,7 @@ import LandingExperience from './LandingExperience'
 const PILOT_INVITATION_MESSAGE = 'Owner registration is invitation-only during the pilot. Contact the Boardly team for an invitation.'
 
 type Props = {
-  onEnterRenter: (nickname: string, notice: string) => void
+  onEnterRenter: (nickname: string) => void
   onPreviewOwner: (plan?: OwnerPlanCode) => void
   onOwnerAuthenticated: (session: AuthResponse) => void
   onRenterAuthenticated: (session: AuthResponse) => void
@@ -498,7 +498,7 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated, o
     setFieldErrors(errors)
     if (Object.keys(errors).length) return
     if (!connected) {
-      onEnterRenter('', 'Renter sample preview opened. No account was created or information stored.')
+      onEnterRenter('')
       return
     }
     void establishSession('/api/v1/auth/renter/register', email, String(values.get('password') ?? ''))
@@ -650,7 +650,7 @@ function AuthExperience({ onEnterRenter, onPreviewOwner, onOwnerAuthenticated, o
     if (Object.keys(errors).length) return
     setFormMessage('')
     if (!connected) {
-      onEnterRenter('', 'Demo log-in opened the renter preview. No account was authenticated or information stored.')
+      onEnterRenter('')
       return
     }
     try {

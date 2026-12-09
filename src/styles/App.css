@@ -4585,6 +4585,107 @@ h1 { color: #111d31; font-size: clamp(28px, 2.4vw, 36px); }
   background: var(--owner-light-raised);
   color: var(--owner-light-ink);
 }
+.app-shell:not(.owner-mode).theme-dark .requirements-panel {
+  border-color: #7cdbc83d;
+  background: linear-gradient(145deg, #142b36ef, #0b1a27ef);
+  color: #edf7f7;
+  gap: 18px;
+  padding: 18px;
+  border-radius: 16px;
+  box-shadow: 0 22px 55px #02080d70, inset 0 1px #ffffff15, 0 0 35px #49d5be0c;
+  backdrop-filter: blur(18px) saturate(135%);
+}
+.app-shell:not(.owner-mode).theme-dark .listing-search {
+  border-color: #ffffff24;
+  border-radius: 9px;
+  background: #071721b8;
+  color: #91a6b4;
+  box-shadow: inset 0 1px #ffffff08;
+  backdrop-filter: blur(12px);
+}
+.app-shell:not(.owner-mode).theme-dark .requirements-panel > summary {
+  padding-bottom: 13px;
+  border-bottom: 1px solid #ffffff18;
+}
+.app-shell:not(.owner-mode).theme-dark .listing-search:focus-within {
+  border-color: #49d5be;
+  box-shadow: 0 0 0 3px #49d5be24, inset 0 1px #ffffff0a;
+}
+.app-shell:not(.owner-mode).theme-dark .listing-search input {
+  background: transparent;
+  color: #edf7f7;
+}
+.app-shell:not(.owner-mode).theme-dark .listing-search input::placeholder {
+  color: #8299a4;
+}
+.app-shell:not(.owner-mode).theme-dark .listing-search button {
+  background: #123239;
+  color: #70dfcd;
+}
+.app-shell:not(.owner-mode).theme-dark .requirements-fields input,
+.app-shell:not(.owner-mode).theme-dark .requirements-fields select {
+  min-height: 38px;
+  padding: 9px 10px;
+  border-color: #ffffff24;
+  border-radius: 6px;
+  background: #071721b8;
+  color: #edf7f7;
+  font-size: 12px;
+  transition: border-color .16s ease, box-shadow .16s ease;
+}
+.app-shell:not(.owner-mode).theme-dark .requirements-fields input:focus,
+.app-shell:not(.owner-mode).theme-dark .requirements-fields select:focus {
+  border-color: #49d5be;
+  box-shadow: 0 0 0 3px #49d5be24, inset 0 1px #ffffff0a;
+}
+.app-shell:not(.owner-mode).theme-dark .requirements-fields input::placeholder {
+  color: #8299a4;
+}
+.app-shell:not(.owner-mode).theme-dark .requirements-fields select option {
+  background: #10232f;
+  color: #edf7f7;
+}
+.app-shell:not(.owner-mode).theme-dark .listing-search button {
+  background: #eef5fb;
+  color: #627286;
+}
+.app-shell:not(.owner-mode).theme-dark .requirements-panel > summary strong,
+.app-shell:not(.owner-mode).theme-dark .requirements-amenities > strong {
+  color: #e6f3f4;
+}
+.app-shell:not(.owner-mode).theme-dark .requirements-panel > summary small,
+.app-shell:not(.owner-mode).theme-dark .requirements-fields label {
+  color: #a9bdc8;
+}
+.app-shell:not(.owner-mode).theme-dark .requirements-fields label {
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.app-shell:not(.owner-mode).theme-dark .requirements-panel > summary svg {
+  color: #91a6b4;
+}
+.app-shell:not(.owner-mode).theme-dark .requirement-chip {
+  min-height: 34px;
+  padding: 7px 10px;
+  border-color: #ffffff20;
+  border-radius: 6px;
+  background: #07172199;
+  color: #c4d3de;
+  font-size: 11px;
+  transition: border-color .16s ease, background .16s ease, color .16s ease;
+}
+.app-shell:not(.owner-mode).theme-dark .requirement-chip.selected {
+  border-color: #49d5be99;
+  background: linear-gradient(145deg, #17443f, #123239);
+  color: #eafffa;
+}
+.app-shell:not(.owner-mode).theme-dark .requirement-chip input {
+  accent-color: #49d5be;
+}
+.app-shell:not(.owner-mode).theme-dark .clear-requirements-button {
+  color: #70dfcd;
+}
 .app-shell.owner-mode.theme-dark .button-secondary:hover,
 .app-shell.owner-mode.theme-dark .select-button:hover,
 .app-shell.owner-mode.theme-dark .assistant-suggestions button:hover,

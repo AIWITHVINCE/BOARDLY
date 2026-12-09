@@ -986,6 +986,7 @@ function App() {
   const [assistantMessages, setAssistantMessages] = useState<AssistantMessage[]>([
     { id: 'welcome', role: 'assistant', text: 'Hi Jamie! I can help you get a quick read on Boardly Residence. What would you like to know?' },
   ])
+  const showNotice = Boolean(notice) && !(appMode === 'renter' && notice.toLowerCase().includes('preview opened'))
   const [tenantSearch, setTenantSearch] = useState('')
   const [roomFilter, setRoomFilter] = useState('All rooms')
   const [expandedRoomName, setExpandedRoomName] = useState<string | null>(null)
@@ -1191,7 +1192,6 @@ function App() {
   const rooms = appMode === 'owner' && previewPlan === 'free' ? allPreviewRooms.slice(0, 5) : allPreviewRooms
   const tenants = dashboardData.tenants.filter((tenant) => appMode !== 'owner' || previewPlan !== 'free' || rooms.some((room) => room.name === tenant.room))
   const expenses = previewPlan === 'free' && appMode === 'owner' ? [] : dashboardData.expenses
-  const listingSourceLabel = frontendMode.kind === 'connected' ? 'Live listings' : 'Demo listings'
   const visibleNavItems = appMode === 'owner'
     ? ownerNavItems.filter((item) => !previewNavFeatures[item.label] || canUseOwnerPlanFeature(previewPlan, previewNavFeatures[item.label]!))
     : renterNavItems
@@ -1716,12 +1716,12 @@ function App() {
     URL.revokeObjectURL(url)
   }
 
-  const enterRenterPreview = (nickname: string, message: string) => {
+  const enterRenterPreview = (nickname: string) => {
     scrollDemoContentToTop()
     if (nickname) setRenterName(nickname)
     setAppMode('renter')
     setActiveNav('Find a room')
-    setNotice(message)
+    setNotice('')
     setDashboardVisible(true)
   }
 
@@ -1787,11 +1787,11 @@ function App() {
     <>
     <div className="prototype-page">
     <div
-      className={`app-shell theme-${appMode === 'owner' ? appearance.theme : 'light'}${appMode === 'owner' ? ' owner-mode' : ''}`}
+      className={`app-shell theme-${appearance.theme}${appMode === 'owner' ? ' owner-mode' : ''}`}
       style={{
-        '--boardly-accent': appMode === 'owner' ? appearance.accentColor : '#2471b8',
-        '--boardly-accent-foreground': appMode === 'owner' ? accentTextColor : '#ffffff',
-        '--boardly-page-background': appMode === 'owner' ? appearance.backgroundColor : '#f8f9f6',
+        '--boardly-accent': appearance.accentColor,
+        '--boardly-accent-foreground': accentTextColor,
+        '--boardly-page-background': appearance.backgroundColor,
       } as CSSProperties}
     >
       <aside className="sidebar">
@@ -1799,7 +1799,7 @@ function App() {
           <img src={boardlyLogo} alt="Boardly" />
         </a>
 
-        <div className="side-label">{appMode === 'owner' ? 'OWNER WORKSPACE' : 'ROOM FINDER'}</div>
+        {appMode === 'owner' && <div className="side-label">OWNER WORKSPACE</div>}
         <nav className="side-nav" aria-label="Main navigation">
           {visibleNavItems.map((item) => (
             <button
@@ -1810,6 +1810,7 @@ function App() {
               title={item.label}
               aria-current={activeNav === item.label ? 'page' : undefined}
               onClick={() => {
+                if (appMode === 'renter') setNotice('')
                 setActiveNav(item.label)
                 scrollDemoContentToTop('smooth')
               }}
@@ -1834,7 +1835,6 @@ function App() {
 
       <main className="main-area" id="overview">
         <header className="topbar">
-          {appMode !== 'owner' && <div className="breadcrumb"><span>Room finder</span><span className="breadcrumb-separator">/</span><strong>{activeNav}</strong></div>}
           <div className="topbar-actions">
             {appMode === 'owner' && <label className="property-select">
               <span className="property-dot" />
@@ -1854,7 +1854,7 @@ function App() {
         </header>
 
         <div className="dashboard-content">
-          {notice && <div className="storage-notice" role="status">{notice}</div>}
+          {showNotice && <div className="storage-notice" role="status">{notice}</div>}
           <div key={activeNav} className="page-motion">
           {showPreviewPlanGate ? <PreviewPlanGate feature={restrictedPreviewFeature!} plan={previewPlan} onViewPlans={exitOwnerPreview} /> : activeNav === 'Dashboard' && appMode === 'owner' && previewPlan === 'free' ? <BasicOwnerDashboard rooms={rooms} tenants={tenants} onNavigate={setActiveNav} /> : activeNav === 'Dashboard' ? <>
           <section className="welcome-row">
@@ -2296,7 +2296,6 @@ function App() {
               eyebrow="ROOMS ACROSS THE PHILIPPINES"
               title="Find a place to call home"
               description="Search by city, barangay, province, or postal code. Listing pins and addresses are shown publicly."
-              action={<span className="demo-tag">{listingSourceLabel}</span>}
             />
             <section className="discovery-layout">
               <div className="discovery-results">
@@ -2330,7 +2329,7 @@ function App() {
                   </div>
                   <button className="clear-requirements-button" type="button" onClick={clearRoomRequirements}>Clear requirements</button>
                 </details>
-                <div className="listing-results-heading"><strong>{filteredListings.length} boarding houses</strong><span>in the {listingSourceLabel.toLowerCase()} marketplace</span></div>
+                <div className="listing-results-heading"><strong>{filteredListings.length} boarding houses</strong><span>available to explore</span></div>
                 {publicListingsLoading && <div className="empty-state"><span className="empty-icon"><Icon name="clock" size={20} /></span><strong>Loading live listings…</strong><p>Checking the public listing API for available rooms.</p></div>}
                 {!publicListingsLoading && publicListingsError && <div className="empty-state"><span className="empty-icon"><Icon name="shield" size={20} /></span><strong>Live listing unavailable</strong><p>{publicListingsError}</p><button className="button button-secondary" type="button" onClick={() => void refreshPublicListings()}>Try again</button></div>}
                 {!publicListingsLoading && !publicListingsError && filteredListings.length ? filteredListings.map((listing) => (
