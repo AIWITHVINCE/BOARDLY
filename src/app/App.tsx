@@ -331,8 +331,9 @@ const syntheticPropertyLocations = [
   { id: 'sample-luzon-quezon', name: 'Quezon City Study House', barangay: 'Diliman', city: 'Quezon City', province: 'Metro Manila', postalCode: '1101', latitude: 14.6760, longitude: 121.0437, rent: 6800 },
 ] satisfies (Pick<MarketListing, 'id' | 'name' | 'barangay' | 'city' | 'province' | 'postalCode' | 'latitude' | 'longitude'> & { rent: number })[]
 
-const syntheticListings: MarketListing[] = syntheticPropertyLocations.map((location) => ({
+const syntheticListings: MarketListing[] = syntheticPropertyLocations.map((location, index) => ({
   ...location,
+  imageUrl: `/demo-properties/property-${(index % 10) + 1}.jpg`,
   address: 'Sample neighborhood location',
   owner: 'Synthetic Sample Owner',
   description: `Fictional sample boarding house in ${location.city}, added for renter map preview.`,
@@ -2598,7 +2599,6 @@ function App() {
               eyebrow={appMode === 'owner' ? 'RENTER CONVERSATIONS' : 'YOUR CONVERSATIONS'}
               title="Messages"
               description="Talk with renters and property owners about availability, visits, and stay requests."
-              action={<span className="demo-tag">Demo inbox</span>}
             />
             <section className="panel messages-panel">
               <div className="conversation-list">
@@ -2606,7 +2606,7 @@ function App() {
                 {(appMode === 'owner' ? dashboardData.conversations : dashboardData.conversations.filter((conversation) => conversation.renterName.toLowerCase() === renterName.toLowerCase())).map((conversation) => {
                   const lastMessage = conversation.messages[conversation.messages.length - 1]
                   return <button className={`conversation-item${activeConversationId === conversation.id ? ' active' : ''}`} type="button" key={conversation.id} onClick={() => setActiveConversationId(conversation.id)}>
-                    <span className="conversation-avatar">{conversation.renterName.split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase()}</span>
+                    <span className="conversation-avatar">{(appMode === 'owner' ? conversation.renterName : conversation.propertyName).split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase()}</span>
                     <span className="conversation-preview"><strong>{appMode === 'owner' ? conversation.renterName : conversation.propertyName}</strong><small>{lastMessage?.text ?? 'Start the conversation'}</small><small className="conversation-property">{conversation.propertyName}</small></span>
                   </button>
                 })}

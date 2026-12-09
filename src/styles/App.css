@@ -3074,6 +3074,20 @@ tbody tr:last-child td {
 .conversation-preview small { overflow: hidden; color: #8f98a0; font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
 .conversation-preview .conversation-property { color: #a7aeb5; font-size: 7px; }
 .conversation-empty { padding: 12px; color: #9aa1a8; font-size: 9px; line-height: 1.5; }
+.app-shell:not(.owner-mode) .conversation-list,
+.app-shell:not(.owner-mode) .conversation-list-heading,
+.app-shell:not(.owner-mode) .conversation-item { background: transparent; }
+.app-shell:not(.owner-mode) .conversation-list { background: linear-gradient(145deg, #07111d, #091923 62%, #07111d); }
+.app-shell:not(.owner-mode) .conversation-list-heading { border-color: #ffffff18; color: #d2e0e5; }
+.app-shell:not(.owner-mode) .conversation-list-heading span { background: #49d5be24; color: #70dfcd; }
+.app-shell:not(.owner-mode) .conversation-item { border-color: #ffffff12; }
+.app-shell:not(.owner-mode) .conversation-item:hover,
+.app-shell:not(.owner-mode) .conversation-item.active { background: #49d5be1c; }
+.app-shell:not(.owner-mode) .conversation-avatar { background: #17443f; color: #83e5d7; }
+.app-shell:not(.owner-mode) .conversation-preview strong { color: #f2f8fa; }
+.app-shell:not(.owner-mode) .conversation-preview small { color: #a9bdc8; }
+.app-shell:not(.owner-mode) .conversation-preview .conversation-property { color: #70dfcd; }
+.app-shell:not(.owner-mode) .conversation-empty { color: #a9bdc8; }
 .conversation-thread { display: flex; min-width: 0; flex-direction: column; }
 .thread-heading { display: flex; align-items: center; gap: 9px; padding: 12px 16px; border-bottom: 1px solid #edf0f2; }
 .thread-heading > span:last-child { display: grid; gap: 4px; }
@@ -3085,6 +3099,8 @@ tbody tr:last-child td {
 .message-sender { padding: 0 4px; color: #98a0a8; font-size: 8px; }
 .message-row p { margin: 0; padding: 9px 11px; border: 1px solid #edf0f3; border-radius: 3px 11px 11px; background: #f5f7f9; color: #515b65; font-size: 10px; line-height: 1.5; overflow-wrap: anywhere; }
 .message-row.mine p { border-color: #d9ebf9; border-radius: 11px 3px 11px 11px; background: #eaf5fe; color: #315e7e; }
+.app-shell:not(.owner-mode) .message-row p,
+.app-shell:not(.owner-mode) .message-row.mine p { border-color: #c8e9c3; background: #d9fdd3; color: #000; }
 .message-row > small { padding: 0 4px; color: #a3a9af; font-size: 7px; }
 .thread-welcome, .thread-empty { display: grid; flex: 1; align-content: center; justify-items: center; padding: 20px; color: #8b949c; text-align: center; }
 .thread-welcome-icon { display: grid; width: 39px; height: 39px; margin-bottom: 9px; place-items: center; border-radius: 50%; background: #eff7fe; color: #4d8dbe; }
