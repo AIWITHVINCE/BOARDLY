@@ -22,23 +22,23 @@ type OrbitControls = {
 }
 type DashboardSample = {
   month: string
-  rooms: { occupied: number; vacant: number; repair: number }
+  rooms: { occupied: number; vacant: number; reserved: number }
   months: string[]
   rent: number[]
   rentStatus: { paid: number; due: number; overdue: number }
-  kpis: { tenants: number; rooms: number; vacant: number; collected: number }
+  kpis: { tenants: number; rooms: number; vacant: number; collected: number; income: number; outstanding: number; expenses: number; profit: number }
   roomMap: string[]
 }
 
 // Replace this one sample object when connecting the landing preview to real data.
 const SAMPLE_DATA: DashboardSample = {
-  month: 'June',
-  rooms: { occupied: 9, vacant: 2, repair: 1 },
-  months: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'],
-  rent: [34200, 38900, 36500, 42100, 39800, 44500],
-  rentStatus: { paid: 7, due: 3, overdue: 2 },
-  kpis: { tenants: 9, rooms: 12, vacant: 2, collected: 44500 },
-  roomMap: ['occupied', 'occupied', 'vacant', 'occupied', 'repair', 'occupied', 'occupied', 'vacant', 'occupied', 'occupied', 'occupied', 'occupied'],
+  month: 'December 2026',
+  rooms: { occupied: 10, vacant: 3, reserved: 0 },
+  months: ['May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct'],
+  rent: [34000, 42000, 39000, 51000, 48000, 53500],
+  rentStatus: { paid: 7, due: 2, overdue: 1 },
+  kpis: { tenants: 10, rooms: 13, vacant: 3, collected: 53500, income: 68000, outstanding: 14500, expenses: 25500, profit: 42500 },
+  roomMap: ['occupied', 'occupied', 'vacant', 'occupied', 'occupied', 'occupied', 'occupied', 'vacant', 'occupied', 'occupied', 'occupied', 'vacant', 'occupied'],
 }
 
 const CDN_URL = 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js'
@@ -62,11 +62,10 @@ function DashboardCards({ opened, orbitControls }: { opened: boolean; orbitContr
   const cardDeckRef = useRef<HTMLDivElement>(null)
   const spreadRef = useRef(0)
   const spreadVelocityRef = useRef(0)
-  const totalRooms = SAMPLE_DATA.rooms.occupied + SAMPLE_DATA.rooms.vacant + SAMPLE_DATA.rooms.repair
+  const totalRooms = SAMPLE_DATA.rooms.occupied + SAMPLE_DATA.rooms.vacant + SAMPLE_DATA.rooms.reserved
   const occupancy = Math.round(SAMPLE_DATA.rooms.occupied / totalRooms * 100)
   const rentMax = Math.max(...SAMPLE_DATA.rent)
   const tenantTotal = SAMPLE_DATA.rentStatus.paid + SAMPLE_DATA.rentStatus.due + SAMPLE_DATA.rentStatus.overdue
-  const [counts, setCounts] = useState({ tenants: 0, rooms: 0, vacant: 0, collected: 0 })
   const [chartProgress, setChartProgress] = useState(0)
   const [orbitEnabled, setOrbitEnabled] = useState(() => window.matchMedia('(min-width: 901px)').matches)
   const [motionReduced, setMotionReduced] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches)
@@ -79,12 +78,9 @@ function DashboardCards({ opened, orbitControls }: { opened: boolean; orbitContr
     return () => { orbitQuery.removeEventListener('change', update); motionQuery.removeEventListener('change', update) }
   }, [])
   useEffect(() => {
-    if (!opened) { setCounts({ tenants: 0, rooms: 0, vacant: 0, collected: 0 }); setChartProgress(0); return }
-    const target = SAMPLE_DATA.kpis
-    setCounts({ tenants: 0, rooms: 0, vacant: 0, collected: 0 })
+    if (!opened) { setChartProgress(0); return }
     setChartProgress(0)
     if (motionReduced) {
-      setCounts(target)
       setChartProgress(1)
       return
     }
@@ -94,7 +90,6 @@ function DashboardCards({ opened, orbitControls }: { opened: boolean; orbitContr
       const progress = Math.min((now - start) / 700, 1)
       const eased = 1 - (1 - progress) ** 3
       setChartProgress(eased)
-      setCounts({ tenants: Math.round(target.tenants * eased), rooms: Math.round(target.rooms * eased), vacant: Math.round(target.vacant * eased), collected: Math.round(target.collected * eased) })
       if (progress < 1) frame = requestAnimationFrame(tick)
     }
     frame = requestAnimationFrame(tick)
@@ -198,23 +193,21 @@ function DashboardCards({ opened, orbitControls }: { opened: boolean; orbitContr
   const enterCard = (index: number) => { if (!orbitControls.current.dragging) orbitControls.current.hoveredIndex = index }
   const leaveCard = (index: number) => { if (orbitControls.current.hoveredIndex === index) orbitControls.current.hoveredIndex = -1 }
   return <div ref={cardDeckRef} className={`laptop-cards${opened ? ' is-open' : ''}`} aria-label="Boardly dashboard sample data" aria-hidden={!opened}>
-    <article className="laptop-card occupancy-card" tabIndex={opened ? 0 : -1} onPointerEnter={(event) => { if (event.pointerType !== 'touch') enterCard(0) }} onFocus={() => enterCard(0)} onBlur={() => leaveCard(0)}><header><div><small>ROOMS</small><h2>Room occupancy</h2></div><span className="sample-chip">SAMPLE</span></header>
-      <div className="occupancy-content"><div className="donut-chart" style={{ background: `conic-gradient(#49d5be 0 ${occupiedStop}%, #579bff ${occupiedStop}% ${vacantStop}%, #f4b656 ${vacantStop}% ${totalStop}%, transparent ${totalStop}% 100%)` }}><div><strong>{occupancy}%</strong><small>occupied</small></div></div>
-        <ul className="chart-legend"><li><i className="teal-dot" />Occupied <b>{SAMPLE_DATA.rooms.occupied}</b></li><li><i className="blue-dot" />Vacant <b>{SAMPLE_DATA.rooms.vacant}</b></li><li><i className="amber-dot" />Repair <b>{SAMPLE_DATA.rooms.repair}</b></li></ul></div>
+    <article className="laptop-card occupancy-card" tabIndex={opened ? 0 : -1} onPointerEnter={(event) => { if (event.pointerType !== 'touch') enterCard(0) }} onFocus={() => enterCard(0)} onBlur={() => leaveCard(0)}><header><div><small>ROOM OVERVIEW</small><h2>Occupancy</h2></div><span className="sample-chip">SAMPLE</span></header>
+      <div className="occupancy-content"><div className="donut-chart" style={{ background: `conic-gradient(#168f83 0 ${occupiedStop}%, #68bd83 ${occupiedStop}% ${vacantStop}%, #c2e69c ${vacantStop}% ${totalStop}%, transparent ${totalStop}% 100%)` }}><div><strong>{occupancy}%</strong><small>occupied</small></div></div>
+        <ul className="chart-legend"><li><i className="teal-dot" />Occupied <b>{SAMPLE_DATA.rooms.occupied}</b></li><li><i className="blue-dot" />Vacant <b>{SAMPLE_DATA.rooms.vacant}</b></li><li><i className="amber-dot" />Reserved <b>{SAMPLE_DATA.rooms.reserved}</b></li></ul></div>
     </article>
-    <article className="laptop-card rent-chart-card" tabIndex={opened ? 0 : -1} onPointerEnter={(event) => { if (event.pointerType !== 'touch') enterCard(1) }} onFocus={() => enterCard(1)} onBlur={() => leaveCard(1)}><header><div><small>INCOME</small><h2>Rent collected</h2></div><span className="sample-chip">SAMPLE</span></header><strong className="card-total">₱{SAMPLE_DATA.rent.at(-1)?.toLocaleString()}</strong>
+    <article className="laptop-card rent-chart-card" tabIndex={opened ? 0 : -1} onPointerEnter={(event) => { if (event.pointerType !== 'touch') enterCard(1) }} onFocus={() => enterCard(1)} onBlur={() => leaveCard(1)}><header><div><small>THIS MONTH</small><h2>Monthly income</h2></div><span className="sample-chip">SAMPLE</span></header><strong className="card-total">₱{SAMPLE_DATA.kpis.income.toLocaleString()}</strong>
       <div className="bar-chart" role="img" aria-label={`Rent collected for six months: ${SAMPLE_DATA.rent.map((value, index) => `${SAMPLE_DATA.months[index]} ₱${value.toLocaleString()}`).join(', ')}`}>
         {SAMPLE_DATA.rent.map((value, index) => <div className="bar-column" key={SAMPLE_DATA.months[index]}><span>{(value / 1000).toFixed(0)}k</span><i className={index === SAMPLE_DATA.rent.length - 1 ? 'latest' : ''} style={{ height: `${Math.max(value / rentMax * 100, 8)}%` }} /><small>{SAMPLE_DATA.months[index]}</small></div>)}
       </div>
     </article>
-    <article className="laptop-card status-card" tabIndex={opened ? 0 : -1} onPointerEnter={(event) => { if (event.pointerType !== 'touch') enterCard(2) }} onFocus={() => enterCard(2)} onBlur={() => leaveCard(2)}><header><div><small>THIS MONTH</small><h2>Rent status</h2></div><span className="sample-chip">SAMPLE</span><span className="status-month">{SAMPLE_DATA.month}</span></header>
+    <article className="laptop-card status-card" tabIndex={opened ? 0 : -1} onPointerEnter={(event) => { if (event.pointerType !== 'touch') enterCard(2) }} onFocus={() => enterCard(2)} onBlur={() => leaveCard(2)}><header><div><small>NEEDS FOLLOW-UP</small><h2>Outstanding</h2></div><span className="sample-chip">SAMPLE</span></header><strong className="card-total">₱{SAMPLE_DATA.kpis.outstanding.toLocaleString()}</strong>
       <div className="stacked-rent" role="img" aria-label={`${SAMPLE_DATA.rentStatus.paid} paid, ${SAMPLE_DATA.rentStatus.due} due soon, ${SAMPLE_DATA.rentStatus.overdue} overdue tenants`}><i style={{ width: `${SAMPLE_DATA.rentStatus.paid / tenantTotal * 100 * chartProgress}%` }} /><i style={{ width: `${SAMPLE_DATA.rentStatus.due / tenantTotal * 100 * chartProgress}%` }} /><i style={{ width: `${SAMPLE_DATA.rentStatus.overdue / tenantTotal * 100 * chartProgress}%` }} /></div>
-      <ul className="status-legend"><li><i className="teal-dot" />Paid <b>{SAMPLE_DATA.rentStatus.paid}</b></li><li><i className="amber-dot" />Due soon <b>{SAMPLE_DATA.rentStatus.due}</b></li><li><i className="coral-dot" />Overdue <b>{SAMPLE_DATA.rentStatus.overdue}</b></li></ul>
+      <ul className="status-legend"><li><i className="teal-dot" />Paid <b>{SAMPLE_DATA.rentStatus.paid}</b></li><li><i className="amber-dot" />Due soon <b>{SAMPLE_DATA.rentStatus.due}</b></li><li><i className="coral-dot" />Overdue <b>{SAMPLE_DATA.rentStatus.overdue}</b></li></ul><small className="status-note">3 payments need your attention</small>
     </article>
-    <article className="laptop-card rooms-card" tabIndex={opened ? 0 : -1} onPointerEnter={(event) => { if (event.pointerType !== 'touch') enterCard(3) }} onFocus={() => enterCard(3)} onBlur={() => leaveCard(3)}><header><div><small>PROPERTY SNAPSHOT</small><h2>Tenants and rooms</h2></div><span className="sample-chip">SAMPLE</span></header>
-      <div className="kpi-row"><div><strong>{counts.tenants}</strong><small>Tenants</small></div><div><strong>{counts.rooms}</strong><small>Rooms</small></div><div><strong>{counts.vacant}</strong><small>Vacant</small></div><div><strong>₱{(counts.collected / 1000).toFixed(1)}k</strong><small>Collected</small></div></div>
-      <div className="room-map" role="img" aria-label="12-room sample map">{SAMPLE_DATA.roomMap.map((status, index) => <span className={`room-tile ${status}`} key={index} title={`Room ${index + 1}: ${status}`}><small>{String(index + 1).padStart(2, '0')}</small><i /></span>)}</div>
-      <div className="room-map-legend"><span><i className="teal-dot" />Occupied</span><span><i className="blue-dot" />Vacant</span><span><i className="amber-dot" />Repair</span></div>
+    <article className="laptop-card rooms-card" tabIndex={opened ? 0 : -1} onPointerEnter={(event) => { if (event.pointerType !== 'touch') enterCard(3) }} onFocus={() => enterCard(3)} onBlur={() => leaveCard(3)}><header><div><small>THIS MONTH</small><h2>Estimated net profit</h2></div><span className="sample-chip">SAMPLE</span></header>
+      <strong className="card-total">₱{SAMPLE_DATA.kpis.profit.toLocaleString()}</strong><p className="profit-note">Income less recorded expenses</p><div className="profit-summary"><span>Income <b>₱{(SAMPLE_DATA.kpis.income / 1000).toFixed(0)}k</b></span><span>Expenses <b>₱{(SAMPLE_DATA.kpis.expenses / 1000).toFixed(1)}k</b></span></div>
     </article>
   </div>
 }
@@ -287,15 +280,48 @@ export default function LandingExperience({ onSignUp, onLogIn, showSignup }: Pro
       const drawScreen = (isOpen: boolean) => {
         const gradient = ctx.createLinearGradient(0, 0, 1200, 680); gradient.addColorStop(0, '#101f36'); gradient.addColorStop(1, '#0e3039')
         ctx.fillStyle = gradient; ctx.fillRect(0, 0, 1200, 680)
-        if (logoImage.complete && logoImage.naturalWidth) ctx.drawImage(logoImage, 45, 14, 155, 155)
         if (isOpen) {
-          ctx.fillStyle = '#93a9bb'; ctx.font = '24px Arial'; ctx.fillText('OWNER DASHBOARD  /  MAPLE HOUSE', 56, 174)
-          const roomTotal = SAMPLE_DATA.rooms.occupied + SAMPLE_DATA.rooms.vacant + SAMPLE_DATA.rooms.repair
-          const metrics = [['OCCUPANCY', `${Math.round(SAMPLE_DATA.rooms.occupied / roomTotal * 100)}%`], ['RENT COLLECTED', `₱${SAMPLE_DATA.rent.at(-1)?.toLocaleString()}`], ['VACANT ROOMS', String(SAMPLE_DATA.rooms.vacant)]]
-          metrics.forEach(([label, value], index) => { const x = 56 + index * 360; ctx.fillStyle = '#1a3348'; ctx.fillRect(x, 205, 326, 155); ctx.fillStyle = '#9cb4c4'; ctx.font = '20px Arial'; ctx.fillText(label, x + 26, 247); ctx.fillStyle = '#f1fbff'; ctx.font = '700 48px Arial'; ctx.fillText(value, x + 26, 318) })
-          ctx.fillStyle = '#49d5be'; ctx.font = '24px Arial'; ctx.fillText(`${SAMPLE_DATA.kpis.rooms} rooms  ·  ${SAMPLE_DATA.kpis.tenants} tenants  ·  Sample data`, 58, 424)
-          ctx.fillStyle = '#a8bfce'; ctx.font = '22px Arial'; ctx.fillText('Your property at a glance', 58, 495)
-          for (let i = 0; i < 8; i++) { ctx.fillStyle = i === 3 ? '#579bff' : '#49d5be'; const h = 50 + ((i * 29 + 28) % 95); ctx.fillRect(60 + i * 95, 630 - h, 48, h) }
+          ctx.fillStyle = '#081923'; ctx.fillRect(0, 0, 112, 680)
+          ctx.strokeStyle = '#1c3540'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(112, 0); ctx.lineTo(112, 680); ctx.stroke()
+          if (logoImage.complete && logoImage.naturalWidth) ctx.drawImage(logoImage, 16, 13, 80, 80)
+          ctx.fillStyle = '#8ca4b0'; ctx.font = '15px Arial'; ctx.fillText('Dashboard', 18, 145); ctx.fillText('Rooms', 18, 185); ctx.fillText('Tenants', 18, 225); ctx.fillText('Payments', 18, 265)
+        } else if (logoImage.complete && logoImage.naturalWidth) ctx.drawImage(logoImage, 45, 14, 155, 155)
+        if (isOpen) {
+          const roomTotal = SAMPLE_DATA.rooms.occupied + SAMPLE_DATA.rooms.vacant + SAMPLE_DATA.rooms.reserved
+          const panel = (x: number, y: number, w: number, h: number) => { ctx.fillStyle = '#0d202b'; ctx.fillRect(x, y, w, h); ctx.strokeStyle = '#24505a'; ctx.lineWidth = 2; ctx.strokeRect(x, y, w, h) }
+          ctx.fillStyle = '#a7bcc7'; ctx.font = '22px Arial'; ctx.fillText('SATURDAY, DECEMBER 12, 2026', 132, 61)
+          ctx.fillStyle = '#f2f7fb'; ctx.font = '700 42px Arial'; ctx.fillText('Welcome, Jamie', 132, 112)
+          ctx.fillStyle = '#9db2bf'; ctx.font = '21px Arial'; ctx.fillText('Here’s what’s happening at your property today.', 132, 146)
+          const metrics = [
+            ['OCCUPANCY', `${Math.round(SAMPLE_DATA.rooms.occupied / roomTotal * 100)}%`, '10 of 13 rooms'],
+            ['MONTHLY INCOME', `₱${SAMPLE_DATA.kpis.income.toLocaleString()}`, 'Expected this month'],
+            ['OUTSTANDING', `₱${SAMPLE_DATA.kpis.outstanding.toLocaleString()}`, '3 payments need attention'],
+            ['EST. NET PROFIT', `₱${SAMPLE_DATA.kpis.profit.toLocaleString()}`, '₱25,500 in expenses'],
+          ]
+          metrics.forEach(([label, value, foot], index) => {
+            const x = 132 + index * 250
+            panel(x, 182, 230, 112)
+            ctx.fillStyle = '#a5bac5'; ctx.font = '17px Arial'; ctx.fillText(label, x + 15, 210)
+            ctx.fillStyle = '#f2f7fb'; ctx.font = '700 27px Arial'; ctx.fillText(value, x + 15, 250)
+            ctx.fillStyle = '#8fa8b4'; ctx.font = '14px Arial'; ctx.fillText(foot, x + 15, 275)
+          })
+          panel(132, 312, 650, 310); panel(798, 312, 240, 310)
+          ctx.fillStyle = '#f2f7fb'; ctx.font = '700 24px Arial'; ctx.fillText('Income & expenses', 152, 350)
+          ctx.fillStyle = '#9db2bf'; ctx.font = '16px Arial'; ctx.fillText('A look at your property’s finances', 152, 378)
+          ctx.fillStyle = '#8fa8b4'; ctx.font = '14px Arial'; ctx.fillText('TOTAL INCOME', 154, 420); ctx.fillText('TOTAL EXPENSES', 285, 420)
+          ctx.fillStyle = '#f2f7fb'; ctx.font = '700 20px Arial'; ctx.fillText(`₱${SAMPLE_DATA.kpis.collected.toLocaleString()}`, 154, 448); ctx.fillText(`₱${SAMPLE_DATA.kpis.expenses.toLocaleString()}`, 285, 448)
+          ctx.strokeStyle = '#248df1'; ctx.lineWidth = 4; ctx.beginPath()
+          SAMPLE_DATA.rent.forEach((amount, index) => { const x = 158 + index * 100; const y = 564 - (amount / 60000) * 90; if (index === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y) })
+          ctx.stroke(); ctx.strokeStyle = '#c1a5e9'; ctx.beginPath()
+          SAMPLE_DATA.rent.forEach((amount, index) => { const x = 158 + index * 100; const y = 599 - (amount / 60000) * 45; if (index === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y) })
+          ctx.stroke()
+          ctx.fillStyle = '#f2f7fb'; ctx.font = '700 23px Arial'; ctx.fillText('Room overview', 818, 350)
+          ctx.fillStyle = '#9db2bf'; ctx.font = '16px Arial'; ctx.fillText('Your rooms at a glance', 818, 378)
+          ctx.beginPath(); ctx.arc(918, 485, 58, 0, Math.PI * 2); ctx.strokeStyle = '#178f83'; ctx.lineWidth = 18; ctx.stroke()
+          ctx.beginPath(); ctx.arc(918, 485, 58, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * SAMPLE_DATA.rooms.occupied / roomTotal); ctx.strokeStyle = '#a7e6ad'; ctx.lineWidth = 18; ctx.stroke()
+          ctx.fillStyle = '#eaf7f1'; ctx.font = '700 24px Arial'; ctx.textAlign = 'center'; ctx.fillText('13', 918, 483)
+          ctx.font = '14px Arial'; ctx.fillText('Total rooms', 918, 505); ctx.textAlign = 'left'
+          ctx.fillStyle = '#70c391'; ctx.fillRect(837, 570, 174, 34); ctx.fillStyle = '#0e322e'; ctx.font = '14px Arial'; ctx.fillText('3 rooms available', 858, 592)
         } else {
           ctx.fillStyle = '#d4e5ed'; ctx.font = '28px Arial'; ctx.fillText('A clearer view of your boarding house', 58, 160)
           ctx.fillStyle = '#49d5be'; ctx.beginPath(); ctx.arc(600, 350, 68, 0, Math.PI * 2); ctx.fill()

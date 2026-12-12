@@ -3681,6 +3681,23 @@ h1 { color: #111d31; font-size: clamp(28px, 2.4vw, 36px); }
   margin: 18px 0 28px;
 }
 
+/* Keep the owner header's native select visually integrated with its dropdown. */
+.app-shell.owner-mode .topbar .property-select:focus-within { outline: 2px solid #49d5be; outline-offset: 2px; }
+.app-shell.owner-mode .topbar .property-select select {
+  width: auto;
+  max-width: 180px;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  box-shadow: none;
+  color: #e2ecf8;
+  text-overflow: clip;
+}
+@media (max-width: 768px) {
+  .app-shell.owner-mode .topbar .property-select select { max-width: 140px; }
+}
+
 .connected-property-list,
 .connected-financial-list {
   display: grid;
@@ -4347,6 +4364,43 @@ h1 { color: #111d31; font-size: clamp(28px, 2.4vw, 36px); }
 .app-shell.owner-mode.theme-dark .occupancy-progress span { background: linear-gradient(90deg, #168f84, #70dfcd); }
 .app-shell.owner-mode.theme-dark .mini-bars i.bar-highlight { background: #49d5be; }
 .app-shell.owner-mode.theme-dark .profit-sparkline path { stroke: #70dfcd; }
+.app-shell.owner-mode.theme-dark .chart-grid-lines i { border-top-color: #49d5be66; }
+.app-shell.owner-mode.theme-dark .income-line,
+.app-shell.owner-mode.theme-dark .expense-line { stroke: #49d5be; }
+.app-shell.owner-mode.theme-dark .chart-point { stroke: #49d5be; }
+.app-shell.owner-mode.theme-dark .chart-summary-divider { background: #49d5be80; }
+.app-shell.owner-mode.theme-dark thead { border-color: #49d5be66; }
+.app-shell.owner-mode.theme-dark td { border-bottom-color: #49d5be66; }
+.app-shell.owner-mode.theme-dark .settings-preview-row,
+.app-shell.owner-mode.theme-dark .notification-row { border-color: #49d5be66; }
+.app-shell.owner-mode.theme-dark .connected-payment-row { border-color: #49d5be66; }
+.app-shell.owner-mode.theme-dark .activity-item:not(:last-child) {
+  border-bottom-color: #49d5be66;
+  filter: drop-shadow(0 1px 4px #49d5be3b);
+}
+.app-shell.owner-mode.theme-dark .chart-grid-lines i {
+  box-shadow: 0 0 6px #49d5be45;
+}
+.app-shell.owner-mode.theme-dark .income-line,
+.app-shell.owner-mode.theme-dark .expense-line,
+.app-shell.owner-mode.theme-dark .profit-sparkline path {
+  filter: drop-shadow(0 0 3px #49d5beaa);
+}
+.app-shell.owner-mode.theme-dark .chart-point {
+  filter: drop-shadow(0 0 4px #49d5becc);
+}
+.app-shell.owner-mode.theme-dark thead,
+.app-shell.owner-mode.theme-dark .settings-preview-row,
+.app-shell.owner-mode.theme-dark .notification-row,
+.app-shell.owner-mode.theme-dark .connected-payment-row {
+  filter: drop-shadow(0 1px 4px #49d5be3b);
+}
+.app-shell.owner-mode.theme-dark td {
+  box-shadow: 0 1px 5px -3px #49d5be99;
+}
+.app-shell.owner-mode.theme-dark .chart-summary-divider {
+  box-shadow: 0 0 7px #49d5be80;
+}
 .app-shell.owner-mode.theme-dark .stat-icon { background: #12383b; color: #70dfcd; }
 .app-shell.owner-mode.theme-dark .status-pending { background: #49381f; color: #ffd58a; }
 .app-shell.owner-mode.theme-dark .status-accepted { background: #123b37; color: #9fe4c6; }
@@ -4401,6 +4455,28 @@ h1 { color: #111d31; font-size: clamp(28px, 2.4vw, 36px); }
     radial-gradient(ellipse at 5% 48%, #49d5be0c, transparent 30rem),
     #07131f;
   color: #f2f7fb;
+}
+
+/* Use one shared green line color across every owner workspace feature. */
+.app-shell.owner-mode,
+.connected-owner-shell {
+  --line: #49d5be66;
+  --connected-line: #49d5be66;
+  --connected-field-line: #49d5be66;
+}
+.app-shell.owner-mode.theme-dark,
+.connected-owner-shell.theme-dark {
+  --line: #49d5be66;
+  --connected-line: #49d5be66;
+  --connected-field-line: #49d5be66;
+}
+.app-shell.owner-mode :where(*),
+.connected-owner-shell :where(*) {
+  border-color: #49d5be66 !important;
+}
+.app-shell.owner-mode :where(.income-line, .expense-line, .chart-point, .profit-sparkline path),
+.connected-owner-shell :where(.income-line, .expense-line, .chart-point, .profit-sparkline path) {
+  stroke: #49d5be;
 }
 .verification-reviewer-content { width: min(100%, 1120px); margin: 0 auto; }
 .verification-reviewer-header {
