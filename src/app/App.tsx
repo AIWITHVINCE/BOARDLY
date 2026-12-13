@@ -246,6 +246,34 @@ const initialLocation: PropertyLocation = {
   longitude: 123.9003,
 }
 
+const demoMapLocations: Array<Omit<PropertyLocation, 'address' | 'latitude' | 'longitude'> & {
+  cityCenter: [number, number]
+  addressLabel: string
+}> = [
+  { barangay: 'Kamputhaw', city: 'Cebu City', province: 'Cebu', postalCode: '6000', cityCenter: [10.3157, 123.8854], addressLabel: 'Cebu City map location' },
+  { barangay: 'Poblacion', city: 'Tandag City', province: 'Surigao del Sur', postalCode: '8300', cityCenter: [9.0783, 126.1989], addressLabel: 'Tandag City map location' },
+  { barangay: 'Poblacion', city: 'Makati City', province: 'Metro Manila', postalCode: '1200', cityCenter: [14.5547, 121.0244], addressLabel: 'Makati City map location' },
+  { barangay: 'Poblacion', city: 'Davao City', province: 'Davao del Sur', postalCode: '8000', cityCenter: [7.0731, 125.6110], addressLabel: 'Davao City map location' },
+]
+
+function getLocationDetailsFromMap(latitude: number, longitude: number): PropertyLocation {
+  const nearestLocation = demoMapLocations.reduce((nearest, candidate) => {
+    const nearestDistance = Math.hypot(nearest.cityCenter[0] - latitude, nearest.cityCenter[1] - longitude)
+    const candidateDistance = Math.hypot(candidate.cityCenter[0] - latitude, candidate.cityCenter[1] - longitude)
+    return candidateDistance < nearestDistance ? candidate : nearest
+  })
+
+  return {
+    address: nearestLocation.addressLabel,
+    barangay: nearestLocation.barangay,
+    city: nearestLocation.city,
+    province: nearestLocation.province,
+    postalCode: nearestLocation.postalCode,
+    latitude,
+    longitude,
+  }
+}
+
 const propertyAmenityOptions = ['CCTV', 'Free Wi-Fi', 'Laundry area', 'Kitchen access', 'Parking', 'Study area', '24/7 water', 'Generator']
 const roomAmenityOptions = ['Free Wi-Fi', 'Air conditioning', 'Private bathroom', 'Study desk', 'Wardrobe', 'Window']
 const renterAmenityOptions = [...new Set([...propertyAmenityOptions, ...roomAmenityOptions])]
@@ -981,6 +1009,7 @@ function App() {
   const [roomPhotoDraft, setRoomPhotoDraft] = useState<File | null>(null)
   const [roomPhotoDraftUrl, setRoomPhotoDraftUrl] = useState<string | null>(null)
   const [notice, setNotice] = useState('')
+  const [locationSaveCelebration, setLocationSaveCelebration] = useState(false)
   const [assistantOpen, setAssistantOpen] = useState(false)
   const [assistantDraft, setAssistantDraft] = useState('')
   const [assistantMessages, setAssistantMessages] = useState<AssistantMessage[]>([
@@ -1383,7 +1412,14 @@ function App() {
       genderPolicy: genderPolicyDraft,
     })
     setNotice('')
+    setLocationSaveCelebration(true)
   }
+
+  useEffect(() => {
+    if (!locationSaveCelebration) return undefined
+    const timeoutId = window.setTimeout(() => setLocationSaveCelebration(false), 3200)
+    return () => window.clearTimeout(timeoutId)
+  }, [locationSaveCelebration])
 
   const startConversation = (listing: MarketListing, name = renterName) => {
     const existing = dashboardData.conversations.find((conversation) =>
@@ -1877,6 +1913,15 @@ function App() {
 
         <div className="dashboard-content">
           {notice && <div className="storage-notice" role="status">{notice}</div>}
+          {locationSaveCelebration && activeNav === 'Property location' && <div className="location-save-celebration" role="status" aria-live="polite">
+            <div className="location-save-celebration-card">
+              <span className="location-save-check" aria-hidden="true"><Icon name="check" size={24} /></span>
+              <strong>Saved successfully</strong>
+              <small>Your property location details are updated.</small>
+              <span className="location-save-decor location-save-decor-left" aria-hidden="true" />
+              <span className="location-save-decor location-save-decor-right" aria-hidden="true" />
+            </div>
+          </div>}
           <div key={activeNav} className="page-motion">
           {showPreviewPlanGate ? <PreviewPlanGate feature={restrictedPreviewFeature!} plan={previewPlan} onViewPlans={exitOwnerPreview} /> : activeNav === 'Dashboard' && appMode === 'owner' && previewPlan === 'free' ? <BasicOwnerDashboard rooms={rooms} tenants={tenants} onNavigate={setActiveNav} /> : activeNav === 'Dashboard' ? <>
           <section className="welcome-row">
@@ -2270,7 +2315,7 @@ function App() {
                   <label>Latitude<input type="number" step="any" value={locationDraft.latitude} onChange={(event) => setLocationDraft({ ...locationDraft, latitude: Number(event.target.value) })} /></label>
                   <label>Longitude<input type="number" step="any" value={locationDraft.longitude} onChange={(event) => setLocationDraft({ ...locationDraft, longitude: Number(event.target.value) })} /></label>
                 </div>
-                <p className="form-hint">Click the map or drag the pin to set your exact public location. OpenStreetMap map data is used.</p>
+                <p className="form-hint">Click the map or drag the pin to set your exact public location. The preview fills the nearby city details automatically.</p>
                 <div className="property-rules-editor">
                   <div className="property-rules-heading"><strong>Property amenities</strong><span>Shown to room seekers</span></div>
                   <div className="amenity-checkbox-grid">
@@ -2293,7 +2338,7 @@ function App() {
                   }}><option>All genders</option><option>Men only</option><option>Women only</option><option>Separate rooms for men and women</option></select></label>
                 </div>
                 <p className="form-hint">Set clear house rules so renters know what to expect before requesting a stay.</p>
-                <button className="button button-primary location-save-button" type="submit">Save sample details</button>
+                <button className="button button-primary location-save-button" type="submit">Save</button>
               </form>
               <section className="panel location-map-panel">
                 <div className="panel-header"><div><h2>Pin on the map</h2><p>Choose the boarding-house entrance or building.</p></div><span className="map-country-tag">Philippines</span></div>
@@ -2308,7 +2353,7 @@ function App() {
                   }]}
                   center={[locationDraft.latitude, locationDraft.longitude]}
                   editable
-                  onPositionChange={([latitude, longitude]) => setLocationDraft({ ...locationDraft, latitude, longitude })}
+                  onPositionChange={([latitude, longitude]) => setLocationDraft(getLocationDetailsFromMap(latitude, longitude))}
                 />
                 <div className="map-address-caption"><span className="map-address-icon"><Icon name="map" size={16} /></span><span><strong>{locationDraft.address}</strong><small>{locationDraft.barangay}, {locationDraft.city}, {locationDraft.province}</small></span></div>
               </section>

@@ -3018,6 +3018,50 @@ tbody tr:last-child td {
 .coordinate-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .location-form .form-hint { margin: -2px 0 0; }
 .location-save-button { justify-content: center; margin-top: auto; }
+.location-save-celebration {
+  position: fixed;
+  z-index: 1000;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: #07131f8c;
+  animation: location-save-overlay-in 220ms ease-out both;
+}
+.location-save-celebration-card {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 7px;
+  width: min(100%, 360px);
+  padding: 30px 28px 27px;
+  overflow: hidden;
+  border: 1px solid #79d9bf;
+  border-radius: 18px;
+  background: linear-gradient(115deg, #eafff8, #f7fffd);
+  color: #0d6558;
+  box-shadow: 0 24px 70px #04111dcc, 0 0 0 5px #49d5be1c;
+  animation: location-save-card-in 420ms cubic-bezier(.2,.8,.2,1) both;
+}
+.location-save-check { display: grid; width: 52px; height: 52px; place-items: center; margin-bottom: 5px; border-radius: 50%; background: #168f84; color: #fff; box-shadow: 0 8px 18px #168f8445; animation: location-save-check-in 500ms 120ms cubic-bezier(.2,.8,.2,1) both; }
+.location-save-celebration strong { color: #0a9f82 !important; font-size: 16px; letter-spacing: -.1px; text-shadow: 0 0 5px #49d5be, 0 0 14px #49d5be99; animation: location-save-text-glow 1.2s ease-in-out infinite alternate; }
+.location-save-celebration small { color: #168f84 !important; font-size: 11px; text-align: center; text-shadow: 0 0 7px #49d5be80; }
+.location-save-decor { position: absolute; width: 7px; height: 7px; border-radius: 50%; background: #49d5be; opacity: .7; animation: location-save-decor-in 700ms 180ms ease-out both; }
+.location-save-decor-left { top: 34px; left: 38px; box-shadow: 16px 30px 0 #168f84, 2px 58px 0 #9be8dc; }
+.location-save-decor-right { top: 46px; right: 38px; background: #168f84; box-shadow: -16px 30px 0 #49d5be, -3px 58px 0 #9be8dc; }
+@keyframes location-save-overlay-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes location-save-card-in { from { opacity: 0; transform: translateY(12px) scale(.94); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes location-save-check-in { from { opacity: 0; transform: scale(.5) rotate(-15deg); } to { opacity: 1; transform: scale(1) rotate(0); } }
+@keyframes location-save-decor-in { from { opacity: 0; transform: scale(.4); } to { opacity: .7; transform: scale(1); } }
+@keyframes location-save-text-glow { from { text-shadow: 0 0 5px #49d5be, 0 0 12px #49d5be70; } to { text-shadow: 0 0 9px #49d5be, 0 0 22px #49d5bec7; } }
+@media (prefers-reduced-motion: reduce) {
+  .location-save-celebration,
+  .location-save-celebration-card,
+  .location-save-check,
+  .location-save-decor,
+  .location-save-celebration strong { animation: none; }
+}
 .location-map-panel { display: flex; min-height: 550px; flex-direction: column; }
 .location-map-panel .property-map { min-height: 350px; flex: 1; }
 .map-country-tag { padding: 5px 9px; border-radius: 20px; background: #f1f7fc; color: #6483a0; font-size: 9px; font-weight: 600; }
