@@ -2196,12 +2196,12 @@ function App() {
                   <div className={`room-card-illustration room-illustration-vacant${room.imageUrl ? ' has-room-photo' : ''}`}>
                     {room.imageUrl && <img className="room-card-photo" src={room.imageUrl} alt={`${room.name} room`} onError={(event) => { event.currentTarget.parentElement?.classList.remove('has-room-photo'); event.currentTarget.remove() }} />}
                     <span className="room-card-door"><Icon name="door" size={27} /></span>
-                    <span className="status-pill room-status vacant"><i />Vacant</span>
+                    <span className="status-pill room-status vacant" aria-label="Room availability: available"><i />Available</span>
                   </div>
                   <div className="room-card-content vacancy-room-content">
                     <div className="room-card-title"><div><h3>{room.name}</h3><span>{room.type}</span></div></div>
                     <div className="vacancy-room-amenities"><span>AMENITIES</span><p>{room.amenities.join(' · ') || 'No amenities added'}</p></div>
-                    <div className="vacancy-room-rent"><span>Monthly rent</span><strong>{formatPeso(room.rent)}<small>/mo</small></strong></div>
+                    <div className="vacancy-room-rent"><span>Monthly rent</span><strong>{formatPeso(room.rent)}</strong></div>
                     <button className="button button-primary vacancy-room-update" type="button" onClick={() => openModal({ type: 'room-status', room })}>Update room</button>
                   </div>
                 </article>)}
