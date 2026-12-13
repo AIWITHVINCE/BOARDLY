@@ -186,7 +186,7 @@ type DashboardData = {
 type ModalState =
   | { type: 'tenant' }
   | { type: 'room' }
-  | { type: 'expense' }
+  | { type: 'expense'; expense?: Expense }
   | { type: 'payment'; tenant: Tenant }
   | { type: 'room-status'; room: Room }
   | null
@@ -1576,6 +1576,16 @@ function App() {
     setNotice('Move-in confirmed. The renter is now linked to the owner’s tenant and rent records.')
   }
 
+  const deleteExpense = (expense: Expense) => {
+    if (!window.confirm(`Delete ${expense.item}? This removes the expense from this preview.`)) return
+    saveDashboardData({
+      ...dashboardData,
+      expenses: dashboardData.expenses.filter((item) => item.id !== expense.id),
+    })
+    closeModal()
+    setNotice(`Expense deleted: ${expense.item}`)
+  }
+
   const submitModal = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setModalError('')
@@ -1645,8 +1655,20 @@ function App() {
         setModalError('Enter an expense name and a valid amount.')
         return
       }
-      const expense: Expense = { id: crypto.randomUUID(), item, category: value('category'), date: value('date'), amount }
-      saveDashboardData({ ...dashboardData, expenses: [expense, ...dashboardData.expenses] })
+      const expense: Expense = {
+        id: modal.expense?.id ?? crypto.randomUUID(),
+        item,
+        category: value('category'),
+        date: value('date'),
+        amount,
+      }
+      saveDashboardData({
+        ...dashboardData,
+        expenses: modal.expense
+          ? dashboardData.expenses.map((item) => item.id === expense.id ? expense : item)
+          : [expense, ...dashboardData.expenses],
+      })
+      setNotice(modal.expense ? `Expense updated: ${expense.item}` : `Expense added: ${expense.item}`)
     } else if (modal?.type === 'payment') {
       const paidTenant = modal.tenant
       const linkedRequest = dashboardData.requests.find((request) => request.status === 'Accepted'
@@ -2098,7 +2120,7 @@ function App() {
               <div className="table-scroll">
                 <table className="directory-table expense-table">
                   <thead><tr><th>EXPENSE</th><th>CATEGORY</th><th>DATE</th><th>AMOUNT</th><th><span className="sr-only">More options</span></th></tr></thead>
-                  <tbody>{visibleExpenses.map((expense) => <tr key={expense.item}><td><div className="expense-name"><span className="expense-row-icon"><Icon name={expense.category === 'Utilities' ? 'receipt' : expense.category === 'Maintenance' ? 'settings' : 'users'} size={16} /></span><strong>{expense.item}</strong></div></td><td><span className={`category-pill category-${expense.category.toLowerCase()}`}>{expense.category}</span></td><td>{expense.date}</td><td className="amount-cell">{formatPeso(expense.amount)}</td><td><button className="icon-button row-more" aria-label={`Filter by ${expense.category}`} type="button" onClick={() => setExpenseFilter(expense.category)}><Icon name="dots" /></button></td></tr>)}</tbody>
+                  <tbody>{visibleExpenses.map((expense) => <tr key={expense.id}><td><div className="expense-name"><span className="expense-row-icon"><Icon name={expense.category === 'Utilities' ? 'receipt' : expense.category === 'Maintenance' ? 'settings' : 'users'} size={16} /></span><strong>{expense.item}</strong></div></td><td><span className={`category-pill category-${expense.category.toLowerCase()}`}>{expense.category}</span></td><td>{expense.date}</td><td className="amount-cell">{formatPeso(expense.amount)}</td><td><button className="icon-button row-more" aria-label={`Edit or delete ${expense.item}`} type="button" onClick={() => openModal({ type: 'expense', expense })}><Icon name="dots" /></button></td></tr>)}</tbody>
                 </table>
               </div>
               <div className="table-caption">Showing {visibleExpenses.length} expenses · {currentMonthLabel()}</div>
@@ -2538,7 +2560,7 @@ function App() {
               <div>
                 <span className="modal-eyebrow">MAPLE HOUSE</span>
                 <h2 id="modal-title">
-                  {modal.type === 'tenant' ? 'Add a tenant' : modal.type === 'room' ? 'Add a room' : modal.type === 'expense' ? 'Add an expense' : modal.type === 'payment' ? 'Record rent payment' : 'Edit room details'}
+                  {modal.type === 'tenant' ? 'Add a tenant' : modal.type === 'room' ? 'Add a room' : modal.type === 'expense' ? modal.expense ? 'Edit expense' : 'Add an expense' : modal.type === 'payment' ? 'Record rent payment' : 'Edit room details'}
                 </h2>
               </div>
               <button className="modal-close" type="button" aria-label="Close dialog" onClick={closeModal}>×</button>
@@ -2577,12 +2599,12 @@ function App() {
                 <p className="form-hint">New rooms are added as vacant and ready to rent.</p>
               </>}
               {modal.type === 'expense' && <>
-                <label>Expense name<input name="item" autoFocus required placeholder="e.g. Electricity bill" /></label>
+                <label>Expense name<input name="item" autoFocus required defaultValue={modal.expense?.item} placeholder="e.g. Electricity bill" /></label>
                 <div className="form-row">
-                  <label>Category<select name="category" defaultValue="Utilities"><option>Utilities</option><option>Maintenance</option><option>Services</option></select></label>
-                  <label>Amount<input name="amount" type="number" min="1" step="1" required placeholder="1250" /></label>
+                  <label>Category<select name="category" defaultValue={modal.expense?.category ?? 'Utilities'}><option>Utilities</option><option>Maintenance</option><option>Services</option></select></label>
+                  <label>Amount<input name="amount" type="number" min="1" step="1" required defaultValue={modal.expense?.amount} placeholder="1250" /></label>
                 </div>
-                <label>Date<input name="date" type="date" required defaultValue={localDate()} /></label>
+                <label>Date<input name="date" type="date" required defaultValue={modal.expense?.date ?? localDate()} /></label>
               </>}
               {modal.type === 'payment' && <div className="payment-confirmation">
                 <span className="payment-confirm-icon"><Icon name="receipt" size={21} /></span>
@@ -2605,9 +2627,10 @@ function App() {
               </>}
               {modalError && <p className="form-error" role="alert">{modalError}</p>}
               <div className="modal-actions">
+                {modal.type === 'expense' && modal.expense && <button className="button button-danger" type="button" onClick={() => deleteExpense(modal.expense!)}>Delete expense</button>}
                 <button className="button button-secondary" type="button" onClick={closeModal}>Cancel</button>
                 <button className="button button-primary" type="submit">
-                  {modal.type === 'payment' ? 'Update sample status' : 'Save to preview'}
+                  {modal.type === 'payment' ? 'Update sample status' : modal.type === 'expense' && modal.expense ? 'Save changes' : 'Save to preview'}
                 </button>
               </div>
             </form>
