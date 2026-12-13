@@ -5315,6 +5315,18 @@ h1 { color: #111d31; font-size: clamp(28px, 2.4vw, 36px); }
 }
 .app-shell.owner-mode.theme-dark .property-overview-card .button-secondary:hover { border-color: #49d5be99; background: #17443f; color: #effbf8; }
 
+/* Give the owner listing details the same subtle green glow as the Vacancy status. */
+.app-shell.owner-mode.theme-dark .listing-management-card .listing-management-content :is(.detail-eyebrow, h2, p) {
+  color: #ffffff;
+  text-shadow: none;
+}
+.app-shell.owner-mode.theme-dark .listing-management-card .amenity-chip {
+  border-color: #49d5be55;
+  background: #49d5be12;
+  color: #ffffff;
+  text-shadow: none;
+}
+
 /* Use the My Profile save button treatment for owner workspace actions. */
 .app-shell.owner-mode .button {
   min-height: 42px;
