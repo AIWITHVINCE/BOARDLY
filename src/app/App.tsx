@@ -205,7 +205,7 @@ const initialTenants: Tenant[] = [
   { name: 'Ella Mendoza', initials: 'EM', room: 'Room 15', amount: 7000, dueDate: sampleDate(12), status: 'Paid', presence_status: 'at_property', color: 'peach' },
   { name: 'Liam Flores', initials: 'LF', room: 'Room 18', amount: 8000, dueDate: sampleDate(15), status: 'Due soon', presence_status: 'away', color: 'lavender' },
   { name: 'Mia Bautista', initials: 'MB', room: 'Room 20', amount: 7500, dueDate: sampleDate(17), status: 'Paid', presence_status: 'at_property', color: 'mint' },
-  { name: 'Ethan Lim', initials: 'EL', room: 'Room 22', amount: 8000, dueDate: sampleDate(20), status: 'Paid', presence_status: 'at_home', color: 'blue' },
+  { name: 'Ethan Lim', initials: 'EL', room: 'Room 22', amount: 8000, dueDate: sampleDate(-2), status: 'Overdue', presence_status: 'at_home', color: 'blue' },
   { name: 'Grace Navarro', initials: 'GN', room: 'Room 05', amount: 7000, dueDate: sampleDate(22), status: 'Paid', presence_status: 'at_property', color: 'lavender' },
   { name: 'Daniel Reyes', initials: 'DR', room: 'Room 01', amount: 6500, dueDate: sampleDate(24), status: 'Paid', presence_status: 'at_property', color: 'blue' },
 ]
@@ -2533,7 +2533,7 @@ function App() {
           <footer className="dashboard-footer"><span>Made for better living <span className="footer-heart">♥</span></span><span>Boardly · {appMode === 'owner' ? 'Owner dashboard' : 'Room finder preview'}</span></footer>
         </div>
         {modal && !(focusedRoomEditing && modal.type === 'room-status') && <div className="modal-backdrop">
-          <section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+          <section className={`modal-card${modal.type === 'room' ? ' add-room-modal-card' : ''}`} role="dialog" aria-modal="true" aria-labelledby="modal-title">
             <div className="modal-heading">
               <div>
                 <span className="modal-eyebrow">MAPLE HOUSE</span>
@@ -2553,7 +2553,7 @@ function App() {
                 <label>Room name<input name="name" autoFocus required placeholder="e.g. Twin room" /></label>
                 <label>Room number<input name="roomNumber" required placeholder="e.g. 101" maxLength={32} /></label>
                 <div className="demo-room-photo-field">
-                  <span className="demo-room-photo-label">Room photo <small>Optional</small></span>
+                  <span className="demo-room-photo-label">Room photo</span>
                   <label className={`demo-room-photo-picker${roomPhotoDraftUrl ? ' has-image' : ''}`} htmlFor="demo-room-photo">
                     {roomPhotoDraftUrl ? <img src={roomPhotoDraftUrl} alt="Selected room photo preview" /> : <span className="demo-room-photo-icon" aria-hidden="true">＋</span>}
                     <span className="demo-room-photo-copy"><strong>{roomPhotoDraft ? roomPhotoDraft.name : 'Upload a photo for this room'}</strong><small>{roomPhotoDraft ? 'Photo ready to add to this room.' : 'Choose a clear image of the room.'}</small></span>
@@ -2677,7 +2677,7 @@ function App() {
               <div className="room-card-content room-card-content-revealed">
                 <div className="room-focus-heading"><div className="room-card-title"><div><h3>{focusedRoom.name}</h3><span>Room {focusedRoom.room_number} · {focusedRoom.type}</span></div><button className="icon-button row-more" aria-label={`Options for ${focusedRoom.name}`} type="button" onClick={() => { openModal({ type: 'room-status', room: focusedRoom }); setFocusedRoomEditing(true) }}><Icon name="dots" /></button></div><button className="room-focus-back-button" type="button" autoFocus={!focusedRoomEditing} onClick={closeRoomFocus}>← Back to rooms</button></div>
                 <div className="room-card-footer"><span>{focusedRoom.bed_count} bed{focusedRoom.bed_count === 1 ? '' : 's'} · {focusedRoom.tenant ?? 'Available to rent'}</span><strong>{formatPeso(focusedRoom.rent)}<small>/mo</small></strong></div>
-                {focusedRoom.amenities.length > 0 && <div className="room-card-amenities">{focusedRoom.amenities.slice(0, 2).map((amenity) => <span key={amenity}>{amenity}</span>)}{focusedRoom.amenities.length > 2 && <span>+{focusedRoom.amenities.length - 2}</span>}</div>}
+                {focusedRoom.amenities.length > 0 && <div className="room-card-amenities" aria-label="Room amenities">{focusedRoom.amenities.map((amenity) => <span key={amenity}>{amenity}</span>)}</div>}
                 {!focusedRoomEditing && <button className="room-edit-button" type="button" onClick={() => { openModal({ type: 'room-status', room: focusedRoom }); setFocusedRoomEditing(true) }}>Edit room &amp; amenities</button>}
               </div>
             </div>

@@ -66,6 +66,14 @@
   color: var(--ink);
 }
 
+/* Keep zeroes unambiguous throughout both owner workspace variants. */
+.app-shell.owner-mode,
+.connected-owner-shell {
+  font-family: 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
+  font-variant-numeric: slashed-zero;
+  font-feature-settings: "zero" 1;
+}
+
 .sidebar {
   width: 246px;
   flex: 0 0 246px;
@@ -5320,6 +5328,130 @@ h1 { color: #111d31; font-size: clamp(28px, 2.4vw, 36px); }
   border-color: color-mix(in srgb, var(--boardly-accent) 78%, #07131f);
   background: color-mix(in srgb, var(--boardly-accent) 78%, #07131f);
   color: var(--boardly-accent-foreground);
+}
+
+/* Match the Add Room card to the dark teal owner sign-up experience. */
+.app-shell.owner-mode.theme-dark .modal-card {
+  border-color: #7cdbc83d;
+  border-radius: 20px;
+  background: linear-gradient(145deg, #142b36ef, #0b1a27ef);
+  box-shadow: 0 28px 80px #02080db8, inset 0 1px #ffffff1a, 0 0 42px #49d5be0c;
+  color: #edf7f7;
+  backdrop-filter: blur(24px) saturate(140%);
+}
+.app-shell.owner-mode .modal-heading { border-color: #ffffff18; }
+.app-shell.owner-mode .modal-eyebrow { color: #70dfcd; }
+.app-shell.owner-mode .modal-heading h2,
+.app-shell.owner-mode .modal-form > label,
+.app-shell.owner-mode .form-row > label,
+.app-shell.owner-mode .demo-room-photo-label { color: #d2e0e5; }
+.app-shell.owner-mode .modal-close {
+  background: #ffffff12;
+  color: #c4d3de;
+}
+.app-shell.owner-mode .modal-close:hover { background: #49d5be20; color: #70dfcd; }
+.app-shell.owner-mode .modal-form input,
+.app-shell.owner-mode .modal-form select {
+  border-color: #ffffff24;
+  background: #071721b8;
+  color: #edf7f7;
+  box-shadow: inset 0 1px #ffffff08;
+}
+.app-shell.owner-mode .modal-form input:focus,
+.app-shell.owner-mode .modal-form select:focus {
+  border-color: #49d5be;
+  box-shadow: 0 0 0 3px #49d5be24, inset 0 1px #ffffff0a;
+}
+.app-shell.owner-mode .modal-form input::placeholder { color: #91a6b4; }
+.app-shell.owner-mode .modal-card .amenity-fieldset {
+  border-color: #ffffff25;
+  background: #07172155;
+}
+.app-shell.owner-mode .modal-card .amenity-fieldset legend,
+.app-shell.owner-mode .modal-card .amenity-checkbox { color: #c4d3de; }
+.app-shell.owner-mode .modal-card .amenity-fieldset legend span,
+.app-shell.owner-mode .modal-card .form-hint { color: #91a6b4; }
+.app-shell.owner-mode .modal-card .button-primary {
+  border-color: #49d5be;
+  background: linear-gradient(130deg, #168f84, #12696d);
+  box-shadow: 0 8px 24px #0ac3a52b, inset 0 1px #ffffff24;
+  color: #f2fffc;
+}
+.app-shell.owner-mode .modal-card .button-primary:hover {
+  border-color: #8cf0df;
+  background: linear-gradient(130deg, #179c90, #16827e);
+  box-shadow: 0 10px 28px #0ac3a544, inset 0 1px #ffffff30;
+}
+.app-shell.owner-mode .modal-card .button-secondary {
+  border-color: #ffffff24;
+  background: #ffffff0d;
+  color: #c4d3de;
+}
+.app-shell.owner-mode .modal-card .button-secondary:hover {
+  border-color: #49d5be88;
+  background: #49d5be12;
+  color: #70dfcd;
+}
+.app-shell.owner-mode .modal-card .demo-room-photo-picker {
+  border-color: #ffffff30;
+  background: #071721b8;
+}
+.app-shell.owner-mode .modal-card .demo-room-photo-picker:hover {
+  border-color: #49d5be;
+  background: #0b2730;
+}
+.app-shell.owner-mode .modal-card .demo-room-photo-picker:focus-within { outline-color: #49d5be4d; }
+.app-shell.owner-mode .modal-card .demo-room-photo-icon { background: #49d5be20; color: #70dfcd; }
+.app-shell.owner-mode .modal-card .demo-room-photo-copy strong { color: #edf7f7; }
+.app-shell.owner-mode .modal-card .demo-room-photo-copy small,
+.app-shell.owner-mode .modal-card .demo-room-photo-help,
+.app-shell.owner-mode .modal-card .demo-room-photo-label small { color: #91a6b4; }
+.app-shell.owner-mode .modal-card .demo-room-photo-button {
+  border-color: #49d5be55;
+  background: #49d5be12;
+  color: #70dfcd;
+}
+.app-shell.owner-mode.theme-dark .modal-card :is(h1, h2, h3, h4, strong, label, dt, dd, legend, .amenity-checkbox span, .demo-room-photo-label) {
+  color: #ffffff;
+}
+.app-shell.owner-mode.theme-dark .add-room-modal-card :is(h1, h2, h3, h4, strong, label, legend, span, p, small, button) {
+  color: #ffffff;
+}
+.app-shell.owner-mode.theme-dark .add-room-modal-card input,
+.app-shell.owner-mode.theme-dark .add-room-modal-card select,
+.app-shell.owner-mode.theme-dark .add-room-modal-card input::placeholder {
+  color: #ffffff;
+}
+
+/* Payment statuses use distinct, lightweight chips that fit the owner table. */
+.app-shell.owner-mode .owner-payments-list .status-pill {
+  min-width: 86px;
+  justify-content: center;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .01em;
+}
+.app-shell.owner-mode .owner-payments-list .status-pill i {
+  width: 6px;
+  height: 6px;
+}
+.app-shell.owner-mode .owner-payments-list .status-pill.paid {
+  border-color: #7fbd96;
+  background: #e5f6ea;
+  color: #267247;
+}
+.app-shell.owner-mode .owner-payments-list .status-pill.due-soon {
+  border-color: #e1bd76;
+  background: #fff6df;
+  color: #9a6817;
+}
+.app-shell.owner-mode .owner-payments-list .status-pill.overdue {
+  border-color: #df988d;
+  background: #fff0ed;
+  color: #a84439;
 }
 .connected-owner-shell .connected-owner-main .button:disabled,
 .connected-owner-shell .connected-owner-header .button:disabled { cursor: not-allowed; opacity: .58; transform: none; }
