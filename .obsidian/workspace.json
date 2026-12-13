@@ -11,10 +11,14 @@
             "id": "c8c643ca3a7e5dd4",
             "type": "leaf",
             "state": {
-              "type": "graph",
-              "state": {},
-              "icon": "lucide-git-fork",
-              "title": "Graph view"
+              "type": "markdown",
+              "state": {
+                "file": "node_modules/playwright-core/lib/tools/skills/playwright-cli/SKILL.md",
+                "mode": "source",
+                "source": false
+              },
+              "icon": "lucide-file",
+              "title": "SKILL"
             }
           }
         ]
@@ -183,6 +187,7 @@
   },
   "active": "c8c643ca3a7e5dd4",
   "lastOpenFiles": [
+    "node_modules/vite/README.md",
     "Backend/tests/__pycache__/test_amenity_api.cpython-314-pytest-8.4.2.pyc",
     "dist/assets/AuthExperience-DzFJODCy.js",
     "dist/assets/index-mi0e-puC.js",
@@ -193,7 +198,6 @@
     "Backend/tests/__pycache__/test_amenity_api.cpython-314.pyc",
     "Backend/tests/test_amenity_api.py",
     "Backend/migrations/versions/f4d2a7c91b60_add_property_and_room_amenities.py",
-    "dist/assets/index-COpDCCUH.css",
     "dist/assets/boardly-logo-BfmzCXiQ.png",
     "node_modules/playwright-core/README.md",
     "node_modules/playwright/README.md",

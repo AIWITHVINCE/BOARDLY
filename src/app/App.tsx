@@ -2956,7 +2956,7 @@ function App() {
             </form>
           </section>
         </div>}
-        {appMode === 'owner' && <div className="assistant-widget">
+        {appMode === 'owner' && previewPlan === 'premium' && <div className="assistant-widget">
           {assistantOpen && <section className="assistant-panel" aria-label="Boardly assistant">
             <div className="assistant-header">
               <span className="assistant-avatar"><Icon name="sparkles" size={18} /></span>
