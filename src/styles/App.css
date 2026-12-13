@@ -66,6 +66,14 @@
   color: var(--ink);
 }
 
+/* Keep zeroes unambiguous throughout both owner workspace variants. */
+.app-shell.owner-mode,
+.connected-owner-shell {
+  font-family: 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
+  font-variant-numeric: slashed-zero;
+  font-feature-settings: "zero" 1;
+}
+
 .sidebar {
   width: 246px;
   flex: 0 0 246px;
@@ -97,12 +105,13 @@
 }
 
 .side-label {
-  padding-left: 12px;
+  padding-left: 0;
   margin-bottom: 12px;
   color: #a2a49e;
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 1.25px;
+  text-align: center;
 }
 
 .side-nav {
@@ -1543,9 +1552,9 @@ tbody tr:last-child td {
   }
 
   .assistant-panel {
-    width: min(370px, calc(100vw - 42px));
-    height: min(520px, calc(100vh - 155px));
-    min-height: min(320px, calc(100vh - 155px));
+    width: min(320px, calc(100vw - 42px));
+    height: min(450px, calc(100vh - 155px));
+    min-height: min(290px, calc(100vh - 155px));
     max-height: none;
   }
 
@@ -1989,27 +1998,60 @@ tbody tr:last-child td {
   font-weight: 400;
 }
 
-.vacancy-rooms-heading { align-items: flex-start; gap: 14px; }
+.vacancy-rooms-heading { align-items: center; gap: 18px; margin-bottom: 18px; }
 .vacancy-room-count { flex: 0 0 auto; padding: 6px 10px; border: 1px solid #dce4ef; border-radius: 999px; background: #f2f5fa; color: #53647a; font-size: 12px; font-weight: 650; }
+.vacancy-room-grid { grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 18px; align-items: stretch; }
 .vacancy-room-card { display: flex; height: 100%; flex-direction: column; }
-.vacancy-room-card .room-card-illustration { height: 132px; }
-.vacancy-room-content { display: flex; flex: 1; flex-direction: column; gap: 14px; padding: 16px; }
-.vacancy-room-content .room-card-title { min-height: 42px; }
+.vacancy-room-card .room-card-illustration { height: 146px; }
+.vacancy-room-content { display: flex; flex: 1; flex-direction: column; gap: 16px; padding: 18px; }
+.vacancy-room-content .room-card-title { min-height: 50px; }
 .vacancy-room-content .room-card-title h3 { font-size: 15px; }
 .vacancy-room-content .room-card-title > div > span { font-size: 12px; line-height: 1.4; }
-.vacancy-room-amenities { display: grid; min-height: 54px; align-content: start; gap: 5px; }
+.vacancy-room-amenities { display: grid; min-height: 62px; align-content: start; gap: 7px; }
 .vacancy-room-amenities > span { color: #75849a; font-size: 10px; font-weight: 750; letter-spacing: .07em; }
 .vacancy-room-amenities p { margin: 0; color: #43536a; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
-.vacancy-room-rent { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 12px; border-top: 1px solid #ffffff20; }
+.vacancy-room-rent { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding-top: 14px; border-top: 1px solid #ffffff20; }
 .vacancy-room-rent > span { color: #a9bdc8; font-size: 12px; }
 .vacancy-room-rent strong { color: #f2f8fa; font-size: 16px; white-space: nowrap; }
 .vacancy-room-rent small { margin-left: 3px; color: #a9bdc8; font-size: 11px; font-weight: 500; }
-.vacancy-room-update { width: 100%; margin-top: auto; }
+.vacancy-room-update { width: 100%; min-height: 42px; margin-top: auto; }
 .vacancy-empty-state { padding: 34px 16px; }
 .app-shell.owner-mode .vacancy-room-count { border-color: #49d5be38; background: #49d5be12; color: #a9e8dc; }
 .app-shell.owner-mode .vacancy-room-amenities > span { color: #a9bdc8; }
 .app-shell.owner-mode .vacancy-room-amenities p { color: #d7e3e7; }
 .app-shell.owner-mode.theme-dark .vacancy-room-count { border-color: #49d5be38; background: #49d5be12; color: #a9e8dc; }
+.app-shell.owner-mode.theme-dark .vacancy-room-count,
+.app-shell.owner-mode.theme-dark .vacancy-room-card .status-pill.vacant {
+  color: #ffffff;
+  text-shadow: none;
+}
+.app-shell.owner-mode.theme-dark .vacancy-room-amenities > span {
+  color: #ffffff;
+  text-shadow: none;
+}
+.app-shell.owner-mode.theme-dark .vacancy-room-card :is(.room-card-title h3, .room-card-title > div > span, .vacancy-room-amenities p, .vacancy-room-rent > span, .vacancy-room-rent strong, .vacancy-room-rent small) {
+  color: #ffffff;
+  text-shadow: none;
+}
+.app-shell.owner-mode.theme-dark .vacancy-room-card .status-pill.vacant {
+  gap: 7px;
+  padding: 7px 11px;
+  border: 1px solid #3b82f666;
+  border-radius: 999px;
+  background: #49d5be1c;
+  color: #8cf0d5;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: .03em;
+  text-transform: uppercase;
+  text-shadow: 0 0 8px #49d5be80;
+}
+.app-shell.owner-mode.theme-dark .vacancy-room-card .status-pill.vacant i {
+  width: 7px;
+  height: 7px;
+  background: #70dfcd;
+  box-shadow: 0 0 8px #49d5be;
+}
 
 .directory-table {
   min-width: 700px;
@@ -2380,27 +2422,27 @@ tbody tr:last-child td {
 
 .assistant-panel {
   display: flex;
-  width: min(370px, calc(100vw - 36px));
-  height: min(540px, calc(100vh - 125px));
-  min-height: min(340px, calc(100vh - 125px));
+  width: min(320px, calc(100vw - 36px));
+  height: min(450px, calc(100vh - 125px));
+  min-height: min(300px, calc(100vh - 125px));
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid #e5edf4;
+  border: 1px solid #3b82f666;
   border-radius: 20px;
-  background: #fff;
-  box-shadow: 0 24px 72px #183d5a26, 0 3px 12px #183d5a0b;
+  background: #081321;
+  box-shadow: 0 24px 72px #02080eb0, 0 0 0 4px #3b82f626;
   transform-origin: bottom right;
   animation: assistant-open .22s cubic-bezier(.2, .8, .2, 1) both;
 }
 
 .assistant-header {
   display: flex;
-  min-height: 76px;
+  min-height: 64px;
   align-items: center;
   gap: 12px;
-  padding: 14px 17px;
-  border-bottom: 1px solid #edf2f6;
-  background: #fff;
+  padding: 11px 14px;
+  border-bottom: 1px solid #3b82f638;
+  background: #0b192a;
 }
 
 .assistant-avatar,
@@ -2408,16 +2450,17 @@ tbody tr:last-child td {
   display: grid;
   flex: 0 0 auto;
   place-items: center;
-  border: 1px solid #d8ecfb;
+  border: 1px solid #3b82f666;
   border-radius: 13px;
-  background: linear-gradient(145deg, #f0f9ff, #e3f2fe);
-  color: #1688e8;
+  background: linear-gradient(145deg, #12345a, #102a45);
+  color: #7db8ff;
+  box-shadow: 0 0 12px #3b82f645;
 }
 
 .assistant-avatar {
-  width: 42px;
-  height: 42px;
-  box-shadow: 0 3px 9px #1688e817;
+  width: 36px;
+  height: 36px;
+  box-shadow: 0 3px 9px #3b82f84d;
 }
 
 .assistant-title {
@@ -2425,9 +2468,10 @@ tbody tr:last-child td {
 }
 
 .assistant-title strong {
-  color: #273441;
+  color: #eef6ff;
   font-size: 13px;
   font-weight: 650;
+  text-shadow: 0 0 8px #3b82f680;
 }
 
 .assistant-close {
@@ -2439,13 +2483,13 @@ tbody tr:last-child td {
   border: 0;
   border-radius: 7px;
   background: transparent;
-  color: #87909a;
+  color: #a9bdc8;
   cursor: pointer;
 }
 
 .assistant-close:hover {
-  background: #eff6fc;
-  color: #337fb9;
+  background: #162f4d;
+  color: #bfdbfe;
 }
 
 .assistant-messages {
@@ -2453,11 +2497,11 @@ tbody tr:last-child td {
   min-height: 0;
   flex: 1;
   flex-direction: column;
-  gap: 18px;
+  gap: 13px;
   overflow-y: auto;
-  padding: 18px 17px 15px;
-  background: radial-gradient(ellipse at top right, #f3faff 0, transparent 37%), #fbfcfd;
-  scrollbar-color: #d4e0e9 transparent;
+  padding: 14px 13px 12px;
+  background: radial-gradient(ellipse at top right, #12345a 0, transparent 37%), #07111e;
+  scrollbar-color: #315b86 transparent;
   scrollbar-width: thin;
 }
 
@@ -2465,7 +2509,7 @@ tbody tr:last-child td {
   display: flex;
   align-items: center;
   gap: 12px;
-  color: #9ba7b1;
+  color: #8bb7e8;
   font-size: 9px;
 }
 
@@ -2473,7 +2517,7 @@ tbody tr:last-child td {
 .assistant-day-divider::after {
   height: 1px;
   flex: 1;
-  background: #eaf0f4;
+  background: #3b82f638;
   content: '';
 }
 
@@ -2492,7 +2536,7 @@ tbody tr:last-child td {
 
 .assistant-speaker {
   padding-left: 2px;
-  color: #8996a1;
+  color: #8fc2ff;
   font-size: 9px;
   font-weight: 600;
 }
@@ -2501,13 +2545,14 @@ tbody tr:last-child td {
   max-width: 100%;
   padding: 12px 14px;
   margin: 0;
-  border: 1px solid #e8eef3;
+  border: 1px solid #315b86;
   border-radius: 4px 15px 15px 15px;
-  background: #fff;
-  box-shadow: 0 2px 7px #29445b08;
-  color: #46535f;
+  background: linear-gradient(145deg, #153454, #102842);
+  box-shadow: 0 3px 10px #02080e45, 0 0 8px #3b82f624;
+  color: #e6f0ff;
   font-size: 11px;
   line-height: 1.65;
+  text-shadow: 0 0 4px #3b82f645;
 }
 
 .assistant-message-icon {
@@ -2524,10 +2569,11 @@ tbody tr:last-child td {
   flex: 0 0 auto;
   place-items: center;
   margin-top: 17px;
-  border: 1px solid #e4d8cb;
+  border: 1px solid #3b82f666;
   border-radius: 50%;
-  background: #f3e8de;
-  color: #805b43;
+  background: #12345a;
+  color: #a8ccff;
+  box-shadow: 0 0 9px #3b82f638;
   font-size: 9px;
   font-weight: 700;
 }
@@ -2546,11 +2592,12 @@ tbody tr:last-child td {
 }
 
 .assistant-message.owner p {
-  border-color: #1784db;
+  border-color: #60a5fa;
   border-radius: 15px 4px 15px 15px;
-  background: linear-gradient(145deg, #2198ed, #117bd5);
-  box-shadow: 0 3px 9px #1688e81c;
-  color: #fff;
+  background: linear-gradient(145deg, #2563eb, #1d4ed8);
+  box-shadow: 0 3px 12px #3b82f630, 0 0 9px #3b82f624;
+  color: #ffffff;
+  text-shadow: 0 0 6px #93c5fd70;
 }
 
 .assistant-suggestions {
@@ -2977,6 +3024,50 @@ tbody tr:last-child td {
 .coordinate-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .location-form .form-hint { margin: -2px 0 0; }
 .location-save-button { justify-content: center; margin-top: auto; }
+.location-save-celebration {
+  position: fixed;
+  z-index: 1000;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: #07131f8c;
+  animation: location-save-overlay-in 220ms ease-out both;
+}
+.location-save-celebration-card {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 7px;
+  width: min(100%, 360px);
+  padding: 30px 28px 27px;
+  overflow: hidden;
+  border: 1px solid #79d9bf;
+  border-radius: 18px;
+  background: linear-gradient(115deg, #eafff8, #f7fffd);
+  color: #0d6558;
+  box-shadow: 0 24px 70px #04111dcc, 0 0 0 5px #49d5be1c;
+  animation: location-save-card-in 420ms cubic-bezier(.2,.8,.2,1) both;
+}
+.location-save-check { display: grid; width: 52px; height: 52px; place-items: center; margin-bottom: 5px; border-radius: 50%; background: #168f84; color: #fff; box-shadow: 0 8px 18px #168f8445; animation: location-save-check-in 500ms 120ms cubic-bezier(.2,.8,.2,1) both; }
+.location-save-celebration strong { color: #0a9f82 !important; font-size: 16px; letter-spacing: -.1px; text-shadow: 0 0 5px #49d5be, 0 0 14px #49d5be99; animation: location-save-text-glow 1.2s ease-in-out infinite alternate; }
+.location-save-celebration small { color: #168f84 !important; font-size: 11px; text-align: center; text-shadow: 0 0 7px #49d5be80; }
+.location-save-decor { position: absolute; width: 7px; height: 7px; border-radius: 50%; background: #49d5be; opacity: .7; animation: location-save-decor-in 700ms 180ms ease-out both; }
+.location-save-decor-left { top: 34px; left: 38px; box-shadow: 16px 30px 0 #168f84, 2px 58px 0 #9be8dc; }
+.location-save-decor-right { top: 46px; right: 38px; background: #168f84; box-shadow: -16px 30px 0 #49d5be, -3px 58px 0 #9be8dc; }
+@keyframes location-save-overlay-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes location-save-card-in { from { opacity: 0; transform: translateY(12px) scale(.94); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes location-save-check-in { from { opacity: 0; transform: scale(.5) rotate(-15deg); } to { opacity: 1; transform: scale(1) rotate(0); } }
+@keyframes location-save-decor-in { from { opacity: 0; transform: scale(.4); } to { opacity: .7; transform: scale(1); } }
+@keyframes location-save-text-glow { from { text-shadow: 0 0 5px #49d5be, 0 0 12px #49d5be70; } to { text-shadow: 0 0 9px #49d5be, 0 0 22px #49d5bec7; } }
+@media (prefers-reduced-motion: reduce) {
+  .location-save-celebration,
+  .location-save-celebration-card,
+  .location-save-check,
+  .location-save-decor,
+  .location-save-celebration strong { animation: none; }
+}
 .location-map-panel { display: flex; min-height: 550px; flex-direction: column; }
 .location-map-panel .property-map { min-height: 350px; flex: 1; }
 .map-country-tag { padding: 5px 9px; border-radius: 20px; background: #f1f7fc; color: #6483a0; font-size: 9px; font-weight: 600; }
@@ -3697,6 +3788,23 @@ h1 { color: #111d31; font-size: clamp(28px, 2.4vw, 36px); }
   margin: 18px 0 28px;
 }
 
+/* Keep the owner header's native select visually integrated with its dropdown. */
+.app-shell.owner-mode .topbar .property-select:focus-within { outline: 2px solid #49d5be; outline-offset: 2px; }
+.app-shell.owner-mode .topbar .property-select select {
+  width: auto;
+  max-width: 180px;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  box-shadow: none;
+  color: #e2ecf8;
+  text-overflow: clip;
+}
+@media (max-width: 768px) {
+  .app-shell.owner-mode .topbar .property-select select { max-width: 140px; }
+}
+
 .connected-property-list,
 .connected-financial-list {
   display: grid;
@@ -4367,6 +4475,43 @@ h1 { color: #111d31; font-size: clamp(28px, 2.4vw, 36px); }
 .app-shell.owner-mode.theme-dark .occupancy-progress span { background: linear-gradient(90deg, #168f84, #70dfcd); }
 .app-shell.owner-mode.theme-dark .mini-bars i.bar-highlight { background: #49d5be; }
 .app-shell.owner-mode.theme-dark .profit-sparkline path { stroke: #70dfcd; }
+.app-shell.owner-mode.theme-dark .chart-grid-lines i { border-top-color: #49d5be66; }
+.app-shell.owner-mode.theme-dark .income-line,
+.app-shell.owner-mode.theme-dark .expense-line { stroke: #49d5be; }
+.app-shell.owner-mode.theme-dark .chart-point { stroke: #49d5be; }
+.app-shell.owner-mode.theme-dark .chart-summary-divider { background: #49d5be80; }
+.app-shell.owner-mode.theme-dark thead { border-color: #49d5be66; }
+.app-shell.owner-mode.theme-dark td { border-bottom-color: #49d5be66; }
+.app-shell.owner-mode.theme-dark .settings-preview-row,
+.app-shell.owner-mode.theme-dark .notification-row { border-color: #49d5be66; }
+.app-shell.owner-mode.theme-dark .connected-payment-row { border-color: #49d5be66; }
+.app-shell.owner-mode.theme-dark .activity-item:not(:last-child) {
+  border-bottom-color: #49d5be66;
+  filter: drop-shadow(0 1px 4px #49d5be3b);
+}
+.app-shell.owner-mode.theme-dark .chart-grid-lines i {
+  box-shadow: 0 0 6px #49d5be45;
+}
+.app-shell.owner-mode.theme-dark .income-line,
+.app-shell.owner-mode.theme-dark .expense-line,
+.app-shell.owner-mode.theme-dark .profit-sparkline path {
+  filter: drop-shadow(0 0 3px #49d5beaa);
+}
+.app-shell.owner-mode.theme-dark .chart-point {
+  filter: drop-shadow(0 0 4px #49d5becc);
+}
+.app-shell.owner-mode.theme-dark thead,
+.app-shell.owner-mode.theme-dark .settings-preview-row,
+.app-shell.owner-mode.theme-dark .notification-row,
+.app-shell.owner-mode.theme-dark .connected-payment-row {
+  filter: drop-shadow(0 1px 4px #49d5be3b);
+}
+.app-shell.owner-mode.theme-dark td {
+  box-shadow: 0 1px 5px -3px #49d5be99;
+}
+.app-shell.owner-mode.theme-dark .chart-summary-divider {
+  box-shadow: 0 0 7px #49d5be80;
+}
 .app-shell.owner-mode.theme-dark .stat-icon { background: #12383b; color: #70dfcd; }
 .app-shell.owner-mode.theme-dark .status-pending { background: #49381f; color: #ffd58a; }
 .app-shell.owner-mode.theme-dark .status-accepted { background: #123b37; color: #9fe4c6; }
@@ -4421,6 +4566,28 @@ h1 { color: #111d31; font-size: clamp(28px, 2.4vw, 36px); }
     radial-gradient(ellipse at 5% 48%, #49d5be0c, transparent 30rem),
     #07131f;
   color: #f2f7fb;
+}
+
+/* Use one shared green line color across every owner workspace feature. */
+.app-shell.owner-mode,
+.connected-owner-shell {
+  --line: #49d5be66;
+  --connected-line: #49d5be66;
+  --connected-field-line: #49d5be66;
+}
+.app-shell.owner-mode.theme-dark,
+.connected-owner-shell.theme-dark {
+  --line: #49d5be66;
+  --connected-line: #49d5be66;
+  --connected-field-line: #49d5be66;
+}
+.app-shell.owner-mode :where(*),
+.connected-owner-shell :where(*) {
+  border-color: #49d5be66 !important;
+}
+.app-shell.owner-mode :where(.income-line, .expense-line, .chart-point, .profit-sparkline path),
+.connected-owner-shell :where(.income-line, .expense-line, .chart-point, .profit-sparkline path) {
+  stroke: #49d5be;
 }
 .verification-reviewer-content { width: min(100%, 1120px); margin: 0 auto; }
 .verification-reviewer-header {
@@ -5339,6 +5506,18 @@ h1 { color: #111d31; font-size: clamp(28px, 2.4vw, 36px); }
 }
 .app-shell.owner-mode.theme-dark .property-overview-card .button-secondary:hover { border-color: #49d5be99; background: #17443f; color: #effbf8; }
 
+/* Give the owner listing details the same subtle green glow as the Vacancy status. */
+.app-shell.owner-mode.theme-dark .listing-management-card .listing-management-content :is(.detail-eyebrow, h2, p) {
+  color: #ffffff;
+  text-shadow: none;
+}
+.app-shell.owner-mode.theme-dark .listing-management-card .amenity-chip {
+  border-color: #49d5be55;
+  background: #49d5be12;
+  color: #ffffff;
+  text-shadow: none;
+}
+
 /* Use the My Profile save button treatment for owner workspace actions. */
 .app-shell.owner-mode .button {
   min-height: 42px;
@@ -5386,8 +5565,170 @@ h1 { color: #111d31; font-size: clamp(28px, 2.4vw, 36px); }
   background: color-mix(in srgb, var(--boardly-accent) 78%, #07131f);
   color: var(--boardly-accent-foreground);
 }
+
+/* Match the Add Room card to the dark teal owner sign-up experience. */
+.app-shell.owner-mode.theme-dark .modal-card {
+  border-color: #7cdbc83d;
+  border-radius: 20px;
+  background: linear-gradient(145deg, #142b36ef, #0b1a27ef);
+  box-shadow: 0 28px 80px #02080db8, inset 0 1px #ffffff1a, 0 0 42px #49d5be0c;
+  color: #edf7f7;
+  backdrop-filter: blur(24px) saturate(140%);
+}
+.app-shell.owner-mode .modal-heading { border-color: #ffffff18; }
+.app-shell.owner-mode .modal-eyebrow { color: #70dfcd; }
+.app-shell.owner-mode .modal-heading h2,
+.app-shell.owner-mode .modal-form > label,
+.app-shell.owner-mode .form-row > label,
+.app-shell.owner-mode .demo-room-photo-label { color: #d2e0e5; }
+.app-shell.owner-mode .modal-close {
+  background: #ffffff12;
+  color: #c4d3de;
+}
+.app-shell.owner-mode .modal-close:hover { background: #49d5be20; color: #70dfcd; }
+.app-shell.owner-mode .modal-form input,
+.app-shell.owner-mode .modal-form select {
+  border-color: #ffffff24;
+  background: #071721b8;
+  color: #edf7f7;
+  box-shadow: inset 0 1px #ffffff08;
+}
+.app-shell.owner-mode .modal-form input:focus,
+.app-shell.owner-mode .modal-form select:focus {
+  border-color: #49d5be;
+  box-shadow: 0 0 0 3px #49d5be24, inset 0 1px #ffffff0a;
+}
+.app-shell.owner-mode .modal-form input::placeholder { color: #91a6b4; }
+.app-shell.owner-mode .modal-card .amenity-fieldset {
+  border-color: #ffffff25;
+  background: #07172155;
+}
+.app-shell.owner-mode .modal-card .amenity-fieldset legend,
+.app-shell.owner-mode .modal-card .amenity-checkbox { color: #c4d3de; }
+.app-shell.owner-mode .modal-card .amenity-fieldset legend span,
+.app-shell.owner-mode .modal-card .form-hint { color: #91a6b4; }
+.app-shell.owner-mode .modal-card .button-primary {
+  border-color: #49d5be;
+  background: linear-gradient(130deg, #168f84, #12696d);
+  box-shadow: 0 8px 24px #0ac3a52b, inset 0 1px #ffffff24;
+  color: #f2fffc;
+}
+.app-shell.owner-mode .modal-card .button-primary:hover {
+  border-color: #8cf0df;
+  background: linear-gradient(130deg, #179c90, #16827e);
+  box-shadow: 0 10px 28px #0ac3a544, inset 0 1px #ffffff30;
+}
+.app-shell.owner-mode .modal-card .button-secondary {
+  border-color: #ffffff24;
+  background: #ffffff0d;
+  color: #c4d3de;
+}
+.app-shell.owner-mode .modal-card .button-secondary:hover {
+  border-color: #49d5be88;
+  background: #49d5be12;
+  color: #70dfcd;
+}
+.app-shell.owner-mode .modal-card .demo-room-photo-picker {
+  border-color: #ffffff30;
+  background: #071721b8;
+}
+.app-shell.owner-mode .modal-card .demo-room-photo-picker:hover {
+  border-color: #49d5be;
+  background: #0b2730;
+}
+.app-shell.owner-mode .modal-card .demo-room-photo-picker:focus-within { outline-color: #49d5be4d; }
+.app-shell.owner-mode .modal-card .demo-room-photo-icon { background: #49d5be20; color: #70dfcd; }
+.app-shell.owner-mode .modal-card .demo-room-photo-copy strong { color: #edf7f7; }
+.app-shell.owner-mode .modal-card .demo-room-photo-copy small,
+.app-shell.owner-mode .modal-card .demo-room-photo-help,
+.app-shell.owner-mode .modal-card .demo-room-photo-label small { color: #91a6b4; }
+.app-shell.owner-mode .modal-card .demo-room-photo-button {
+  border-color: #49d5be55;
+  background: #49d5be12;
+  color: #70dfcd;
+}
+.app-shell.owner-mode.theme-dark .modal-card :is(h1, h2, h3, h4, strong, label, dt, dd, legend, .amenity-checkbox span, .demo-room-photo-label) {
+  color: #ffffff;
+}
+.app-shell.owner-mode.theme-dark .add-room-modal-card :is(h1, h2, h3, h4, strong, label, legend, span, p, small, button) {
+  color: #ffffff;
+}
+.app-shell.owner-mode.theme-dark .add-room-modal-card input,
+.app-shell.owner-mode.theme-dark .add-room-modal-card select,
+.app-shell.owner-mode.theme-dark .add-room-modal-card input::placeholder {
+  color: #ffffff;
+}
+
+/* Payment statuses use distinct, lightweight chips that fit the owner table. */
+.app-shell.owner-mode .owner-payments-list .status-pill {
+  min-width: 86px;
+  justify-content: center;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .01em;
+}
+.app-shell.owner-mode .owner-payments-list .status-pill i {
+  width: 6px;
+  height: 6px;
+}
+.app-shell.owner-mode .owner-payments-list .status-pill.paid {
+  border-color: #7fbd96;
+  background: #e5f6ea;
+  color: #267247;
+}
+.app-shell.owner-mode .owner-payments-list .status-pill.due-soon {
+  border-color: #e1bd76;
+  background: #fff6df;
+  color: #9a6817;
+}
+.app-shell.owner-mode .owner-payments-list .status-pill.overdue {
+  border-color: #df988d;
+  background: #fff0ed;
+  color: #a84439;
+}
 .connected-owner-shell .connected-owner-main .button:disabled,
 .connected-owner-shell .connected-owner-header .button:disabled { cursor: not-allowed; opacity: .58; transform: none; }
+
+/* Keep the assistant conversation in a true dark-blue mode inside the owner theme. */
+.app-shell.owner-mode.theme-dark .assistant-panel {
+  border-color: #3b82f666;
+  background: #081321;
+  color: #e6f0ff;
+  box-shadow: 0 24px 72px #02080eb0, 0 0 0 4px #3b82f626;
+}
+.app-shell.owner-mode.theme-dark .assistant-panel .assistant-header { border-bottom-color: #3b82f638; background: #0b192a; }
+.app-shell.owner-mode.theme-dark .assistant-panel .assistant-title strong { color: #eef6ff; text-shadow: 0 0 8px #3b82f680; }
+.app-shell.owner-mode.theme-dark .assistant-panel .assistant-messages { background: radial-gradient(ellipse at top right, #12345a 0, transparent 37%), #07111e; }
+.app-shell.owner-mode.theme-dark .assistant-panel .assistant-speaker { color: #8fc2ff; }
+.app-shell.owner-mode.theme-dark .assistant-panel .assistant-message p { border-color: #315b86; background: linear-gradient(145deg, #153454, #102842); color: #e6f0ff; text-shadow: 0 0 4px #3b82f645; }
+.app-shell.owner-mode.theme-dark .assistant-panel .assistant-message.owner p { border-color: #60a5fa; background: linear-gradient(145deg, #2563eb, #1d4ed8); color: #fff; text-shadow: 0 0 6px #93c5fd70; }
+.app-shell.owner-mode.theme-dark .assistant-panel .assistant-suggestions > span { color: #8fc2ff; text-shadow: 0 0 6px #3b82f666; }
+.app-shell.owner-mode.theme-dark .assistant-panel .assistant-suggestions button { border-color: #315b86; background: #102842; color: #dbeafe; box-shadow: 0 0 7px #3b82f61c; }
+.app-shell.owner-mode.theme-dark .assistant-panel .assistant-suggestions button svg { color: #60a5fa; }
+.app-shell.owner-mode.theme-dark .assistant-panel .assistant-suggestions button b { color: #93c5fd; }
+.app-shell.owner-mode.theme-dark .assistant-panel .assistant-suggestions button:hover { border-color: #60a5fa; background: #153b63; color: #fff; }
+.app-shell.owner-mode.theme-dark .assistant-panel .assistant-input { border-color: #315b86; background: #102842; box-shadow: 0 0 10px #3b82f61c; }
+.app-shell.owner-mode.theme-dark .assistant-panel .assistant-input:focus-within { border-color: #60a5fa; box-shadow: 0 0 0 3px #3b82f633, 0 0 12px #3b82f624; }
+.app-shell.owner-mode.theme-dark .assistant-panel .assistant-input input { background: transparent; color: #e6f0ff; }
+.app-shell.owner-mode.theme-dark .assistant-panel .assistant-input input::placeholder { color: #8bb7e8; }
+.app-shell.owner-mode.theme-dark .assistant-panel .assistant-input button { background: #2563eb; color: #fff; box-shadow: 0 0 8px #3b82f655; }
+.app-shell.owner-mode.theme-dark .assistant-panel .assistant-input button:disabled { background: #1e3550; color: #7190ad; }
+
+/* Keep owner pages visually clean by removing non-functional decorative icons. */
+.app-shell.owner-mode .stat-icon,
+.app-shell.owner-mode .activity-icon,
+.app-shell.owner-mode .help-icon,
+.app-shell.owner-mode .preview-plan-gate-icon { display: none; }
+
+.app-shell.owner-mode .stat-heading > span:first-child {
+  color: #70dfcd !important;
+  font-size: 15px;
+  font-weight: 650;
+  text-shadow: 0 0 6px #49d5be80, 0 0 13px #49d5be45;
+}
 
 /* Renter discovery cards follow the owner room-card navy and teal style. */
 .app-shell:not(.owner-mode).theme-dark .listing-card {

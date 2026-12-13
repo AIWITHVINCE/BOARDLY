@@ -93,7 +93,7 @@ export default function OwnerProfile({ email }: { email: string }) {
         </dl>
       </section>
       <section className="owner-profile-card owner-profile-contact-card" aria-labelledby="owner-profile-contact-heading">
-        <div className="owner-profile-card-heading"><span className="owner-profile-card-icon phone-icon" aria-hidden="true">☎</span><div><h2 id="owner-profile-contact-heading">Contact number</h2><p>Keep your owner contact information current.</p></div></div>
+        <div className="owner-profile-card-heading"><span className="owner-profile-card-icon phone-icon" aria-hidden="true">TEL</span><div><h2 id="owner-profile-contact-heading">Contact number</h2><p>Keep your owner contact information current.</p></div></div>
         <form className="connected-owner-profile-phone" onSubmit={(event) => { event.preventDefault(); void savePhone() }}>
           <label htmlFor="owner-profile-phone">Phone number</label>
           <input id="owner-profile-phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="+639171234567" pattern="\+[1-9][0-9]{1,14}" title="Use an international phone number, such as +639171234567." value={phoneNumber} onChange={(event) => setPhoneNumber(event.target.value)} maxLength={16} required />

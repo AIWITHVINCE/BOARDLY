@@ -225,6 +225,7 @@ export default function OwnerPropertySetup() {
   const [uploadingRoomId, setUploadingRoomId] = useState<string | null>(null)
   const [propertyLoadError, setPropertyLoadError] = useState('')
   const [loading, setLoading] = useState(true)
+  const [showPropertyForm, setShowPropertyForm] = useState(false)
 
   useEffect(() => {
     let isCurrent = true
@@ -234,6 +235,7 @@ export default function OwnerPropertySetup() {
           if (!isCurrent) return
           setProperties(response.items)
           setPropertyLoadError('')
+          setShowPropertyForm((current) => current || response.items.length === 0)
           setRoomForm((current) => current.property_id && response.items.some((property) => property.id === current.property_id)
             ? current
             : { ...current, property_id: response.items[0]?.id ?? '' })
@@ -293,6 +295,8 @@ export default function OwnerPropertySetup() {
       setPropertyForm(initialPropertyForm)
       setPropertyImage(null)
       setPropertyMessage(`Property created: ${createdProperty.name}`)
+      setShowPropertyForm(false)
+      setRoomMessage(`Ready to add rooms to ${createdProperty.name}.`)
     } catch (error) {
       setPropertyMessage(formatUserError(error, 'Could not create the property. Please check the details and try again.'))
     }
@@ -461,10 +465,11 @@ export default function OwnerPropertySetup() {
           <h2>Owner property setup</h2>
           <p className="owner-muted-copy" style={{ margin: '0.25rem 0 0' }}>Create and manage your persistent property and room records.</p>
         </div>
+        <button type="button" className="button button-primary" onClick={() => { setShowPropertyForm(true); setPropertyMessage('') }}>Add property</button>
       </div>
 
       <div style={{ display: 'grid', gap: '1.25rem', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', marginTop: '1rem' }}>
-        <form aria-label="Create property form" onSubmit={handlePropertySubmit} style={{ display: 'grid', gap: '0.8rem' }}>
+        {showPropertyForm && <form aria-label="Create property form" onSubmit={handlePropertySubmit} style={{ display: 'grid', gap: '0.8rem' }}>
           <h3 style={{ margin: 0 }}>Create property</h3>
           <div style={{ display: 'grid', gap: '0.75rem', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
             <input name="name" value={propertyForm.name} onChange={handlePropertyFieldChange} placeholder="Property name" required />
@@ -485,7 +490,8 @@ export default function OwnerPropertySetup() {
           <AmenityChoices legend="Property amenities" options={propertyAmenityOptions} selected={propertyForm.amenities} onChange={(amenities) => setPropertyForm((current) => ({ ...current, amenities }))} />
           <button type="submit" className="button button-primary" disabled={loading}>Create property</button>
           {propertyMessage && <div className="storage-notice" role="status">{propertyMessage}</div>}
-        </form>
+          <button type="button" className="button button-secondary" onClick={() => { setShowPropertyForm(false); setPropertyForm(initialPropertyForm); setPropertyImage(null); setPropertyMessage('') }}>Cancel</button>
+        </form>}
 
         <form aria-label="Create room form" onSubmit={handleRoomSubmit} style={{ display: 'grid', gap: '0.8rem' }}>
           <h3 style={{ margin: 0 }}>Add room</h3>

@@ -94,6 +94,20 @@ type PropertyLocation = {
   longitude: number
 }
 
+type PreviewProperty = {
+  id: string
+  name: string
+  address: string
+  barangay: string
+  city: string
+  province: string
+  postalCode: string
+  amenities: string[]
+  curfew: string
+  genderPolicy: GenderPolicy
+  rooms: Room[]
+}
+
 type GenderPolicy = 'All genders' | 'Men only' | 'Women only' | 'Separate rooms for men and women'
 
 type AppearanceTheme = 'dark'
@@ -198,9 +212,10 @@ type DashboardData = {
 }
 
 type ModalState =
+  | { type: 'property' }
   | { type: 'tenant' }
   | { type: 'room' }
-  | { type: 'expense' }
+  | { type: 'expense'; expense?: Expense }
   | { type: 'payment'; tenant: Tenant }
   | { type: 'room-status'; room: Room }
   | null
@@ -219,7 +234,7 @@ const initialTenants: Tenant[] = [
   { name: 'Ella Mendoza', initials: 'EM', room: 'Room 15', amount: 7000, dueDate: sampleDate(12), status: 'Paid', presence_status: 'at_property', color: 'peach' },
   { name: 'Liam Flores', initials: 'LF', room: 'Room 18', amount: 8000, dueDate: sampleDate(15), status: 'Due soon', presence_status: 'away', color: 'lavender' },
   { name: 'Mia Bautista', initials: 'MB', room: 'Room 20', amount: 7500, dueDate: sampleDate(17), status: 'Paid', presence_status: 'at_property', color: 'mint' },
-  { name: 'Ethan Lim', initials: 'EL', room: 'Room 22', amount: 8000, dueDate: sampleDate(20), status: 'Paid', presence_status: 'at_home', color: 'blue' },
+  { name: 'Ethan Lim', initials: 'EL', room: 'Room 22', amount: 8000, dueDate: sampleDate(-2), status: 'Overdue', presence_status: 'at_home', color: 'blue' },
   { name: 'Grace Navarro', initials: 'GN', room: 'Room 05', amount: 7000, dueDate: sampleDate(22), status: 'Paid', presence_status: 'at_property', color: 'lavender' },
   { name: 'Daniel Reyes', initials: 'DR', room: 'Room 01', amount: 6500, dueDate: sampleDate(24), status: 'Paid', presence_status: 'at_property', color: 'blue' },
 ]
@@ -258,6 +273,34 @@ const initialLocation: PropertyLocation = {
   postalCode: '6000',
   latitude: 10.3171,
   longitude: 123.9003,
+}
+
+const demoMapLocations: Array<Omit<PropertyLocation, 'address' | 'latitude' | 'longitude'> & {
+  cityCenter: [number, number]
+  addressLabel: string
+}> = [
+  { barangay: 'Kamputhaw', city: 'Cebu City', province: 'Cebu', postalCode: '6000', cityCenter: [10.3157, 123.8854], addressLabel: 'Cebu City map location' },
+  { barangay: 'Poblacion', city: 'Tandag City', province: 'Surigao del Sur', postalCode: '8300', cityCenter: [9.0783, 126.1989], addressLabel: 'Tandag City map location' },
+  { barangay: 'Poblacion', city: 'Makati City', province: 'Metro Manila', postalCode: '1200', cityCenter: [14.5547, 121.0244], addressLabel: 'Makati City map location' },
+  { barangay: 'Poblacion', city: 'Davao City', province: 'Davao del Sur', postalCode: '8000', cityCenter: [7.0731, 125.6110], addressLabel: 'Davao City map location' },
+]
+
+function getLocationDetailsFromMap(latitude: number, longitude: number): PropertyLocation {
+  const nearestLocation = demoMapLocations.reduce((nearest, candidate) => {
+    const nearestDistance = Math.hypot(nearest.cityCenter[0] - latitude, nearest.cityCenter[1] - longitude)
+    const candidateDistance = Math.hypot(candidate.cityCenter[0] - latitude, candidate.cityCenter[1] - longitude)
+    return candidateDistance < nearestDistance ? candidate : nearest
+  })
+
+  return {
+    address: nearestLocation.addressLabel,
+    barangay: nearestLocation.barangay,
+    city: nearestLocation.city,
+    province: nearestLocation.province,
+    postalCode: nearestLocation.postalCode,
+    latitude,
+    longitude,
+  }
 }
 
 const propertyAmenityOptions = ['CCTV', 'Free Wi-Fi', 'Laundry area', 'Kitchen access', 'Parking', 'Study area', '24/7 water', 'Generator']
@@ -413,7 +456,7 @@ const previewNavFeatures: Partial<Record<string, OwnerPlanFeature>> = {
 function PreviewPlanGate({ feature, plan, onViewPlans }: { feature: OwnerPlanFeature; plan: OwnerPlanCode; onViewPlans: () => void }) {
   const requiredPlan = minimumPlanForFeature(feature)
   return <section className="panel preview-plan-gate" aria-labelledby="preview-plan-gate-title">
-    <span className="preview-plan-gate-icon" aria-hidden="true">✦</span>
+    <span className="preview-plan-gate-icon" aria-hidden="true"><Icon name="sparkles" size={22} /></span>
     <span className="detail-eyebrow">{ownerPlanNames[requiredPlan].toUpperCase()} FEATURE</span>
     <h1 id="preview-plan-gate-title">Included with {ownerPlanNames[requiredPlan]}</h1>
     <p>This sample workspace is using the {ownerPlanNames[plan]} plan. Compare plans to preview this feature.</p>
@@ -611,7 +654,7 @@ function ConnectedOwnerDashboard({ planCode }: { planCode: OwnerPlanCode }) {
     <section className="stats-grid" aria-label="Live property summary">
       <article className="stat-card"><div className="stat-heading"><span>Occupancy</span><span className="stat-icon icon-lilac"><Icon name="door" size={17} /></span></div><div className="stat-value">{occupancy}<span className="stat-unit">%</span></div><div className="stat-foot"><span>{occupiedRooms} occupied</span><span className="stat-foot-end">{totalRooms} total rooms</span></div></article>
       <article className="stat-card"><div className="stat-heading"><span>Rent received</span><span className="stat-icon icon-green"><Icon name="receipt" size={17} /></span></div><div className="stat-value money">{money(summary?.rent_received_net)}</div><div className="stat-foot"><span>Cash basis</span><span className="stat-foot-end">This period</span></div></article>
-      {planCode !== 'free' && <><article className="stat-card"><div className="stat-heading"><span>Outstanding</span><span className="stat-icon icon-amber"><Icon name="clock" size={17} /></span></div><div className="stat-value money">{money(summary?.outstanding_as_of_end)}</div><div className="stat-foot"><span>{money(summary?.overdue_as_of_end)} overdue</span><span className="stat-foot-end">Needs follow-up</span></div></article>
+      {planCode !== 'free' && <><article className="stat-card"><div className="stat-heading"><span>Outstanding</span><span className="stat-icon icon-amber"><Icon name="clock" size={17} /></span></div><div className="stat-value money">{money(summary?.outstanding_as_of_end)}</div><div className="stat-foot"><span>{money(summary?.overdue_as_of_end)} overdue</span></div></article>
       <article className="stat-card"><div className="stat-heading"><span>Net cash result</span><span className="stat-icon icon-green"><Icon name="chart" size={17} /></span></div><div className="stat-value money">{money(summary?.net_cash_result)}</div><div className="stat-foot"><span>{money(summary?.expenses_paid)} expenses</span><span className="stat-foot-end">This period</span></div></article></>}
     </section>
 
@@ -1003,7 +1046,7 @@ function AuthenticatedOwnerWorkspace({
       <div className="connected-owner-sidebar-spacer" />
     </aside>
     <main className="connected-owner-main" id="connected-dashboard">
-      <header className="connected-owner-header"><div><span className="eyebrow">AUTHENTICATED OWNER WORKSPACE</span><strong>Boardly owner workspace</strong><span className="connected-owner-section-title">{activeSection}</span></div><details className="connected-owner-account-menu"><summary><span className="avatar owner-avatar">{session.email.slice(0, 2).toUpperCase()}</span><span className="connected-owner-account-copy"><strong>{session.email}</strong><small>{ownerPlanNames[planCode]} plan · {session.is_verified ? 'Verified owner' : 'Owner account'}</small></span><Icon name="chevron" size={15} /></summary><div className="connected-owner-account-dropdown"><button type="button" onClick={(event) => { setActiveSection('Profile'); event.currentTarget.closest('details')?.removeAttribute('open') }}><Icon name="users" size={16} />Profile</button><button type="button" onClick={(event) => { setActiveSection('Settings'); event.currentTarget.closest('details')?.removeAttribute('open') }}><Icon name="settings" size={16} />Settings</button><div className="connected-owner-menu-divider" /><button className="is-logout" type="button" onClick={() => void handleLogout()}><span aria-hidden="true">↪</span>Log out</button></div></details></header>
+      <header className="connected-owner-header"><div><span className="eyebrow">AUTHENTICATED OWNER WORKSPACE</span><strong>Boardly owner workspace</strong><span className="connected-owner-section-title">{activeSection}</span></div><details className="connected-owner-account-menu"><summary><span className="avatar owner-avatar">{session.email.slice(0, 2).toUpperCase()}</span><span className="connected-owner-account-copy"><strong>{session.email}</strong><small>{ownerPlanNames[planCode]} plan · {session.is_verified ? 'Verified owner' : 'Owner account'}</small></span><Icon name="chevron" size={15} /></summary><div className="connected-owner-account-dropdown"><button type="button" onClick={(event) => { setActiveSection('Profile'); event.currentTarget.closest('details')?.removeAttribute('open') }}><Icon name="users" size={16} />Profile</button><button type="button" onClick={(event) => { setActiveSection('Settings'); event.currentTarget.closest('details')?.removeAttribute('open') }}><Icon name="settings" size={16} />Settings</button><div className="connected-owner-menu-divider" /><button className="is-logout" type="button" onClick={() => void handleLogout()}>Log out</button></div></details></header>
       {logoutError && <p role="alert" className="connected-owner-alert">{logoutError}</p>}
       {activeSection === 'Dashboard' && <ConnectedOwnerDashboard planCode={planCode} />}
       {activeSection === 'Properties & rooms' && <OwnerPropertySetup />}
@@ -1057,6 +1100,20 @@ function App() {
   const [activeNav, setActiveNav] = useState('Dashboard')
   const [previewPlan, setPreviewPlan] = useState<OwnerPlanCode>('free')
   const [dashboardData, setDashboardData] = useState(loadDashboardData)
+  const [previewProperties, setPreviewProperties] = useState<PreviewProperty[]>(() => [{
+    id: 'maple-house',
+    name: 'Boardly Residence',
+    address: dashboardData.location.address,
+    barangay: dashboardData.location.barangay,
+    city: dashboardData.location.city,
+    province: dashboardData.location.province,
+    postalCode: dashboardData.location.postalCode,
+    amenities: dashboardData.propertyAmenities,
+    curfew: dashboardData.curfew,
+    genderPolicy: dashboardData.genderPolicy,
+    rooms: dashboardData.rooms,
+  }])
+  const [selectedPreviewPropertyId, setSelectedPreviewPropertyId] = useState('maple-house')
   const [appMode, setAppMode] = useState<'owner' | 'renter'>('owner')
   const [appearance, setAppearance] = useState(loadAppearancePreference)
   const [savedAppearance, setSavedAppearance] = useState(loadAppearancePreference)
@@ -1072,6 +1129,7 @@ function App() {
   const [roomPhotoDraft, setRoomPhotoDraft] = useState<File | null>(null)
   const [roomPhotoDraftUrl, setRoomPhotoDraftUrl] = useState<string | null>(null)
   const [notice, setNotice] = useState('')
+  const [locationSaveCelebration, setLocationSaveCelebration] = useState(false)
   const [assistantOpen, setAssistantOpen] = useState(false)
   const [assistantDraft, setAssistantDraft] = useState('')
   const [assistantMessages, setAssistantMessages] = useState<AssistantMessage[]>([
@@ -1289,10 +1347,15 @@ function App() {
     setClosureReceipt(requestId)
   }, [])
 
-  const allPreviewRooms = dashboardData.rooms
+  const selectedPreviewProperty = previewProperties.find((property) => property.id === selectedPreviewPropertyId) ?? previewProperties[0]
+  const isPrimaryPreviewProperty = selectedPreviewProperty?.id === 'maple-house'
+  const allPreviewRooms = isPrimaryPreviewProperty ? dashboardData.rooms : (selectedPreviewProperty?.rooms ?? [])
   const rooms = appMode === 'owner' && previewPlan === 'free' ? allPreviewRooms.slice(0, 5) : allPreviewRooms
-  const tenants = dashboardData.tenants.filter((tenant) => appMode !== 'owner' || previewPlan !== 'free' || rooms.some((room) => room.name === tenant.room))
-  const expenses = previewPlan === 'free' && appMode === 'owner' ? [] : dashboardData.expenses
+  const tenants = isPrimaryPreviewProperty
+    ? dashboardData.tenants.filter((tenant) => appMode !== 'owner' || previewPlan !== 'free' || rooms.some((room) => room.name === tenant.room))
+    : []
+  const expenses = !isPrimaryPreviewProperty ? [] : previewPlan === 'free' && appMode === 'owner' ? [] : dashboardData.expenses
+  const scopedPayments = isPrimaryPreviewProperty ? dashboardData.payments : []
   const visibleNavItems = appMode === 'owner'
     ? ownerNavItems.filter((item) => !previewNavFeatures[item.label] || canUseOwnerPlanFeature(previewPlan, previewNavFeatures[item.label]!))
     : renterNavItems
@@ -1301,7 +1364,7 @@ function App() {
   const pendingRequests = dashboardData.requests.filter((request) => request.status === 'Pending')
   const renterRequests = dashboardData.requests.filter((request) => request.renterName.toLowerCase() === renterName.trim().toLowerCase())
   const acceptedRenterRequests = renterRequests.filter((request) => request.status === 'Accepted')
-  const renterPayments = dashboardData.payments.filter((payment) => payment.renterName.toLowerCase() === renterName.trim().toLowerCase())
+  const renterPayments = scopedPayments.filter((payment) => payment.renterName.toLowerCase() === renterName.trim().toLowerCase())
   const renterDemoReceipts = dashboardData.demoReceipts.filter((receipt) => receipt.renterName.toLowerCase() === renterName.trim().toLowerCase())
   const currentPeriod = currentPaymentPeriod()
   const demoListings: MarketListing[] = [
@@ -1492,7 +1555,14 @@ function App() {
       genderPolicy: genderPolicyDraft,
     })
     setNotice('')
+    setLocationSaveCelebration(true)
   }
+
+  useEffect(() => {
+    if (!locationSaveCelebration) return undefined
+    const timeoutId = window.setTimeout(() => setLocationSaveCelebration(false), 3200)
+    return () => window.clearTimeout(timeoutId)
+  }, [locationSaveCelebration])
 
   const startConversation = (listing: MarketListing, name = renterName) => {
     const existing = dashboardData.conversations.find((conversation) =>
@@ -1713,6 +1783,16 @@ function App() {
     setNotice('Move-in confirmed. The renter is now linked to the owner’s tenant and rent records.')
   }
 
+  const deleteExpense = (expense: Expense) => {
+    if (!window.confirm(`Delete ${expense.item}? This removes the expense from this preview.`)) return
+    saveDashboardData({
+      ...dashboardData,
+      expenses: dashboardData.expenses.filter((item) => item.id !== expense.id),
+    })
+    closeModal()
+    setNotice(`Expense deleted: ${expense.item}`)
+  }
+
   const submitModal = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setModalError('')
@@ -1721,7 +1801,40 @@ function App() {
     const checkedValues = (name: string) => values.getAll(name).map(String)
     const amount = Number(value('amount'))
 
-    if (modal?.type === 'tenant') {
+    if (modal?.type === 'property') {
+      const name = value('propertyName')
+      const address = value('propertyAddress')
+      const barangay = value('propertyBarangay')
+      const city = value('propertyCity')
+      const province = value('propertyProvince')
+      const postalCode = value('propertyPostalCode')
+      const curfew = value('propertyCurfew')
+      const genderPolicy = value('propertyGenderPolicy') as GenderPolicy
+      if (!name || !address || !barangay || !city || !province || !postalCode) {
+        setModalError('Complete the property name and address details.')
+        return
+      }
+      if (previewProperties.some((property) => property.name.toLowerCase() === name.toLowerCase())) {
+        setModalError('A property with this name already exists.')
+        return
+      }
+      const propertyId = crypto.randomUUID()
+      setPreviewProperties((current) => [...current, {
+        id: propertyId,
+        name,
+        address,
+        barangay,
+        city,
+        province,
+        postalCode,
+        amenities: checkedValues('propertyAmenities'),
+        curfew,
+        genderPolicy,
+        rooms: [],
+      }])
+      setSelectedPreviewPropertyId(propertyId)
+      setNotice(`Property added: ${name}`)
+    } else if (modal?.type === 'tenant') {
       const name = value('name')
       const roomName = value('room')
       const room = rooms.find((item) => item.name === roomName)
@@ -1782,8 +1895,20 @@ function App() {
         setModalError('Enter an expense name and a valid amount.')
         return
       }
-      const expense: Expense = { id: crypto.randomUUID(), item, category: value('category'), date: value('date'), amount }
-      saveDashboardData({ ...dashboardData, expenses: [expense, ...dashboardData.expenses] })
+      const expense: Expense = {
+        id: modal.expense?.id ?? crypto.randomUUID(),
+        item,
+        category: value('category'),
+        date: value('date'),
+        amount,
+      }
+      saveDashboardData({
+        ...dashboardData,
+        expenses: modal.expense
+          ? dashboardData.expenses.map((item) => item.id === expense.id ? expense : item)
+          : [expense, ...dashboardData.expenses],
+      })
+      setNotice(modal.expense ? `Expense updated: ${expense.item}` : `Expense added: ${expense.item}`)
     } else if (modal?.type === 'payment') {
       const paidTenant = modal.tenant
       const linkedRequest = dashboardData.requests.find((request) => request.status === 'Accepted'
@@ -1802,8 +1927,8 @@ function App() {
         method: 'Owner-recorded sample',
       } : null
       const payments = nextPayment
-        ? [...dashboardData.payments.filter((payment) => payment.requestId !== nextPayment.requestId || payment.period !== nextPayment.period), nextPayment]
-        : dashboardData.payments
+        ? [...scopedPayments.filter((payment) => payment.requestId !== nextPayment.requestId || payment.period !== nextPayment.period), nextPayment]
+        : scopedPayments
       saveDashboardData({
         ...dashboardData,
         tenants: dashboardData.tenants.map((tenant) => tenant.name === paidTenant.name && tenant.room === paidTenant.room ? { ...tenant, status: 'Paid' } : tenant),
@@ -1988,8 +2113,8 @@ function App() {
             </button>
             {appMode === 'owner' && <label className="property-select">
               <span className="property-dot" />
-              <select aria-label="Select property" defaultValue="maple">
-                <option value="maple">Boardly Residence</option>
+              <select aria-label="Select property" value={selectedPreviewPropertyId} onChange={(event) => setSelectedPreviewPropertyId(event.target.value)}>
+                {previewProperties.map((property) => <option value={property.id} key={property.id}>{property.name}</option>)}
               </select>
               <Icon name="chevron" size={15} />
             </label>}
@@ -2006,12 +2131,21 @@ function App() {
 
         <div className="dashboard-content">
           {showNotice && <div className="storage-notice" role="status">{notice}</div>}
+          {locationSaveCelebration && activeNav === 'Property location' && <div className="location-save-celebration" role="status" aria-live="polite">
+            <div className="location-save-celebration-card">
+              <span className="location-save-check" aria-hidden="true"><Icon name="check" size={24} /></span>
+              <strong>Saved successfully</strong>
+              <small>Your property location details are updated.</small>
+              <span className="location-save-decor location-save-decor-left" aria-hidden="true" />
+              <span className="location-save-decor location-save-decor-right" aria-hidden="true" />
+            </div>
+          </div>}
           <div key={activeNav} className="page-motion">
           {showPreviewPlanGate ? <PreviewPlanGate feature={restrictedPreviewFeature!} plan={previewPlan} onViewPlans={exitOwnerPreview} /> : activeNav === 'Dashboard' && appMode === 'owner' && previewPlan === 'free' ? <BasicOwnerDashboard rooms={rooms} tenants={tenants} onNavigate={setActiveNav} /> : activeNav === 'Dashboard' ? <>
           <section className="welcome-row">
             <div>
-              <div className="eyebrow">{currentDayLabel()} <span className="eyebrow-spark">✳</span></div>
-              <h1>{currentGreeting()}, Jamie <span className="wave">✦</span></h1>
+              <div className="eyebrow">{currentDayLabel()}</div>
+              <h1>{currentGreeting()}, Jamie</h1>
               <p className="welcome-copy">Here’s what’s happening at your property today.</p>
             </div>
             <div className="header-buttons">
@@ -2024,25 +2158,25 @@ function App() {
             <article className="stat-card occupancy-card" id="rooms">
               <div className="stat-heading"><span>Occupancy</span><span className="stat-icon icon-lilac"><Icon name="door" size={17} /></span></div>
               <div className="stat-value">{Math.round(occupiedRoomCount / roomCount * 100)}<span className="stat-unit">%</span></div>
-              <div className="stat-foot"><span className="trend positive"><Icon name="arrow-up" size={14} /> 8.2%</span><span>vs. last month</span><span className="stat-foot-end">{occupiedRoomCount} of {roomCount} rooms</span></div>
+              <div className="stat-foot"><span>Current occupancy</span></div>
               <div className="occupancy-progress"><span style={{ width: `${occupiedRoomCount / roomCount * 100}%` }} /></div>
             </article>
             <article className="stat-card">
             <div className="stat-heading"><span>Monthly income</span><span className="stat-icon icon-green"><Icon name="receipt" size={17} /></span></div>
             <div className="stat-value money">{formatPeso(expectedRent)}</div>
-            <div className="stat-foot"><span className="trend positive"><Icon name="arrow-up" size={14} /> 12.5%</span><span>vs. last month</span><span className="stat-foot-end">Expected this month</span></div>
+            <div className="stat-foot"><span>Expected this month</span></div>
               <div className="mini-bars" aria-hidden="true"><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i className="bar-highlight" /><i /></div>
             </article>
             <article className="stat-card" id="payments">
               <div className="stat-heading"><span>Outstanding</span><span className="stat-icon icon-amber"><Icon name="clock" size={17} /></span></div>
               <div className="stat-value money">{formatPeso(outstandingRent)}</div>
-              <div className="stat-foot"><span className="trend caution">{tenants.filter((tenant) => tenant.status !== 'Paid').length} payments</span><span>need your attention</span><span className="stat-foot-end">Needs follow-up</span></div>
+              <div className="stat-foot"><span>{tenants.filter((tenant) => tenant.status !== 'Paid').length} payments</span></div>
               <div className="outstanding-line"><span /><span /><span /><span /><span /><span /><span /><span /><span /><span /><span /><span /></div>
             </article>
             <article className="stat-card profit-card" id="expenses">
               <div className="stat-heading"><span>Est. net profit</span><span className="stat-icon icon-blue"><Icon name="chart" size={17} /></span></div>
               <div className="stat-value money">{formatPeso(expectedRent - monthlyExpenses)}</div>
-              <div className="stat-foot"><span className="trend positive"><Icon name="arrow-up" size={14} /> 9.3%</span><span>vs. last month</span><span className="stat-foot-end">{formatPeso(monthlyExpenses)} in expenses</span></div>
+              <div className="stat-foot"><span>{formatPeso(monthlyExpenses)} in expenses</span></div>
               <div className="profit-sparkline" aria-hidden="true"><svg viewBox="0 0 240 30" preserveAspectRatio="none"><path d="M0 24 C20 20 22 22 38 16 S60 18 77 13 100 19 117 11 138 16 154 8 180 13 198 6 219 11 240 2" /></svg></div>
             </article>
           </section>
@@ -2224,8 +2358,8 @@ function App() {
               </div>
             </section>
             <section className="panel section-panel preview-shared-receipts owner-payments-receipts">
-              <div className="panel-header"><div><h2>Shared renter receipts</h2><p>Owner-recorded sample receipts also appear in the linked renter’s My payments view.</p></div><span className="demo-tag">{dashboardData.payments.length} sample receipts</span></div>
-              {dashboardData.payments.length ? <div className="renter-payment-list">{[...dashboardData.payments].reverse().map((payment) => <article className="renter-payment-row" key={payment.id}><span className="payment-history-icon"><Icon name="receipt" size={17} /></span><div className="renter-payment-info"><strong>{payment.renterName}</strong><span>{payment.propertyName} · {payment.roomName} · {payment.period}</span><small>{payment.method} · {payment.paidAt}</small></div><strong className="renter-payment-amount">{formatPeso(payment.amount)}</strong><span className="request-status status-accepted">Recorded</span></article>)}</div> : <div className="empty-state"><strong>No sample receipts yet</strong><p>After a renter confirms move-in, mark their rent as paid to show the shared receipt here and in the renter preview.</p></div>}
+              <div className="panel-header"><div><h2>Shared renter receipts</h2><p>Owner-recorded sample receipts also appear in the linked renter’s My payments view.</p></div><span className="demo-tag">{scopedPayments.length} sample receipts</span></div>
+              {scopedPayments.length ? <div className="renter-payment-list">{[...scopedPayments].reverse().map((payment) => <article className="renter-payment-row" key={payment.id}><span className="payment-history-icon"><Icon name="receipt" size={17} /></span><div className="renter-payment-info"><strong>{payment.renterName}</strong><span>{payment.propertyName} · {payment.roomName} · {payment.period}</span><small>{payment.method} · {payment.paidAt}</small></div><strong className="renter-payment-amount">{formatPeso(payment.amount)}</strong><span className="request-status status-accepted">Recorded</span></article>)}</div> : <div className="empty-state"><strong>No sample receipts yet</strong><p>After a renter confirms move-in, mark their rent as paid to show the shared receipt here and in the renter preview.</p></div>}
             </section>
 
           </> : activeNav === 'Expenses' ? <>
@@ -2249,7 +2383,7 @@ function App() {
               <div className="table-scroll">
                 <table className="directory-table expense-table">
                   <thead><tr><th>EXPENSE</th><th>CATEGORY</th><th>DATE</th><th>AMOUNT</th><th><span className="sr-only">More options</span></th></tr></thead>
-                  <tbody>{visibleExpenses.map((expense) => <tr key={expense.item}><td><div className="expense-name"><span className="expense-row-icon"><Icon name={expense.category === 'Utilities' ? 'receipt' : expense.category === 'Maintenance' ? 'settings' : 'users'} size={16} /></span><strong>{expense.item}</strong></div></td><td><span className={`category-pill category-${expense.category.toLowerCase()}`}>{expense.category}</span></td><td>{expense.date}</td><td className="amount-cell">{formatPeso(expense.amount)}</td><td><button className="icon-button row-more" aria-label={`Filter by ${expense.category}`} type="button" onClick={() => setExpenseFilter(expense.category)}><Icon name="dots" /></button></td></tr>)}</tbody>
+                  <tbody>{visibleExpenses.map((expense) => <tr key={expense.id}><td><div className="expense-name"><span className="expense-row-icon"><Icon name={expense.category === 'Utilities' ? 'receipt' : expense.category === 'Maintenance' ? 'settings' : 'users'} size={16} /></span><strong>{expense.item}</strong></div></td><td><span className={`category-pill category-${expense.category.toLowerCase()}`}>{expense.category}</span></td><td>{expense.date}</td><td className="amount-cell">{formatPeso(expense.amount)}</td><td><button className="icon-button row-more" aria-label={`Edit or delete ${expense.item}`} type="button" onClick={() => openModal({ type: 'expense', expense })}><Icon name="dots" /></button></td></tr>)}</tbody>
                 </table>
               </div>
               <div className="table-caption">Showing {visibleExpenses.length} expenses · {currentMonthLabel()}</div>
@@ -2259,22 +2393,35 @@ function App() {
               eyebrow="YOUR BOARDING HOUSE"
               title="My Property"
               description="A clear overview of the place you manage and the details renters can see."
-              action={<button className="button button-primary" type="button" onClick={() => setActiveNav('Property location')}><Icon name="settings" size={16} /> Edit property details</button>}
+              action={<button className="button button-primary" type="button" onClick={() => openModal({ type: 'property' })}>Add another property</button>}
             />
             <section className="property-overview-grid">
               <article className="panel property-overview-card">
                 <div className="property-overview-mark"><Icon name="building" size={26} /></div>
                 <span className="detail-eyebrow">OWNER-MANAGED PROPERTY</span>
-                <h2>Boardly Residence</h2>
-                <p>{dashboardData.location.address}, {dashboardData.location.barangay}, {dashboardData.location.city}, {dashboardData.location.province}</p>
+                <h2>{selectedPreviewProperty?.name ?? 'Boardly Residence'}</h2>
+                <p>{selectedPreviewProperty?.address}, {selectedPreviewProperty?.barangay}, {selectedPreviewProperty?.city}, {selectedPreviewProperty?.province}</p>
                 <div className="property-overview-facts"><span><strong>{roomCount}</strong><small>Total rooms</small></span><span><strong>{occupiedRoomCount}</strong><small>Occupied</small></span><span><strong>{availableRoomCount}</strong><small>Vacant</small></span></div>
-                <button className="button button-secondary" type="button" onClick={() => setActiveNav('Property location')}><Icon name="map" size={16} /> Review address &amp; map pin</button>
+                <button className="button button-secondary" type="button" onClick={() => setActiveNav('Property location')}><Icon name="settings" size={16} /> Edit property details</button>
               </article>
-              <article className="panel property-overview-card">
+              <article className="panel property-overview-card house-details-card">
                 <div className="panel-header"><div><h2>House details</h2><p>Rules and facilities in your property profile</p></div><Icon name="shield" /></div>
-                <div className="property-rules-summary"><span><small>CURFEW</small><strong>{dashboardData.curfew}</strong></span><span><small>GENDER POLICY</small><strong>{dashboardData.genderPolicy}</strong></span></div>
-                <div className="listing-info-block"><div className="listing-info-heading"><Icon name="sparkles" size={15} /><strong>Amenities</strong></div><div className="amenity-chip-row">{dashboardData.propertyAmenities.map((amenity) => <span className="amenity-chip" key={amenity}>{amenity}</span>)}</div></div>
+                <div className="property-rules-summary"><span><small>CURFEW</small><strong>{selectedPreviewProperty?.curfew ?? dashboardData.curfew}</strong></span><span><small>GENDER POLICY</small><strong>{selectedPreviewProperty?.genderPolicy ?? dashboardData.genderPolicy}</strong></span></div>
+                <div className="listing-info-block"><div className="listing-info-heading"><Icon name="sparkles" size={15} /><strong>Amenities</strong></div><div className="amenity-chip-row">{(selectedPreviewProperty?.amenities ?? dashboardData.propertyAmenities).map((amenity) => <span className="amenity-chip" key={amenity}>{amenity}</span>)}</div></div>
               </article>
+              {previewProperties.filter((property) => property.id !== selectedPreviewProperty?.id).map((property) => [<article className="panel property-overview-card property-overview-card-secondary" key={property.id}>
+                <span className="detail-eyebrow">OWNER-MANAGED PROPERTY</span>
+                <h2>{property.name}</h2>
+                <p>{property.address}, {property.barangay}, {property.city}, {property.province} {property.postalCode}</p>
+                <div className="property-overview-facts"><span><strong>{property.rooms.length}</strong><small>Total rooms</small></span><span><strong>0</strong><small>Occupied</small></span><span><strong>{property.rooms.length}</strong><small>Vacant</small></span></div>
+                <div className="property-rules-summary"><span><small>CURFEW</small><strong>{property.curfew}</strong></span><span><small>GENDER POLICY</small><strong>{property.genderPolicy}</strong></span></div>
+                <div className="amenity-chip-row">{property.amenities.length ? property.amenities.map((amenity) => <span className="amenity-chip" key={amenity}>{amenity}</span>) : <span className="property-empty-detail">No amenities added</span>}</div>
+                <button className="button button-secondary" type="button" onClick={() => setActiveNav('Rooms')}>Manage rooms</button>
+              </article>, <article className="panel property-overview-card house-details-card" key={`${property.id}-details`}>
+                <div className="panel-header"><div><h2>House details</h2><p>Rules and facilities in your property profile</p></div><Icon name="shield" /></div>
+                <div className="property-rules-summary"><span><small>CURFEW</small><strong>{property.curfew}</strong></span><span><small>GENDER POLICY</small><strong>{property.genderPolicy}</strong></span></div>
+                <div className="listing-info-block"><div className="listing-info-heading"><Icon name="sparkles" size={15} /><strong>Amenities</strong></div><div className="amenity-chip-row">{property.amenities.length ? property.amenities.map((amenity) => <span className="amenity-chip" key={amenity}>{amenity}</span>) : <span className="property-empty-detail">No amenities added</span>}</div></div>
+              </article>])}
             </section>
           </> : activeNav === 'Financial Overview' ? <>
             <PageHeading
@@ -2325,12 +2472,12 @@ function App() {
                   <div className={`room-card-illustration room-illustration-vacant${room.imageUrl ? ' has-room-photo' : ''}`}>
                     {room.imageUrl && <img className="room-card-photo" src={room.imageUrl} alt={`${room.name} room`} onError={(event) => { event.currentTarget.parentElement?.classList.remove('has-room-photo'); event.currentTarget.remove() }} />}
                     <span className="room-card-door"><Icon name="door" size={27} /></span>
-                    <span className="status-pill room-status vacant"><i />Vacant</span>
+                    <span className="status-pill room-status vacant" aria-label="Room availability: available"><i />Available</span>
                   </div>
                   <div className="room-card-content vacancy-room-content">
                     <div className="room-card-title"><div><h3>{room.name}</h3><span>{room.type}</span></div></div>
                     <div className="vacancy-room-amenities"><span>AMENITIES</span><p>{room.amenities.join(' · ') || 'No amenities added'}</p></div>
-                    <div className="vacancy-room-rent"><span>Monthly rent</span><strong>{formatPeso(room.rent)}<small>/mo</small></strong></div>
+                    <div className="vacancy-room-rent"><span>Monthly rent</span><strong>{formatPeso(room.rent)}</strong></div>
                     <button className="button button-primary vacancy-room-update" type="button" onClick={() => openModal({ type: 'room-status', room })}>Update room</button>
                   </div>
                 </article>)}
@@ -2405,7 +2552,7 @@ function App() {
                   <label>Latitude<input type="number" step="any" value={locationDraft.latitude} onChange={(event) => setLocationDraft({ ...locationDraft, latitude: Number(event.target.value) })} /></label>
                   <label>Longitude<input type="number" step="any" value={locationDraft.longitude} onChange={(event) => setLocationDraft({ ...locationDraft, longitude: Number(event.target.value) })} /></label>
                 </div>
-                <p className="form-hint">Click the map or drag the pin to set your exact public location. OpenStreetMap map data is used.</p>
+                <p className="form-hint">Click the map or drag the pin to set your exact public location. The preview fills the nearby city details automatically.</p>
                 <div className="property-rules-editor">
                   <div className="property-rules-heading"><strong>Property amenities</strong><span>Shown to room seekers</span></div>
                   <div className="amenity-checkbox-grid">
@@ -2428,7 +2575,7 @@ function App() {
                   }}><option>All genders</option><option>Men only</option><option>Women only</option><option>Separate rooms for men and women</option></select></label>
                 </div>
                 <p className="form-hint">Set clear house rules so renters know what to expect before requesting a stay.</p>
-                <button className="button button-primary location-save-button" type="submit">Save sample details</button>
+                <button className="button button-primary location-save-button" type="submit">Save</button>
               </form>
               <section className="panel location-map-panel">
                 <div className="panel-header"><div><h2>Pin on the map</h2><p>Choose the boarding-house entrance or building.</p></div><span className="map-country-tag">Philippines</span></div>
@@ -2443,7 +2590,7 @@ function App() {
                   }]}
                   center={[locationDraft.latitude, locationDraft.longitude]}
                   editable
-                  onPositionChange={([latitude, longitude]) => setLocationDraft({ ...locationDraft, latitude, longitude })}
+                  onPositionChange={([latitude, longitude]) => setLocationDraft(getLocationDetailsFromMap(latitude, longitude))}
                 />
                 <div className="map-address-caption"><span className="map-address-icon"><Icon name="map" size={16} /></span><span><strong>{locationDraft.address}</strong><small>{locationDraft.barangay}, {locationDraft.city}, {locationDraft.province}</small></span></div>
               </section>
@@ -2600,7 +2747,7 @@ function App() {
             <section className="my-stays-list">
               {acceptedRenterRequests.length ? acceptedRenterRequests.map((request) => {
                 const tenant = tenants.find((item) => item.name.toLowerCase() === request.renterName.toLowerCase() && item.room === request.roomName)
-                const ownerRecordedPaid = dashboardData.payments.some((payment) => payment.requestId === request.id && payment.period === currentPeriod)
+                const ownerRecordedPaid = scopedPayments.some((payment) => payment.requestId === request.id && payment.period === currentPeriod)
                   || tenant?.status === 'Paid'
                 const demoReceiptThisPeriod = renterDemoReceipts.find((receipt) => receipt.requestId === request.id && receipt.period === currentPeriod)
                 const paidThisPeriod = ownerRecordedPaid || Boolean(demoReceiptThisPeriod)
@@ -2711,20 +2858,43 @@ function App() {
           </> : null}
           </div>
 
-          <footer className="dashboard-footer"><span>Made for better living <span className="footer-heart">♥</span></span><span>Boardly · {appMode === 'owner' ? 'Owner dashboard' : 'Room finder preview'}</span></footer>
+          <footer className="dashboard-footer"><span>Made for better living</span><span>Boardly · {appMode === 'owner' ? 'Owner dashboard' : 'Room finder preview'}</span></footer>
         </div>
         {modal && !(focusedRoomEditing && modal.type === 'room-status') && <div className="modal-backdrop">
-          <section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+          <section className={`modal-card${modal.type === 'room' ? ' add-room-modal-card' : ''}`} role="dialog" aria-modal="true" aria-labelledby="modal-title">
             <div className="modal-heading">
               <div>
                 <span className="modal-eyebrow">MAPLE HOUSE</span>
                 <h2 id="modal-title">
-                  {modal.type === 'tenant' ? 'Add a tenant' : modal.type === 'room' ? 'Add a room' : modal.type === 'expense' ? 'Add an expense' : modal.type === 'payment' ? 'Record rent payment' : 'Edit room details'}
+                  {modal.type === 'property' ? 'Add another property' : modal.type === 'tenant' ? 'Add a tenant' : modal.type === 'room' ? 'Add a room' : modal.type === 'expense' ? modal.expense ? 'Edit expense' : 'Add an expense' : modal.type === 'payment' ? 'Record rent payment' : 'Edit room details'}
                 </h2>
               </div>
               <button className="modal-close" type="button" aria-label="Close dialog" onClick={closeModal}>×</button>
             </div>
             <form className="modal-form" onSubmit={submitModal}>
+              {modal.type === 'property' && <>
+                <p className="form-hint">Add a second boarding house while keeping its details separate from Boardly Residence.</p>
+                <label>Property name<input name="propertyName" autoFocus required placeholder="e.g. Sunrise Boarding House" /></label>
+                <label>Address<input name="propertyAddress" required placeholder="House number and street" /></label>
+                <div className="form-row">
+                  <label>Barangay<input name="propertyBarangay" required placeholder="Barangay" /></label>
+                  <label>City / municipality<input name="propertyCity" required placeholder="City" /></label>
+                </div>
+                <div className="form-row">
+                  <label>Province<input name="propertyProvince" required placeholder="Province" /></label>
+                  <label>Postal code<input name="propertyPostalCode" required placeholder="Postal code" /></label>
+                </div>
+                <div className="form-row">
+                  <label>Curfew<select name="propertyCurfew" defaultValue="No curfew"><option>No curfew</option><option>9:00 PM</option><option>10:00 PM</option><option>11:00 PM</option><option>12:00 AM</option></select></label>
+                  <label>Gender policy<select name="propertyGenderPolicy" defaultValue="All genders"><option>All genders</option><option>Men only</option><option>Women only</option><option>Separate rooms for men and women</option></select></label>
+                </div>
+                <fieldset className="amenity-fieldset">
+                  <legend>Property amenities</legend>
+                  <div className="amenity-checkbox-grid">
+                    {propertyAmenityOptions.map((amenity) => <label className="amenity-checkbox" key={amenity}><input type="checkbox" name="propertyAmenities" value={amenity} /><span>{amenity}</span></label>)}
+                  </div>
+                </fieldset>
+              </>}
               {modal.type === 'tenant' && <>
                 <label>Tenant name<input name="name" autoFocus required placeholder="e.g. Alex Rivera" /></label>
                 <label>Assign vacant room<select name="room" required defaultValue=""><option value="" disabled>Select a room</option>{rooms.filter((room) => room.status === 'Vacant').map((room) => <option key={room.name} value={room.name}>Room {room.room_number} · {room.name}</option>)}</select></label>
@@ -2734,9 +2904,9 @@ function App() {
                 <label>Room name<input name="name" autoFocus required placeholder="e.g. Twin room" /></label>
                 <label>Room number<input name="roomNumber" required placeholder="e.g. 101" maxLength={32} /></label>
                 <div className="demo-room-photo-field">
-                  <span className="demo-room-photo-label">Room photo <small>Optional</small></span>
+                  <span className="demo-room-photo-label">Room photo</span>
                   <label className={`demo-room-photo-picker${roomPhotoDraftUrl ? ' has-image' : ''}`} htmlFor="demo-room-photo">
-                    {roomPhotoDraftUrl ? <img src={roomPhotoDraftUrl} alt="Selected room photo preview" /> : <span className="demo-room-photo-icon" aria-hidden="true">＋</span>}
+                    {roomPhotoDraftUrl ? <img src={roomPhotoDraftUrl} alt="Selected room photo preview" /> : <span className="demo-room-photo-icon" aria-hidden="true"><Icon name="plus" size={20} /></span>}
                     <span className="demo-room-photo-copy"><strong>{roomPhotoDraft ? roomPhotoDraft.name : 'Upload a photo for this room'}</strong><small>{roomPhotoDraft ? 'Photo ready to add to this room.' : 'Choose a clear image of the room.'}</small></span>
                     <span className="demo-room-photo-button">{roomPhotoDraft ? 'Change photo' : 'Browse photos'}</span>
                     <input id="demo-room-photo" name="roomPhoto" type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => { setRoomPhotoDraft(event.currentTarget.files?.[0] ?? null); event.currentTarget.value = '' }} />
@@ -2758,12 +2928,12 @@ function App() {
                 <p className="form-hint">New rooms are added as vacant and ready to rent.</p>
               </>}
               {modal.type === 'expense' && <>
-                <label>Expense name<input name="item" autoFocus required placeholder="e.g. Electricity bill" /></label>
+                <label>Expense name<input name="item" autoFocus required defaultValue={modal.expense?.item} placeholder="e.g. Electricity bill" /></label>
                 <div className="form-row">
-                  <label>Category<select name="category" defaultValue="Utilities"><option>Utilities</option><option>Maintenance</option><option>Services</option></select></label>
-                  <label>Amount<input name="amount" type="number" min="1" step="1" required placeholder="1250" /></label>
+                  <label>Category<select name="category" defaultValue={modal.expense?.category ?? 'Utilities'}><option>Utilities</option><option>Maintenance</option><option>Services</option></select></label>
+                  <label>Amount<input name="amount" type="number" min="1" step="1" required defaultValue={modal.expense?.amount} placeholder="1250" /></label>
                 </div>
-                <label>Date<input name="date" type="date" required defaultValue={localDate()} /></label>
+                <label>Date<input name="date" type="date" required defaultValue={modal.expense?.date ?? localDate()} /></label>
               </>}
               {modal.type === 'payment' && <div className="payment-confirmation">
                 <span className="payment-confirm-icon"><Icon name="receipt" size={21} /></span>
@@ -2786,9 +2956,10 @@ function App() {
               </>}
               {modalError && <p className="form-error" role="alert">{modalError}</p>}
               <div className="modal-actions">
+                {modal.type === 'expense' && modal.expense && <button className="button button-danger" type="button" onClick={() => deleteExpense(modal.expense!)}>Delete expense</button>}
                 <button className="button button-secondary" type="button" onClick={closeModal}>Cancel</button>
                 <button className="button button-primary" type="submit">
-                  {modal.type === 'payment' ? 'Update sample status' : 'Save to preview'}
+                  {modal.type === 'property' ? 'Add property' : modal.type === 'payment' ? 'Update sample status' : modal.type === 'expense' && modal.expense ? 'Save changes' : 'Save to preview'}
                 </button>
               </div>
             </form>
@@ -2896,7 +3067,7 @@ function App() {
               <div className="room-card-content room-card-content-revealed">
                 <div className="room-focus-heading"><div className="room-card-title"><div><h3>{focusedRoom.name}</h3><span>Room {focusedRoom.room_number} · {focusedRoom.type}</span></div><button className="icon-button row-more" aria-label={`Options for ${focusedRoom.name}`} type="button" onClick={() => { openModal({ type: 'room-status', room: focusedRoom }); setFocusedRoomEditing(true) }}><Icon name="dots" /></button></div><button className="room-focus-back-button" type="button" autoFocus={!focusedRoomEditing} onClick={closeRoomFocus}>← Back to rooms</button></div>
                 <div className="room-card-footer"><span>{focusedRoom.bed_count} bed{focusedRoom.bed_count === 1 ? '' : 's'} · {focusedRoom.tenant ?? 'Available to rent'}</span><strong>{formatPeso(focusedRoom.rent)}<small>/mo</small></strong></div>
-                {focusedRoom.amenities.length > 0 && <div className="room-card-amenities">{focusedRoom.amenities.slice(0, 2).map((amenity) => <span key={amenity}>{amenity}</span>)}{focusedRoom.amenities.length > 2 && <span>+{focusedRoom.amenities.length - 2}</span>}</div>}
+                {focusedRoom.amenities.length > 0 && <div className="room-card-amenities" aria-label="Room amenities">{focusedRoom.amenities.map((amenity) => <span key={amenity}>{amenity}</span>)}</div>}
                 {!focusedRoomEditing && <button className="room-edit-button" type="button" onClick={() => { openModal({ type: 'room-status', room: focusedRoom }); setFocusedRoomEditing(true) }}>Edit room &amp; amenities</button>}
               </div>
             </div>
