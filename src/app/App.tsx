@@ -1135,7 +1135,9 @@ function App() {
   const [assistantMessages, setAssistantMessages] = useState<AssistantMessage[]>([
     { id: 'welcome', role: 'assistant', text: 'Hi Jamie! I can help you get a quick read on Boardly Residence. What would you like to know?' },
   ])
-  const showNotice = Boolean(notice) && !(appMode === 'renter' && notice.toLowerCase().includes('preview opened'))
+  const showNotice = Boolean(notice)
+    && !notice.toLowerCase().includes('switched to the')
+    && !(appMode === 'renter' && notice.toLowerCase().includes('preview opened'))
   const [tenantSearch, setTenantSearch] = useState('')
   const [roomFilter, setRoomFilter] = useState('All rooms')
   const [expandedRoomName, setExpandedRoomName] = useState<string | null>(null)
@@ -1989,14 +1991,6 @@ function App() {
     setDashboardVisible(true)
   }
 
-  const switchPreviewRole = () => {
-    const nextMode = appMode === 'owner' ? 'renter' : 'owner'
-    setAppMode(nextMode)
-    setActiveNav(nextMode === 'owner' ? 'Stay requests' : 'Find a room')
-    setNotice(`Switched to the ${nextMode} preview. Sample requests and messages are shared in this browser session only.`)
-    scrollDemoContentToTop('smooth')
-  }
-
   const previewOwnerDashboard = (plan: OwnerPlanCode = 'free') => {
     scrollDemoContentToTop()
     setPreviewPlan(normalizeOwnerPlan(plan))
@@ -2108,9 +2102,6 @@ function App() {
       <main className="main-area" id="overview">
         <header className="topbar">
           <div className="topbar-actions">
-            <button className="preview-role-switch" type="button" onClick={switchPreviewRole}>
-              Switch to {appMode === 'owner' ? 'renter' : 'owner'} preview
-            </button>
             {appMode === 'owner' && <label className="property-select">
               <span className="property-dot" />
               <select aria-label="Select property" value={selectedPreviewPropertyId} onChange={(event) => setSelectedPreviewPropertyId(event.target.value)}>

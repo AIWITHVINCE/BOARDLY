@@ -351,9 +351,6 @@
   align-items: center;
   gap: 10px;
 }
-.preview-role-switch { min-height: 36px; padding: 0 12px; border: 1px solid #d8e2dc; border-radius: 9px; background: #f4f8f5; color: #315d43; cursor: pointer; font: inherit; font-size: 12px; font-weight: 700; white-space: nowrap; }
-.preview-role-switch:hover { border-color: #8fb69a; background: #edf6ef; }
-.preview-role-switch:focus-visible { outline: 3px solid #28785c55; outline-offset: 2px; }
 
 .property-select {
   display: flex;
@@ -3615,8 +3612,6 @@ h1 { color: #111d31; font-size: clamp(28px, 2.4vw, 36px); }
 .profile-preview-sample-note { margin: 16px 0 0; padding: 11px 13px; border: 1px solid #e2e9e1; border-radius: 10px; background: #f7faf6; color: #5a6a5d; font-size: 12px; line-height: 1.55; }
 .app-shell.theme-dark .profile-preview-sample-badge { border-color: #355744; background: #1d3527; color: #a6ddb5; }
 .app-shell.theme-dark .profile-preview-sample-note { border-color: #34483b; background: #17261d; color: #b9cbbd; }
-.app-shell.theme-dark .preview-role-switch { border-color: #355744; background: #1d3527; color: #b8dfc2; }
-.app-shell.theme-dark .preview-role-switch:hover { border-color: #5a8967; background: #24442f; }
 .preview-shared-receipts { margin-top: 18px; padding: 18px 22px; }
 .verification-note { width: fit-content; margin-top: 15px; font-size: 12px; }
 .settings-preview-card { display: grid; gap: 0; padding: 9px 22px 22px; }
@@ -3770,7 +3765,6 @@ h1 { color: #111d31; font-size: clamp(28px, 2.4vw, 36px); }
   .notification-row { gap: 10px; padding: 13px 0; }
   .settings-preview-row { align-items: flex-start; flex-direction: column; justify-content: center; padding: 13px 0; }
   .topbar-actions { min-width: 0; flex: 1; justify-content: flex-end; gap: 5px; }
-  .preview-role-switch { min-height: 34px; padding: 0 8px; font-size: 10px; }
   .topbar .notification-button, .topbar .top-avatar { display: none; }
   .property-select { width: 118px; min-width: 0; flex: 0 1 118px; }
   .property-select select { width: 81px; min-width: 0; max-width: 81px; overflow: hidden; font-size: 12px; text-overflow: ellipsis; }
