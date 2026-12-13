@@ -94,6 +94,20 @@ type PropertyLocation = {
   longitude: number
 }
 
+type PreviewProperty = {
+  id: string
+  name: string
+  address: string
+  barangay: string
+  city: string
+  province: string
+  postalCode: string
+  amenities: string[]
+  curfew: string
+  genderPolicy: GenderPolicy
+  rooms: Room[]
+}
+
 type GenderPolicy = 'All genders' | 'Men only' | 'Women only' | 'Separate rooms for men and women'
 
 type AppearanceTheme = 'dark'
@@ -184,6 +198,7 @@ type DashboardData = {
 }
 
 type ModalState =
+  | { type: 'property' }
   | { type: 'tenant' }
   | { type: 'room' }
   | { type: 'expense'; expense?: Expense }
@@ -996,6 +1011,20 @@ function App() {
   const [activeNav, setActiveNav] = useState('Dashboard')
   const [previewPlan, setPreviewPlan] = useState<OwnerPlanCode>('free')
   const [dashboardData, setDashboardData] = useState(loadDashboardData)
+  const [previewProperties, setPreviewProperties] = useState<PreviewProperty[]>(() => [{
+    id: 'maple-house',
+    name: 'Boardly Residence',
+    address: dashboardData.location.address,
+    barangay: dashboardData.location.barangay,
+    city: dashboardData.location.city,
+    province: dashboardData.location.province,
+    postalCode: dashboardData.location.postalCode,
+    amenities: dashboardData.propertyAmenities,
+    curfew: dashboardData.curfew,
+    genderPolicy: dashboardData.genderPolicy,
+    rooms: dashboardData.rooms,
+  }])
+  const [selectedPreviewPropertyId, setSelectedPreviewPropertyId] = useState('maple-house')
   const [appMode, setAppMode] = useState<'owner' | 'renter'>('owner')
   const [appearance, setAppearance] = useState(loadAppearancePreference)
   const [savedAppearance, setSavedAppearance] = useState(loadAppearancePreference)
@@ -1216,10 +1245,15 @@ function App() {
     setClosureReceipt(requestId)
   }, [])
 
-  const allPreviewRooms = dashboardData.rooms
+  const selectedPreviewProperty = previewProperties.find((property) => property.id === selectedPreviewPropertyId) ?? previewProperties[0]
+  const isPrimaryPreviewProperty = selectedPreviewProperty?.id === 'maple-house'
+  const allPreviewRooms = isPrimaryPreviewProperty ? dashboardData.rooms : (selectedPreviewProperty?.rooms ?? [])
   const rooms = appMode === 'owner' && previewPlan === 'free' ? allPreviewRooms.slice(0, 5) : allPreviewRooms
-  const tenants = dashboardData.tenants.filter((tenant) => appMode !== 'owner' || previewPlan !== 'free' || rooms.some((room) => room.name === tenant.room))
-  const expenses = previewPlan === 'free' && appMode === 'owner' ? [] : dashboardData.expenses
+  const tenants = isPrimaryPreviewProperty
+    ? dashboardData.tenants.filter((tenant) => appMode !== 'owner' || previewPlan !== 'free' || rooms.some((room) => room.name === tenant.room))
+    : []
+  const expenses = !isPrimaryPreviewProperty ? [] : previewPlan === 'free' && appMode === 'owner' ? [] : dashboardData.expenses
+  const scopedPayments = isPrimaryPreviewProperty ? dashboardData.payments : []
   const listingSourceLabel = frontendMode.kind === 'connected' ? 'Live listings' : 'Demo listings'
   const visibleNavItems = appMode === 'owner'
     ? ownerNavItems.filter((item) => !previewNavFeatures[item.label] || canUseOwnerPlanFeature(previewPlan, previewNavFeatures[item.label]!))
@@ -1229,7 +1263,7 @@ function App() {
   const pendingRequests = dashboardData.requests.filter((request) => request.status === 'Pending')
   const renterRequests = dashboardData.requests.filter((request) => request.renterName.toLowerCase() === renterName.trim().toLowerCase())
   const acceptedRenterRequests = renterRequests.filter((request) => request.status === 'Accepted')
-  const renterPayments = dashboardData.payments.filter((payment) => payment.renterName.toLowerCase() === renterName.trim().toLowerCase())
+  const renterPayments = scopedPayments.filter((payment) => payment.renterName.toLowerCase() === renterName.trim().toLowerCase())
   const currentPeriod = currentPaymentPeriod()
   const demoListings: MarketListing[] = [
     {
@@ -1630,7 +1664,40 @@ function App() {
     const checkedValues = (name: string) => values.getAll(name).map(String)
     const amount = Number(value('amount'))
 
-    if (modal?.type === 'tenant') {
+    if (modal?.type === 'property') {
+      const name = value('propertyName')
+      const address = value('propertyAddress')
+      const barangay = value('propertyBarangay')
+      const city = value('propertyCity')
+      const province = value('propertyProvince')
+      const postalCode = value('propertyPostalCode')
+      const curfew = value('propertyCurfew')
+      const genderPolicy = value('propertyGenderPolicy') as GenderPolicy
+      if (!name || !address || !barangay || !city || !province || !postalCode) {
+        setModalError('Complete the property name and address details.')
+        return
+      }
+      if (previewProperties.some((property) => property.name.toLowerCase() === name.toLowerCase())) {
+        setModalError('A property with this name already exists.')
+        return
+      }
+      const propertyId = crypto.randomUUID()
+      setPreviewProperties((current) => [...current, {
+        id: propertyId,
+        name,
+        address,
+        barangay,
+        city,
+        province,
+        postalCode,
+        amenities: checkedValues('propertyAmenities'),
+        curfew,
+        genderPolicy,
+        rooms: [],
+      }])
+      setSelectedPreviewPropertyId(propertyId)
+      setNotice(`Property added: ${name}`)
+    } else if (modal?.type === 'tenant') {
       const name = value('name')
       const roomName = value('room')
       const room = rooms.find((item) => item.name === roomName)
@@ -1723,8 +1790,8 @@ function App() {
         method: 'Owner-recorded sample',
       } : null
       const payments = nextPayment
-        ? [...dashboardData.payments.filter((payment) => payment.requestId !== nextPayment.requestId || payment.period !== nextPayment.period), nextPayment]
-        : dashboardData.payments
+        ? [...scopedPayments.filter((payment) => payment.requestId !== nextPayment.requestId || payment.period !== nextPayment.period), nextPayment]
+        : scopedPayments
       saveDashboardData({
         ...dashboardData,
         tenants: dashboardData.tenants.map((tenant) => tenant.name === paidTenant.name && tenant.room === paidTenant.room ? { ...tenant, status: 'Paid' } : tenant),
@@ -1896,8 +1963,8 @@ function App() {
           <div className="topbar-actions">
             {appMode === 'owner' && <label className="property-select">
               <span className="property-dot" />
-              <select aria-label="Select property" defaultValue="maple">
-                <option value="maple">Boardly Residence</option>
+              <select aria-label="Select property" value={selectedPreviewPropertyId} onChange={(event) => setSelectedPreviewPropertyId(event.target.value)}>
+                {previewProperties.map((property) => <option value={property.id} key={property.id}>{property.name}</option>)}
               </select>
               <Icon name="chevron" size={15} />
             </label>}
@@ -2140,8 +2207,8 @@ function App() {
               </div>
             </section>
             <section className="panel section-panel preview-shared-receipts owner-payments-receipts">
-              <div className="panel-header"><div><h2>Shared renter receipts</h2><p>Owner-recorded sample receipts also appear in the linked renter’s My payments view.</p></div><span className="demo-tag">{dashboardData.payments.length} sample receipts</span></div>
-              {dashboardData.payments.length ? <div className="renter-payment-list">{[...dashboardData.payments].reverse().map((payment) => <article className="renter-payment-row" key={payment.id}><span className="payment-history-icon"><Icon name="receipt" size={17} /></span><div className="renter-payment-info"><strong>{payment.renterName}</strong><span>{payment.propertyName} · {payment.roomName} · {payment.period}</span><small>{payment.method} · {payment.paidAt}</small></div><strong className="renter-payment-amount">{formatPeso(payment.amount)}</strong><span className="request-status status-accepted">Recorded</span></article>)}</div> : <div className="empty-state"><strong>No sample receipts yet</strong><p>After a renter confirms move-in, mark their rent as paid to show the shared receipt here and in the renter preview.</p></div>}
+              <div className="panel-header"><div><h2>Shared renter receipts</h2><p>Owner-recorded sample receipts also appear in the linked renter’s My payments view.</p></div><span className="demo-tag">{scopedPayments.length} sample receipts</span></div>
+              {scopedPayments.length ? <div className="renter-payment-list">{[...scopedPayments].reverse().map((payment) => <article className="renter-payment-row" key={payment.id}><span className="payment-history-icon"><Icon name="receipt" size={17} /></span><div className="renter-payment-info"><strong>{payment.renterName}</strong><span>{payment.propertyName} · {payment.roomName} · {payment.period}</span><small>{payment.method} · {payment.paidAt}</small></div><strong className="renter-payment-amount">{formatPeso(payment.amount)}</strong><span className="request-status status-accepted">Recorded</span></article>)}</div> : <div className="empty-state"><strong>No sample receipts yet</strong><p>After a renter confirms move-in, mark their rent as paid to show the shared receipt here and in the renter preview.</p></div>}
             </section>
 
           </> : activeNav === 'Expenses' ? <>
@@ -2175,22 +2242,35 @@ function App() {
               eyebrow="YOUR BOARDING HOUSE"
               title="My Property"
               description="A clear overview of the place you manage and the details renters can see."
-              action={<button className="button button-primary" type="button" onClick={() => setActiveNav('Property location')}><Icon name="settings" size={16} /> Edit property details</button>}
+              action={<button className="button button-primary" type="button" onClick={() => openModal({ type: 'property' })}>Add another property</button>}
             />
             <section className="property-overview-grid">
               <article className="panel property-overview-card">
                 <div className="property-overview-mark"><Icon name="building" size={26} /></div>
                 <span className="detail-eyebrow">OWNER-MANAGED PROPERTY</span>
-                <h2>Boardly Residence</h2>
-                <p>{dashboardData.location.address}, {dashboardData.location.barangay}, {dashboardData.location.city}, {dashboardData.location.province}</p>
+                <h2>{selectedPreviewProperty?.name ?? 'Boardly Residence'}</h2>
+                <p>{selectedPreviewProperty?.address}, {selectedPreviewProperty?.barangay}, {selectedPreviewProperty?.city}, {selectedPreviewProperty?.province}</p>
                 <div className="property-overview-facts"><span><strong>{roomCount}</strong><small>Total rooms</small></span><span><strong>{occupiedRoomCount}</strong><small>Occupied</small></span><span><strong>{availableRoomCount}</strong><small>Vacant</small></span></div>
-                <button className="button button-secondary" type="button" onClick={() => setActiveNav('Property location')}><Icon name="map" size={16} /> Review address &amp; map pin</button>
+                <button className="button button-secondary" type="button" onClick={() => setActiveNav('Property location')}><Icon name="settings" size={16} /> Edit property details</button>
               </article>
-              <article className="panel property-overview-card">
+              <article className="panel property-overview-card house-details-card">
                 <div className="panel-header"><div><h2>House details</h2><p>Rules and facilities in your property profile</p></div><Icon name="shield" /></div>
-                <div className="property-rules-summary"><span><small>CURFEW</small><strong>{dashboardData.curfew}</strong></span><span><small>GENDER POLICY</small><strong>{dashboardData.genderPolicy}</strong></span></div>
-                <div className="listing-info-block"><div className="listing-info-heading"><Icon name="sparkles" size={15} /><strong>Amenities</strong></div><div className="amenity-chip-row">{dashboardData.propertyAmenities.map((amenity) => <span className="amenity-chip" key={amenity}>{amenity}</span>)}</div></div>
+                <div className="property-rules-summary"><span><small>CURFEW</small><strong>{selectedPreviewProperty?.curfew ?? dashboardData.curfew}</strong></span><span><small>GENDER POLICY</small><strong>{selectedPreviewProperty?.genderPolicy ?? dashboardData.genderPolicy}</strong></span></div>
+                <div className="listing-info-block"><div className="listing-info-heading"><Icon name="sparkles" size={15} /><strong>Amenities</strong></div><div className="amenity-chip-row">{(selectedPreviewProperty?.amenities ?? dashboardData.propertyAmenities).map((amenity) => <span className="amenity-chip" key={amenity}>{amenity}</span>)}</div></div>
               </article>
+              {previewProperties.filter((property) => property.id !== selectedPreviewProperty?.id).map((property) => [<article className="panel property-overview-card property-overview-card-secondary" key={property.id}>
+                <span className="detail-eyebrow">OWNER-MANAGED PROPERTY</span>
+                <h2>{property.name}</h2>
+                <p>{property.address}, {property.barangay}, {property.city}, {property.province} {property.postalCode}</p>
+                <div className="property-overview-facts"><span><strong>{property.rooms.length}</strong><small>Total rooms</small></span><span><strong>0</strong><small>Occupied</small></span><span><strong>{property.rooms.length}</strong><small>Vacant</small></span></div>
+                <div className="property-rules-summary"><span><small>CURFEW</small><strong>{property.curfew}</strong></span><span><small>GENDER POLICY</small><strong>{property.genderPolicy}</strong></span></div>
+                <div className="amenity-chip-row">{property.amenities.length ? property.amenities.map((amenity) => <span className="amenity-chip" key={amenity}>{amenity}</span>) : <span className="property-empty-detail">No amenities added</span>}</div>
+                <button className="button button-secondary" type="button" onClick={() => setActiveNav('Rooms')}>Manage rooms</button>
+              </article>, <article className="panel property-overview-card house-details-card" key={`${property.id}-details`}>
+                <div className="panel-header"><div><h2>House details</h2><p>Rules and facilities in your property profile</p></div><Icon name="shield" /></div>
+                <div className="property-rules-summary"><span><small>CURFEW</small><strong>{property.curfew}</strong></span><span><small>GENDER POLICY</small><strong>{property.genderPolicy}</strong></span></div>
+                <div className="listing-info-block"><div className="listing-info-heading"><Icon name="sparkles" size={15} /><strong>Amenities</strong></div><div className="amenity-chip-row">{property.amenities.length ? property.amenities.map((amenity) => <span className="amenity-chip" key={amenity}>{amenity}</span>) : <span className="property-empty-detail">No amenities added</span>}</div></div>
+              </article>])}
             </section>
           </> : activeNav === 'Financial Overview' ? <>
             <PageHeading
@@ -2496,7 +2576,7 @@ function App() {
             <section className="my-stays-list">
               {acceptedRenterRequests.length ? acceptedRenterRequests.map((request) => {
                 const tenant = tenants.find((item) => item.name.toLowerCase() === request.renterName.toLowerCase() && item.room === request.roomName)
-                const paidThisPeriod = dashboardData.payments.some((payment) => payment.requestId === request.id && payment.period === currentPeriod)
+                const paidThisPeriod = scopedPayments.some((payment) => payment.requestId === request.id && payment.period === currentPeriod)
                   || tenant?.status === 'Paid'
                 return <article className="panel my-stay-card" key={request.id}>
                   <div className="my-stay-main">
@@ -2517,7 +2597,7 @@ function App() {
                     {!request.movedIn
                       ? <button className="button button-primary" type="button" onClick={() => confirmMoveIn(request)}><Icon name="check" size={15} /> Confirm sample move-in</button>
                       : paidThisPeriod
-                      ? <span className="rent-paid-confirmation"><Icon name="check" size={15} /> {dashboardData.payments.some((payment) => payment.requestId === request.id && payment.period === currentPeriod) ? 'Payment recorded' : 'Paid by owner'}</span>
+                      ? <span className="rent-paid-confirmation"><Icon name="check" size={15} /> {scopedPayments.some((payment) => payment.requestId === request.id && payment.period === currentPeriod) ? 'Payment recorded' : 'Paid by owner'}</span>
                       : <button className="button button-primary simulate-payment-button" type="button" onClick={payRent}><Icon name="wallet" size={15} /> View payment options</button>}
                   </div>
                 </article>
@@ -2605,12 +2685,35 @@ function App() {
               <div>
                 <span className="modal-eyebrow">MAPLE HOUSE</span>
                 <h2 id="modal-title">
-                  {modal.type === 'tenant' ? 'Add a tenant' : modal.type === 'room' ? 'Add a room' : modal.type === 'expense' ? modal.expense ? 'Edit expense' : 'Add an expense' : modal.type === 'payment' ? 'Record rent payment' : 'Edit room details'}
+                  {modal.type === 'property' ? 'Add another property' : modal.type === 'tenant' ? 'Add a tenant' : modal.type === 'room' ? 'Add a room' : modal.type === 'expense' ? modal.expense ? 'Edit expense' : 'Add an expense' : modal.type === 'payment' ? 'Record rent payment' : 'Edit room details'}
                 </h2>
               </div>
               <button className="modal-close" type="button" aria-label="Close dialog" onClick={closeModal}>×</button>
             </div>
             <form className="modal-form" onSubmit={submitModal}>
+              {modal.type === 'property' && <>
+                <p className="form-hint">Add a second boarding house while keeping its details separate from Boardly Residence.</p>
+                <label>Property name<input name="propertyName" autoFocus required placeholder="e.g. Sunrise Boarding House" /></label>
+                <label>Address<input name="propertyAddress" required placeholder="House number and street" /></label>
+                <div className="form-row">
+                  <label>Barangay<input name="propertyBarangay" required placeholder="Barangay" /></label>
+                  <label>City / municipality<input name="propertyCity" required placeholder="City" /></label>
+                </div>
+                <div className="form-row">
+                  <label>Province<input name="propertyProvince" required placeholder="Province" /></label>
+                  <label>Postal code<input name="propertyPostalCode" required placeholder="Postal code" /></label>
+                </div>
+                <div className="form-row">
+                  <label>Curfew<select name="propertyCurfew" defaultValue="No curfew"><option>No curfew</option><option>9:00 PM</option><option>10:00 PM</option><option>11:00 PM</option><option>12:00 AM</option></select></label>
+                  <label>Gender policy<select name="propertyGenderPolicy" defaultValue="All genders"><option>All genders</option><option>Men only</option><option>Women only</option><option>Separate rooms for men and women</option></select></label>
+                </div>
+                <fieldset className="amenity-fieldset">
+                  <legend>Property amenities</legend>
+                  <div className="amenity-checkbox-grid">
+                    {propertyAmenityOptions.map((amenity) => <label className="amenity-checkbox" key={amenity}><input type="checkbox" name="propertyAmenities" value={amenity} /><span>{amenity}</span></label>)}
+                  </div>
+                </fieldset>
+              </>}
               {modal.type === 'tenant' && <>
                 <label>Tenant name<input name="name" autoFocus required placeholder="e.g. Alex Rivera" /></label>
                 <label>Assign vacant room<select name="room" required defaultValue=""><option value="" disabled>Select a room</option>{rooms.filter((room) => room.status === 'Vacant').map((room) => <option key={room.name} value={room.name}>Room {room.room_number} · {room.name}</option>)}</select></label>
@@ -2675,7 +2778,7 @@ function App() {
                 {modal.type === 'expense' && modal.expense && <button className="button button-danger" type="button" onClick={() => deleteExpense(modal.expense!)}>Delete expense</button>}
                 <button className="button button-secondary" type="button" onClick={closeModal}>Cancel</button>
                 <button className="button button-primary" type="submit">
-                  {modal.type === 'payment' ? 'Update sample status' : modal.type === 'expense' && modal.expense ? 'Save changes' : 'Save to preview'}
+                  {modal.type === 'property' ? 'Add property' : modal.type === 'payment' ? 'Update sample status' : modal.type === 'expense' && modal.expense ? 'Save changes' : 'Save to preview'}
                 </button>
               </div>
             </form>

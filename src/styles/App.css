@@ -105,12 +105,13 @@
 }
 
 .side-label {
-  padding-left: 12px;
+  padding-left: 0;
   margin-bottom: 12px;
   color: #a2a49e;
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 1.25px;
+  text-align: center;
 }
 
 .side-nav {
