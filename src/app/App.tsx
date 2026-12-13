@@ -388,7 +388,7 @@ const previewNavFeatures: Partial<Record<string, OwnerPlanFeature>> = {
 function PreviewPlanGate({ feature, plan, onViewPlans }: { feature: OwnerPlanFeature; plan: OwnerPlanCode; onViewPlans: () => void }) {
   const requiredPlan = minimumPlanForFeature(feature)
   return <section className="panel preview-plan-gate" aria-labelledby="preview-plan-gate-title">
-    <span className="preview-plan-gate-icon" aria-hidden="true">✦</span>
+    <span className="preview-plan-gate-icon" aria-hidden="true"><Icon name="sparkles" size={22} /></span>
     <span className="detail-eyebrow">{ownerPlanNames[requiredPlan].toUpperCase()} FEATURE</span>
     <h1 id="preview-plan-gate-title">Included with {ownerPlanNames[requiredPlan]}</h1>
     <p>This sample workspace is using the {ownerPlanNames[plan]} plan. Compare plans to preview this feature.</p>
@@ -586,7 +586,7 @@ function ConnectedOwnerDashboard({ planCode }: { planCode: OwnerPlanCode }) {
     <section className="stats-grid" aria-label="Live property summary">
       <article className="stat-card"><div className="stat-heading"><span>Occupancy</span><span className="stat-icon icon-lilac"><Icon name="door" size={17} /></span></div><div className="stat-value">{occupancy}<span className="stat-unit">%</span></div><div className="stat-foot"><span>{occupiedRooms} occupied</span><span className="stat-foot-end">{totalRooms} total rooms</span></div></article>
       <article className="stat-card"><div className="stat-heading"><span>Rent received</span><span className="stat-icon icon-green"><Icon name="receipt" size={17} /></span></div><div className="stat-value money">{money(summary?.rent_received_net)}</div><div className="stat-foot"><span>Cash basis</span><span className="stat-foot-end">This period</span></div></article>
-      {planCode !== 'free' && <><article className="stat-card"><div className="stat-heading"><span>Outstanding</span><span className="stat-icon icon-amber"><Icon name="clock" size={17} /></span></div><div className="stat-value money">{money(summary?.outstanding_as_of_end)}</div><div className="stat-foot"><span>{money(summary?.overdue_as_of_end)} overdue</span><span className="stat-foot-end">Needs follow-up</span></div></article>
+      {planCode !== 'free' && <><article className="stat-card"><div className="stat-heading"><span>Outstanding</span><span className="stat-icon icon-amber"><Icon name="clock" size={17} /></span></div><div className="stat-value money">{money(summary?.outstanding_as_of_end)}</div><div className="stat-foot"><span>{money(summary?.overdue_as_of_end)} overdue</span></div></article>
       <article className="stat-card"><div className="stat-heading"><span>Net cash result</span><span className="stat-icon icon-green"><Icon name="chart" size={17} /></span></div><div className="stat-value money">{money(summary?.net_cash_result)}</div><div className="stat-foot"><span>{money(summary?.expenses_paid)} expenses</span><span className="stat-foot-end">This period</span></div></article></>}
     </section>
 
@@ -968,7 +968,7 @@ function AuthenticatedOwnerWorkspace({
       <div className="connected-owner-sidebar-spacer" />
     </aside>
     <main className="connected-owner-main" id="connected-dashboard">
-      <header className="connected-owner-header"><div><span className="eyebrow">AUTHENTICATED OWNER WORKSPACE</span><strong>Boardly owner workspace</strong><span className="connected-owner-section-title">{activeSection}</span></div><details className="connected-owner-account-menu"><summary><span className="avatar owner-avatar">{session.email.slice(0, 2).toUpperCase()}</span><span className="connected-owner-account-copy"><strong>{session.email}</strong><small>{ownerPlanNames[planCode]} plan · {session.is_verified ? 'Verified owner' : 'Owner account'}</small></span><Icon name="chevron" size={15} /></summary><div className="connected-owner-account-dropdown"><button type="button" onClick={(event) => { setActiveSection('Profile'); event.currentTarget.closest('details')?.removeAttribute('open') }}><Icon name="users" size={16} />Profile</button><button type="button" onClick={(event) => { setActiveSection('Settings'); event.currentTarget.closest('details')?.removeAttribute('open') }}><Icon name="settings" size={16} />Settings</button><div className="connected-owner-menu-divider" /><button className="is-logout" type="button" onClick={() => void handleLogout()}><span aria-hidden="true">↪</span>Log out</button></div></details></header>
+      <header className="connected-owner-header"><div><span className="eyebrow">AUTHENTICATED OWNER WORKSPACE</span><strong>Boardly owner workspace</strong><span className="connected-owner-section-title">{activeSection}</span></div><details className="connected-owner-account-menu"><summary><span className="avatar owner-avatar">{session.email.slice(0, 2).toUpperCase()}</span><span className="connected-owner-account-copy"><strong>{session.email}</strong><small>{ownerPlanNames[planCode]} plan · {session.is_verified ? 'Verified owner' : 'Owner account'}</small></span><Icon name="chevron" size={15} /></summary><div className="connected-owner-account-dropdown"><button type="button" onClick={(event) => { setActiveSection('Profile'); event.currentTarget.closest('details')?.removeAttribute('open') }}><Icon name="users" size={16} />Profile</button><button type="button" onClick={(event) => { setActiveSection('Settings'); event.currentTarget.closest('details')?.removeAttribute('open') }}><Icon name="settings" size={16} />Settings</button><div className="connected-owner-menu-divider" /><button className="is-logout" type="button" onClick={() => void handleLogout()}>Log out</button></div></details></header>
       {logoutError && <p role="alert" className="connected-owner-alert">{logoutError}</p>}
       {activeSection === 'Dashboard' && <ConnectedOwnerDashboard planCode={planCode} />}
       {activeSection === 'Properties & rooms' && <OwnerPropertySetup />}
@@ -1926,8 +1926,8 @@ function App() {
           {showPreviewPlanGate ? <PreviewPlanGate feature={restrictedPreviewFeature!} plan={previewPlan} onViewPlans={exitOwnerPreview} /> : activeNav === 'Dashboard' && appMode === 'owner' && previewPlan === 'free' ? <BasicOwnerDashboard rooms={rooms} tenants={tenants} onNavigate={setActiveNav} /> : activeNav === 'Dashboard' ? <>
           <section className="welcome-row">
             <div>
-              <div className="eyebrow">{currentDayLabel()} <span className="eyebrow-spark">✳</span></div>
-              <h1>{currentGreeting()}, Jamie <span className="wave">✦</span></h1>
+              <div className="eyebrow">{currentDayLabel()}</div>
+              <h1>{currentGreeting()}, Jamie</h1>
               <p className="welcome-copy">Here’s what’s happening at your property today.</p>
             </div>
             <div className="header-buttons">
@@ -1940,25 +1940,25 @@ function App() {
             <article className="stat-card occupancy-card" id="rooms">
               <div className="stat-heading"><span>Occupancy</span><span className="stat-icon icon-lilac"><Icon name="door" size={17} /></span></div>
               <div className="stat-value">{Math.round(occupiedRoomCount / roomCount * 100)}<span className="stat-unit">%</span></div>
-              <div className="stat-foot"><span className="trend positive"><Icon name="arrow-up" size={14} /> 8.2%</span><span>vs. last month</span><span className="stat-foot-end">{occupiedRoomCount} of {roomCount} rooms</span></div>
+              <div className="stat-foot"><span>Current occupancy</span></div>
               <div className="occupancy-progress"><span style={{ width: `${occupiedRoomCount / roomCount * 100}%` }} /></div>
             </article>
             <article className="stat-card">
             <div className="stat-heading"><span>Monthly income</span><span className="stat-icon icon-green"><Icon name="receipt" size={17} /></span></div>
             <div className="stat-value money">{formatPeso(expectedRent)}</div>
-            <div className="stat-foot"><span className="trend positive"><Icon name="arrow-up" size={14} /> 12.5%</span><span>vs. last month</span><span className="stat-foot-end">Expected this month</span></div>
+            <div className="stat-foot"><span>Expected this month</span></div>
               <div className="mini-bars" aria-hidden="true"><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i className="bar-highlight" /><i /></div>
             </article>
             <article className="stat-card" id="payments">
               <div className="stat-heading"><span>Outstanding</span><span className="stat-icon icon-amber"><Icon name="clock" size={17} /></span></div>
               <div className="stat-value money">{formatPeso(outstandingRent)}</div>
-              <div className="stat-foot"><span className="trend caution">{tenants.filter((tenant) => tenant.status !== 'Paid').length} payments</span><span>need your attention</span><span className="stat-foot-end">Needs follow-up</span></div>
+              <div className="stat-foot"><span>{tenants.filter((tenant) => tenant.status !== 'Paid').length} payments</span></div>
               <div className="outstanding-line"><span /><span /><span /><span /><span /><span /><span /><span /><span /><span /><span /><span /></div>
             </article>
             <article className="stat-card profit-card" id="expenses">
               <div className="stat-heading"><span>Est. net profit</span><span className="stat-icon icon-blue"><Icon name="chart" size={17} /></span></div>
               <div className="stat-value money">{formatPeso(expectedRent - monthlyExpenses)}</div>
-              <div className="stat-foot"><span className="trend positive"><Icon name="arrow-up" size={14} /> 9.3%</span><span>vs. last month</span><span className="stat-foot-end">{formatPeso(monthlyExpenses)} in expenses</span></div>
+              <div className="stat-foot"><span>{formatPeso(monthlyExpenses)} in expenses</span></div>
               <div className="profit-sparkline" aria-hidden="true"><svg viewBox="0 0 240 30" preserveAspectRatio="none"><path d="M0 24 C20 20 22 22 38 16 S60 18 77 13 100 19 117 11 138 16 154 8 180 13 198 6 219 11 240 2" /></svg></div>
             </article>
           </section>
@@ -2597,7 +2597,7 @@ function App() {
           </> : null}
           </div>
 
-          <footer className="dashboard-footer"><span>Made for better living <span className="footer-heart">♥</span></span><span>Boardly · {appMode === 'owner' ? 'Owner dashboard' : 'Room finder preview'}</span></footer>
+          <footer className="dashboard-footer"><span>Made for better living</span><span>Boardly · {appMode === 'owner' ? 'Owner dashboard' : 'Room finder preview'}</span></footer>
         </div>
         {modal && !(focusedRoomEditing && modal.type === 'room-status') && <div className="modal-backdrop">
           <section className={`modal-card${modal.type === 'room' ? ' add-room-modal-card' : ''}`} role="dialog" aria-modal="true" aria-labelledby="modal-title">
@@ -2622,7 +2622,7 @@ function App() {
                 <div className="demo-room-photo-field">
                   <span className="demo-room-photo-label">Room photo</span>
                   <label className={`demo-room-photo-picker${roomPhotoDraftUrl ? ' has-image' : ''}`} htmlFor="demo-room-photo">
-                    {roomPhotoDraftUrl ? <img src={roomPhotoDraftUrl} alt="Selected room photo preview" /> : <span className="demo-room-photo-icon" aria-hidden="true">＋</span>}
+                    {roomPhotoDraftUrl ? <img src={roomPhotoDraftUrl} alt="Selected room photo preview" /> : <span className="demo-room-photo-icon" aria-hidden="true"><Icon name="plus" size={20} /></span>}
                     <span className="demo-room-photo-copy"><strong>{roomPhotoDraft ? roomPhotoDraft.name : 'Upload a photo for this room'}</strong><small>{roomPhotoDraft ? 'Photo ready to add to this room.' : 'Choose a clear image of the room.'}</small></span>
                     <span className="demo-room-photo-button">{roomPhotoDraft ? 'Change photo' : 'Browse photos'}</span>
                     <input id="demo-room-photo" name="roomPhoto" type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => { setRoomPhotoDraft(event.currentTarget.files?.[0] ?? null); event.currentTarget.value = '' }} />

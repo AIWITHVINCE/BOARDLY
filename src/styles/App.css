@@ -5574,3 +5574,16 @@ h1 { color: #111d31; font-size: clamp(28px, 2.4vw, 36px); }
 .app-shell.owner-mode.theme-dark .assistant-panel .assistant-input input::placeholder { color: #8bb7e8; }
 .app-shell.owner-mode.theme-dark .assistant-panel .assistant-input button { background: #2563eb; color: #fff; box-shadow: 0 0 8px #3b82f655; }
 .app-shell.owner-mode.theme-dark .assistant-panel .assistant-input button:disabled { background: #1e3550; color: #7190ad; }
+
+/* Keep owner pages visually clean by removing non-functional decorative icons. */
+.app-shell.owner-mode .stat-icon,
+.app-shell.owner-mode .activity-icon,
+.app-shell.owner-mode .help-icon,
+.app-shell.owner-mode .preview-plan-gate-icon { display: none; }
+
+.app-shell.owner-mode .stat-heading > span:first-child {
+  color: #70dfcd !important;
+  font-size: 15px;
+  font-weight: 650;
+  text-shadow: 0 0 6px #49d5be80, 0 0 13px #49d5be45;
+}
