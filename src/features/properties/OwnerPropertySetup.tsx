@@ -205,7 +205,7 @@ async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T
   return authRequest<T>(path, options)
 }
 
-export default function OwnerPropertySetup() {
+export default function OwnerPropertySetup({ maxProperties, maxRooms, canAddProperty }: { maxProperties: number | null; maxRooms: number | null; canAddProperty: boolean }) {
   const [properties, setProperties] = useState<PropertyRecord[]>([])
   const [propertyForm, setPropertyForm] = useState<PropertyFormState>(initialPropertyForm)
   const [roomForm, setRoomForm] = useState<RoomFormState>(initialRoomForm)
@@ -235,7 +235,7 @@ export default function OwnerPropertySetup() {
           if (!isCurrent) return
           setProperties(response.items)
           setPropertyLoadError('')
-          setShowPropertyForm((current) => current || response.items.length === 0)
+          setShowPropertyForm((current) => current || (canAddProperty && response.items.length === 0))
           setRoomForm((current) => current.property_id && response.items.some((property) => property.id === current.property_id)
             ? current
             : { ...current, property_id: response.items[0]?.id ?? '' })
@@ -254,12 +254,15 @@ export default function OwnerPropertySetup() {
       isCurrent = false
       window.removeEventListener('boardly:owner-data-changed', loadProperties)
     }
-  }, [])
+  }, [canAddProperty])
 
   const selectedProperty = useMemo(
     () => properties.find((property) => property.id === roomForm.property_id) ?? null,
     [properties, roomForm.property_id],
   )
+  const propertyLimitReached = maxProperties !== null && properties.length >= maxProperties
+  const roomCount = properties.reduce((total, property) => total + (property.rooms?.length ?? 0), 0)
+  const roomLimitReached = maxRooms !== null && roomCount >= maxRooms
 
   const handlePropertyFieldChange = (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
     const { name, value } = event.target
@@ -465,11 +468,11 @@ export default function OwnerPropertySetup() {
           <h2>Owner property setup</h2>
           <p className="owner-muted-copy" style={{ margin: '0.25rem 0 0' }}>Create and manage your persistent property and room records.</p>
         </div>
-        <button type="button" className="button button-primary" onClick={() => { setShowPropertyForm(true); setPropertyMessage('') }}>Add property</button>
+        {canAddProperty && !propertyLimitReached && <button type="button" className="button button-primary" onClick={() => { setShowPropertyForm(true); setPropertyMessage('') }}>Add property</button>}
       </div>
 
       <div style={{ display: 'grid', gap: '1.25rem', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', marginTop: '1rem' }}>
-        {showPropertyForm && <form aria-label="Create property form" onSubmit={handlePropertySubmit} style={{ display: 'grid', gap: '0.8rem' }}>
+        {canAddProperty && showPropertyForm && !propertyLimitReached && <form aria-label="Create property form" onSubmit={handlePropertySubmit} style={{ display: 'grid', gap: '0.8rem' }}>
           <h3 style={{ margin: 0 }}>Create property</h3>
           <div style={{ display: 'grid', gap: '0.75rem', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
             <input name="name" value={propertyForm.name} onChange={handlePropertyFieldChange} placeholder="Property name" required />
@@ -495,6 +498,7 @@ export default function OwnerPropertySetup() {
 
         <form aria-label="Create room form" onSubmit={handleRoomSubmit} style={{ display: 'grid', gap: '0.8rem' }}>
           <h3 style={{ margin: 0 }}>Add room</h3>
+          {maxRooms !== null && <p className="owner-muted-copy" style={{ margin: 0 }}>{roomCount} of {maxRooms} rooms used.</p>}
           <ImagePicker id="new-room-image" label="Room photo" image={roomImage} onChange={setRoomImage} />
           <select name="property_id" value={roomForm.property_id} onChange={handleRoomFieldChange} required>
             <option value="">Select a property</option>
@@ -516,7 +520,8 @@ export default function OwnerPropertySetup() {
             <option value="maintenance">Maintenance</option>
           </select>
           <AmenityChoices legend="Room amenities" options={roomAmenityOptions} selected={roomForm.amenities} onChange={(amenities) => setRoomForm((current) => ({ ...current, amenities }))} />
-          <button type="submit" className="button button-secondary">Add room</button>
+          <button type="submit" className="button button-secondary" disabled={roomLimitReached}>Add room</button>
+          {roomLimitReached && <p className="owner-muted-copy" role="status">Your plan allows up to {maxRooms} rooms.</p>}
           {roomMessage && <div className="storage-notice" role="status">{roomMessage}</div>}
         </form>
       </div>

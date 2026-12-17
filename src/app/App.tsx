@@ -1005,11 +1005,20 @@ function AuthenticatedOwnerWorkspace({
   const [logoutError, setLogoutError] = useState('')
   const [activeSection, setActiveSection] = useState<ConnectedOwnerSection>('Dashboard')
   const [planCode, setPlanCode] = useState<OwnerPlanCode>('free')
+  const [planLimits, setPlanLimits] = useState<{ maxProperties: number | null; maxRooms: number | null }>({ maxProperties: 1, maxRooms: 5 })
   useEffect(() => {
     let active = true
-    void authRequest<{ subscription: { plan_code: string } | null }>('/api/v1/owner/profile')
-      .then((profile) => { if (active) setPlanCode(normalizeOwnerPlan(profile.subscription?.plan_code)) })
-      .catch(() => { if (active) setPlanCode('free') })
+    void authRequest<{ subscription: { plan_code: string; max_properties: number | null; max_rooms: number | null } | null }>('/api/v1/owner/profile')
+      .then((profile) => {
+        if (!active) return
+        setPlanCode(normalizeOwnerPlan(profile.subscription?.plan_code))
+        setPlanLimits({ maxProperties: profile.subscription?.max_properties ?? 1, maxRooms: profile.subscription?.max_rooms ?? 5 })
+      })
+      .catch(() => {
+        if (!active) return
+        setPlanCode('free')
+        setPlanLimits({ maxProperties: 1, maxRooms: 5 })
+      })
     return () => { active = false }
   }, [])
   const handleLogout = async () => {
@@ -1049,7 +1058,7 @@ function AuthenticatedOwnerWorkspace({
       <header className="connected-owner-header"><div><span className="eyebrow">AUTHENTICATED OWNER WORKSPACE</span><strong>Boardly owner workspace</strong><span className="connected-owner-section-title">{activeSection}</span></div><details className="connected-owner-account-menu"><summary><span className="avatar owner-avatar">{session.email.slice(0, 2).toUpperCase()}</span><span className="connected-owner-account-copy"><strong>{session.email}</strong><small>{ownerPlanNames[planCode]} plan · {session.is_verified ? 'Verified owner' : 'Owner account'}</small></span><Icon name="chevron" size={15} /></summary><div className="connected-owner-account-dropdown"><button type="button" onClick={(event) => { setActiveSection('Profile'); event.currentTarget.closest('details')?.removeAttribute('open') }}><Icon name="users" size={16} />Profile</button><button type="button" onClick={(event) => { setActiveSection('Settings'); event.currentTarget.closest('details')?.removeAttribute('open') }}><Icon name="settings" size={16} />Settings</button><div className="connected-owner-menu-divider" /><button className="is-logout" type="button" onClick={() => void handleLogout()}>Log out</button></div></details></header>
       {logoutError && <p role="alert" className="connected-owner-alert">{logoutError}</p>}
       {activeSection === 'Dashboard' && <ConnectedOwnerDashboard planCode={planCode} />}
-      {activeSection === 'Properties & rooms' && <OwnerPropertySetup />}
+      {activeSection === 'Properties & rooms' && <OwnerPropertySetup {...planLimits} canAddProperty={planCode === 'premium'} />}
       {activeSection === 'Tenants' && <TenantManagement />}
       {activeSection === 'Stay requests' && <OwnerStayRequests />}
       {activeSection === 'Finance' && <FinanceManagement planCode={planCode} />}
@@ -2384,7 +2393,7 @@ function App() {
               eyebrow="YOUR BOARDING HOUSE"
               title="My Property"
               description="A clear overview of the place you manage and the details renters can see."
-              action={<button className="button button-primary" type="button" onClick={() => openModal({ type: 'property' })}>Add another property</button>}
+              action={previewPlan === 'premium' ? <button className="button button-primary" type="button" onClick={() => openModal({ type: 'property' })}>Add another property</button> : undefined}
             />
             <section className="property-overview-grid">
               <article className="panel property-overview-card">
